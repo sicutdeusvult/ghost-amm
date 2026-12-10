@@ -12,3 +12,7 @@ This repository holds no program file: they are left out. Their names, sizes and
 
 Everything else under `launchpad/` is the tree the gate V70 tested: the launchpad repository at its commit
 `32e7db678e2948dbd26e3f1a4fe83afc0f8869ed` with the patch of that gate (94 files).
+
+One document differs from that tree in three lines: in `docs/V35_NATIVE_LAUNCH_AND_ASSETS.md` three example paths
+hold a placeholder, `/mnt/c/Users/YOUR_NAME/Downloads`, where the launchpad repository holds the path of one
+machine. No test and no record reads those lines.

@@ -41,7 +41,7 @@ npm run markets:owner-launch -- status
 The result must show initialized active V33, deployment slot 474345522 and an empty `scan.markets`. Choose a **creator wallet you control that is distinct from the administrator, treasury and pauser**; V33 does not allow the treasury or administrator to be the creator. Use the wallet's public address only. The browser page signs with the selected Wallet Standard wallet (legacy `signTransaction` support required). No need to export a wallet secret. For the website route, open `/native-launch`, connect the chosen creator, choose name, uppercase ticker and fee, review and save the unsigned intent. On your local machine, use that file to prepare the exact launch:
 
 ```sh
-D=/mnt/c/Users/akanb/Downloads
+D=/mnt/c/Users/YOUR_NAME/Downloads
 DRAFT="$D/ghost-v33-first-$(date +%s).json"
 npm run markets:owner-launch -- draft-intent "$DRAFT" "$D/ghost-unsigned-launch-intent.json"
 ```
@@ -53,7 +53,7 @@ read -r -p 'Creator public address: ' CREATOR
 read -r -p 'Token name: ' NAME
 read -r -p 'Uppercase ticker: ' SYMBOL
 read -r -p 'Fee in basis points (200, 300 or 400): ' TIER
-D=/mnt/c/Users/akanb/Downloads
+D=/mnt/c/Users/YOUR_NAME/Downloads
 DRAFT="$D/ghost-v33-first-$(date +%s).json"
 npm run markets:owner-launch -- draft "$DRAFT" "$CREATOR" "$NAME" "$SYMBOL" "$TIER"
 ```
@@ -70,7 +70,7 @@ Open `http://localhost:17829/v33-owner-launch.html`, load the new unsigned file,
 
 ```sh
 cd ~/src/ghost-native-v35
-D=/mnt/c/Users/akanb/Downloads
+D=/mnt/c/Users/YOUR_NAME/Downloads
 read -r -p 'Creator-signed JSON filename (including .json): ' SIGNED
 npm run markets:owner-launch -- submit "$D/$SIGNED"
 ```

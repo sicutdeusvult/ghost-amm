@@ -68,7 +68,7 @@ for tag in ('V70_PINS', 'V70_ANEW_PINS'):
         if not at.is_file(): wrong.append(f'launchpad/{m.group(2)}: not in this repository')
         elif sha(at.read_bytes()) == m.group(1): held += 1; say(f'  same      launchpad/{m.group(2)}')
         else: wrong.append(f'launchpad/{m.group(2)}: not the file the launchpad gate pins')
-say(f'the launchpad gate pins {listed} files of the launchpad; the rest of launchpad/ is the launchpad repository itself, at the commit the gate was written against, with four of its files changed in a few lines each (the gate writes those lines out)')
+say(f'the launchpad gate pins {listed} files of the launchpad; the rest of launchpad/ is the launchpad repository itself, at the commit the gate was written against, with four of its files changed in a few lines each (the gate writes those lines out), its four program files left out and one document changed in three lines (launchpad/deployments/PROGRAM-FILES-LEFT-OUT.md)')
 
 for line in other: print('not pinned by a digest:', line)
 for line in wrong: print('WRONG:', line)
