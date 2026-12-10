@@ -1,0 +1,265 @@
+/*
+ * The card of this site's ring, on the page of the rings: the mark with the
+ * notes that turn round it, what a ring is, and the program and the
+ * registration with what can be done with each. Every colour is a token of
+ * the system; the drawing that moves by itself stops for someone who asked
+ * for less motion (the last rule of this file).
+ */
+
+.gr-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r3);
+  background: var(--s1);
+}
+
+/* What the ring is, and the details of its program: one under the other on a phone, side by side where there is room. */
+.gr-what,
+.gr-details {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (min-width: 980px) {
+  .gr-card {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 10px 28px;
+    align-items: start;
+    padding: 16px 20px;
+  }
+
+  /* Where the engine stands runs under both columns. */
+  .gr-card > .engine-stage {
+    grid-column: 1 / -1;
+  }
+}
+
+.gr-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.gr-anim {
+  position: relative;
+  width: clamp(84px, 24vw, 150px);
+  aspect-ratio: 1;
+}
+
+.gr-anim-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gr-anim-rings circle {
+  fill: none;
+  stroke: var(--line-3);
+  stroke-width: 1.5;
+}
+
+.gr-anim-rings .gr-i {
+  stroke: var(--line-2);
+  stroke-dasharray: 3 5;
+}
+
+.gr-orbit {
+  position: absolute;
+  inset: 5%;
+  animation: gr-turn 9s linear infinite;
+}
+
+.gr-orbit-b {
+  inset: 22%;
+  animation-duration: 6s;
+  animation-direction: reverse;
+}
+
+.gr-orbit-c {
+  animation-delay: -4.5s;
+}
+
+.gr-orbit i {
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--white);
+  box-shadow: 0 0 0 3px var(--ink-12);
+}
+
+.gr-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26%;
+  fill: var(--white);
+  transform: translate(-50%, -50%);
+}
+
+.gr-words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gr-card .gr-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 4.6vw, 1.5rem);
+  line-height: 1.1;
+}
+
+.gr-card .gr-lead,
+.gr-card .gr-foot {
+  margin: 0;
+  color: var(--silver);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.gr-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 1.3rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.gr-steps li {
+  color: var(--smoke);
+  animation: gr-step 9s linear infinite;
+}
+
+.gr-steps li:nth-child(2) {
+  animation-delay: 3s;
+}
+
+.gr-steps li:nth-child(3) {
+  animation-delay: 6s;
+}
+
+.gr-ids {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 8px;
+}
+
+/* The name of the address and what can be done with it on one line, the address under them. */
+.gr-ids > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+}
+
+.gr-ids > div > code {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.gr-ids .rg-head-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.gr-ids code {
+  overflow: hidden;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Six facts: three in a row, two rows, at every width. */
+.gr-card .gr-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.gr-card .engine-stage {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/* On a phone the card is closer set: its six facts stand in three columns. */
+@media (max-width: 720px) {
+  .gr-card {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .gr-what,
+  .gr-details {
+    gap: 8px;
+  }
+
+  .gr-top {
+    gap: 10px;
+  }
+
+  .gr-ids {
+    gap: 6px;
+  }
+
+  .gr-ids > div {
+    padding: 6px 8px;
+  }
+
+  .gr-card .gr-facts {
+    gap: 6px;
+  }
+
+  .gr-card .gr-facts > div {
+    min-width: 0;
+    padding: 7px 8px;
+  }
+
+  .gr-card .gr-facts dd {
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@keyframes gr-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gr-step {
+  0%,
+  30% {
+    color: var(--white);
+  }
+
+  36%,
+  100% {
+    color: var(--smoke);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-orbit {
+    animation: none;
+  }
+
+  .gr-steps li {
+    color: var(--silver);
+    animation: none;
+  }
+}

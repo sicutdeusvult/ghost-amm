@@ -1,0 +1,38 @@
+# What can be checked without a validator and without a prover: that the tree holds no key, that its sources are
+# the ones the gates pin, and that the launchpad type-checks and passes its own suite. The gates themselves need
+# a prepared machine and are not run here (docs/VERIFY.md).
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tree:
+    name: no key in the tree, and the sources the gates pin
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nothing in the tree is a key or a secret
+        run: python3 tools/scan_secrets.py . --allow tools/scan-allow.txt
+      - name: The sources are the ones the two newest gates pin
+        run: python3 tools/verify_tree.py --quiet
+      - name: Every gate is a shell file that parses
+        run: |
+          for f in gates/engine/*.sh gates/launchpad/*.sh gates/tools/*.sh gates/history/engine/*.sh gates/history/launchpad/*.sh tools/*.sh; do bash -n "$f"; done
+  launchpad:
+    name: the launchpad type-checks and passes its suite
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: launchpad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: launchpad/.node-version
+          cache: npm
+          cache-dependency-path: launchpad/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

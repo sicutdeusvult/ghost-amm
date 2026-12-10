@@ -1,0 +1,126 @@
+# How to check what this repository says
+
+Three depths. The first takes minutes and needs nothing but Python, Node and Rust. The second reads the ledger.
+The third runs the gates and takes hours and a prepared machine.
+
+## 1. The tree, in minutes
+
+Run these from the top of the repository.
+
+**No key and no secret is in it.**
+
+```bash
+python3 tools/scan_secrets.py . --allow tools/scan-allow.txt
+```
+
+It looks for private keys in PEM form, Solana key files, recovery phrases, addresses of nodes with a key in
+them, web tokens, values given to names such as `KEY` or `SECRET`, and long base58 strings that are not marked
+as the name of a transaction. `tools/scan-allow.txt` lists the places it finds that a person looked at, each
+with the reason. The made-up keys in the launchpad's tests are among them.
+
+**The sources are the ones the gates tested.**
+
+```bash
+python3 tools/verify_tree.py
+```
+
+A gate writes every source it tests, or takes it from the gate before it, and pins each by its SHA-256. This
+program reads the pins out of the two newest gates and holds the files of `engine/` and the engine's files in
+`launchpad/` against them. It prints one line a file.
+
+Two files of `engine/verifier` are not pinned by a digest: the verifying keys of the seeded test setup. The
+gate makes that setup again on the machine it runs on and compares.
+
+A digest is of bytes, so the files must be checked out as they are. Linux, macOS and WSL do that. On Windows,
+clone with `git clone -c core.autocrlf=false`.
+
+**The service's client for a node passes its own tests.**
+
+```bash
+cd engine/host
+cargo test --release --locked --test node_names -- --test-threads=1
+```
+
+Ten tests against a scripted node: two transactions in one slot, more than a thousand names, a name that comes
+late, a node that is behind, a node that names a transaction its block does not hold, a node that was asked too
+often, a node that stays away. The gates pin Rust 1.98.1. The first build compiles some six hundred crates.
+
+`host/tests/signed_service.rs` is the run of the whole engine. It is not a test to start by hand: it needs the
+validator, the pool's program file, the circuit tool and the provers, which a gate sets up around it.
+
+**The launchpad type-checks and passes its own suite.**
+
+```bash
+cd launchpad
+npm ci
+npm run typecheck
+npm test
+```
+
+The tests that need a ledger or a browser are skipped unless the gate's settings are there; the gate V70 runs
+them.
+
+## 2. The program on mainnet
+
+[deployments/mainnet](../deployments/mainnet/README.md) gives the commands. They read from the ledger: that the
+program is at its address, who may replace it, the slot it was last deployed in, the SHA-256 of the program
+file, and the account of the ring's registration.
+
+## 3. The gates
+
+A gate is one shell file. It writes the sources of its step, builds them, starts a validator on loopback, runs
+everything, and then runs a checker that shares no code with what it checks and reads only what the run left
+behind. It ends with one line that says PASSED, or it stops and says why. It deploys nothing and uses no key of
+anybody.
+
+### What a gate needs
+
+- Linux on x86-64. The gates were run in WSL 2 (Ubuntu) and in a Linux container.
+- Rust 1.98.1 through `rustup`, `cargo build-sbf` with the platform tools v1.54, Python 3.8 or later.
+- The validator of Agave 4.3.2: `solana-test-validator`. `GHOST_TEST_VALIDATOR` may name the binary.
+- The shielded pool's local prover, answering on `127.0.0.1:3001`, with the proving keys of the ring circuits.
+  A gate asks it for the digests of those keys and stops if they are not the ones the pool's SDK 0.10.0 pins.
+- For a launchpad gate also Node 22.13 or later, Chrome, and the launchpad repository.
+- A workspace folder, `~/ghost-amm-atomic-cpi.XXXXXX`, that holds the folder each earlier gate left: its
+  *candidate*. A gate checks the seal of every candidate before it, back to the first.
+
+### The newest two
+
+```bash
+# The engine. Its arguments: the workspace, and the candidate the gate V62A left in it.
+bash gates/engine/ghost-atomic-cpi-v68a-ledger-by-names.sh \
+     "$HOME/ghost-amm-atomic-cpi.XXXXXX" "$HOME/ghost-amm-atomic-cpi.XXXXXX/tokens-stay-v62a.XXXXXX"
+
+# The launchpad. Its arguments: the workspace, the candidate of V62A, the launchpad repository, the phase-1
+# file, a keys folder, and a file with the two values a program is built for.
+bash gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh \
+     "$HOME/ghost-amm-atomic-cpi.XXXXXX" "$HOME/ghost-amm-atomic-cpi.XXXXXX/tokens-stay-v62a.XXXXXX" \
+     /path/to/the/launchpad powersOfTau28_hez_final_15.ptau "$HOME/ghost-keys" "$HOME/ghost-values.txt"
+```
+
+The launchpad's newest gate was written against the engine of V62A. The gate that moves the launchpad to the
+engine of V68A is not written yet.
+
+On the operator's machine the engine gate took under half an hour.
+
+### The chain, and what is missing from it here
+
+Each engine gate seals the gates before it. The gate V68A ends with this line when every seal held:
+
+    GHOST V68A SEALED V62A, V58A, V57A, V54B, V54A, V53A, V52A, V51A, V50A, V49B, V49A, V47A FIX1, V46E1,
+    V46D5, V46D4, V46D3, V46D2, V46D1, V46C3, V46C2, V46C1, V46B3 FIX1, B2, B1 AND V45 BASELINE MATCHED
+
+[gates/README.md](../gates/README.md) lists every gate in order. The gates from V46B3 FIX1 on are in this
+repository. **The first three steps are not**: V45 FIX1, V46B1 and V46B2. They were made before the work this
+repository records. The folders they leave hold the pool's program file, which every later gate takes from
+them and pins by its SHA-256: a workspace made another way is accepted only if it holds the same file.
+
+So today the chain can be run from its beginning only by somebody who has those first steps. What anybody can
+do with this repository alone is depth 1 and depth 2, and read every gate: each holds, in full, what it built
+and what it checked.
+
+### What a passed gate does not say
+
+A gate shows that what it tests behaved as written, on one machine, on one validator it started itself. It does
+not show that the design is right, that the relations say what they are meant to say, or that anything holds on
+a real network. Each gate's notes end with a section named "What it does not show".

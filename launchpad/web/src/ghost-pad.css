@@ -1,0 +1,1451 @@
+/*
+ * The engine's two pages in a launchpad's shape: the front page (what to do
+ * first, the wallet in use, four figures, and every token as a card) and
+ * the launch form with its summary beside it.
+ *
+ * One thing here is drawn nowhere else: a curve as steps. The engine shows
+ * what a market is worth a step at a time, so a card shows its curve as
+ * twenty steps that rise, lit for what is complete.
+ *
+ * Every colour is a token of the system, so a tint reaches every rule. The
+ * one drawing that moves by itself, the radar's sweep, stops for someone who
+ * asked for less motion (the last rule of this file).
+ */
+
+/* ------------------------------------------------------------------ */
+/* The front page                                                      */
+/* ------------------------------------------------------------------ */
+
+main.pad-home,
+main.pad-launch {
+  display: grid;
+  gap: 22px;
+  padding-block: 26px 40px;
+}
+
+/* What to do first, and the wallet beside it. */
+.pad-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.pad-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+  min-width: 0;
+  padding: 34px 38px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r4);
+  background: var(--s1);
+}
+
+.pad-hero-words {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pad-tag {
+  margin: 0;
+  color: var(--smoke);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+main.pad-home .pad-hero h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 2.9vw, 2.9rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.pad-hero h1 span {
+  display: block;
+}
+
+/* The second line of the title is the quieter one: what happens after the launch. */
+.pad-hero h1 span + span {
+  color: var(--smoke);
+}
+
+.pad-lead {
+  max-width: 56ch;
+  margin: 0;
+  color: var(--silver);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.pad-actions,
+.pad-wallet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 0;
+}
+
+.pad-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pad-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  color: var(--silver);
+  font-size: 0.78rem;
+  font-weight: 550;
+}
+
+.pad-chips li:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--white);
+}
+
+/* The small radar: one dot for every token, nearer the middle once its curve is complete. */
+.gh-radar {
+  position: relative;
+  flex: none;
+  width: clamp(120px, 13vw, 212px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--well);
+}
+
+.gh-radar-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gh-ring {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.gh-cross {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.gh-sweep {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--ink-20), #0000 26%);
+  animation: gh-sweep 7s linear infinite;
+}
+
+.gh-dots i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 0 2px var(--ink-12);
+}
+
+.gh-dots i.is-curve {
+  background: var(--silver);
+}
+
+.gh-dots i.is-new {
+  border: 1.5px solid var(--smoke);
+  background: none;
+  box-shadow: none;
+}
+
+.gh-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 17%;
+  fill: var(--white);
+  transform: translate(-50%, -50%);
+}
+
+/* The wallet in use. */
+.pad-wallet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r4);
+  background: var(--s1);
+}
+
+.pad-wallet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+main.pad-home .pad-wallet h2 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.pad-wallet-name {
+  min-width: 0;
+  max-width: 60%;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r1);
+  color: var(--silver);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-wallet-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.pad-wallet-figures div {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--r2);
+  background: var(--well);
+}
+
+.pad-wallet-figures dt,
+.pad-tiles dt,
+.pad-figure small {
+  color: var(--smoke);
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+.pad-wallet-figures dd {
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-wallet-state {
+  margin: 0;
+  color: var(--smoke);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.pad-wallet-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+}
+
+.pad-wallet-actions .btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+/* Four figures of the market. */
+.pad-overview {
+  display: grid;
+  gap: 12px;
+}
+
+.pad-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+main.pad-home .pad-row-head h2,
+main.pad-home .pad-how h2 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.pad-row-head p {
+  margin: 0;
+  color: var(--smoke);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.pad-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.pad-tiles > div {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r3);
+  background: var(--s1);
+}
+
+.pad-tiles dd {
+  margin: 8px 0 0;
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: clamp(1.2rem, 2.2vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-tiles dd.pad-tile-note {
+  margin-top: 4px;
+  color: var(--smoke);
+  font-family: var(--font);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.pad-overview .engine-stage {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left-width: 2px;
+  color: var(--silver);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+/* The newest launch, in a line of its own. */
+.pad-newest {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r3);
+  background: var(--s1);
+  color: var(--white);
+  transition: border-color 0.15s;
+}
+
+.pad-newest[hidden] {
+  display: none;
+}
+
+.pad-newest:hover {
+  border-color: var(--line-3);
+}
+
+.pad-newest-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+  color: var(--smoke);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pad-newest-label:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 0 3px var(--ink-12);
+}
+
+.pad-newest-names {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pad-newest-names strong {
+  font-family: var(--display);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pad-newest-names span,
+.pad-newest-state {
+  overflow: hidden;
+  color: var(--smoke);
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.pad-newest-value {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A token's mark: the pixel mark the system draws in a `.token-avatar`, at the size a card gives it. */
+.pad-avatar {
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+}
+
+.pad-avatar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pad-newest .pad-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+/* Every token, to be ordered, picked and searched. */
+.pad-explore {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r4);
+  background: var(--s1);
+}
+
+.pad-explore-head,
+.pad-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+main.pad-home .pad-explore h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+/*
+ * A row of keys, laid out as the market's own page lays one out; Orbit gives it its skin. It never pushes the page
+ * wider than the window: on a narrow one the row scrolls by itself.
+ */
+.pad-explore .seg {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pad-explore .seg::-webkit-scrollbar {
+  display: none;
+}
+
+.pad-explore .seg button {
+  flex: none;
+  padding: 0 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, background 0.15s;
+}
+
+.pad-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-width: 0;
+}
+
+.pad-tools .seg {
+  flex: none;
+}
+
+.pad-explore .pad-views button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+}
+
+.pad-views .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.pad-count {
+  margin: 0;
+  color: var(--smoke);
+  font-size: 0.82rem;
+}
+
+.pad-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pad-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 14px 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r3);
+  background: var(--well);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.pad-card:hover,
+.pad-card:focus-within {
+  border-color: var(--line-3);
+  background: var(--black);
+}
+
+/* The whole card leads to the market: the link's own box is stretched over it. A link a creator typed stands above that. */
+.pad-card-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--white);
+}
+
+.pad-card-link:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.pad-card-names {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pad-card-names .engine-market-symbol {
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-card-names .engine-market-name {
+  overflow: hidden;
+  color: var(--smoke);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.pad-badge {
+  align-self: start;
+  padding: 3px 9px;
+  border: 1px solid var(--line-3);
+  border-radius: var(--r1);
+  color: var(--silver);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pad-card[data-state='pool'] .pad-badge {
+  border-color: var(--white);
+  background: var(--white);
+  color: var(--black);
+}
+
+.pad-card[data-state='created'] .pad-badge {
+  border-style: dashed;
+}
+
+.pad-card-figures,
+.pad-card-curve,
+.pad-card-foot,
+.pad-card > .engine-market-mint,
+.pad-card > .engine-market-link {
+  grid-column: 1 / -1;
+}
+
+.pad-card-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.pad-figure {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pad-figure + .pad-figure {
+  text-align: right;
+}
+
+.pad-figure b {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-card-value b {
+  font-family: var(--display);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* A curve as steps: twenty of them, each a little taller than the one before, lit for what is complete. */
+.pad-card-curve {
+  display: grid;
+  gap: 7px;
+}
+
+.pad-meter {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  height: 26px;
+}
+
+.pad-meter i {
+  height: calc(24% + var(--n) * 4%);
+  border-radius: 1.5px;
+  background: var(--ink-12);
+}
+
+.pad-meter i.on {
+  background: var(--white);
+}
+
+.pad-meter-words {
+  color: var(--silver);
+  font-size: 0.76rem;
+  font-weight: 550;
+}
+
+.pad-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  color: var(--smoke);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pad-change {
+  color: var(--silver);
+  font-family: var(--mono);
+}
+
+.pad-card > .engine-market-mint {
+  overflow: hidden;
+  color: var(--ash);
+  font-size: 0.66rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-card > .engine-market-link {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--silver);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-card > a.engine-market-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The same cards as rows: one line a token where there is room for it. */
+.pad-cards[data-view='rows'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.pad-cards[data-view='rows'] .pad-card {
+  grid-template-columns: minmax(0, 1.5fr) 112px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border-radius: var(--r2);
+}
+
+.pad-cards[data-view='rows'] .pad-card > * {
+  grid-column: auto;
+}
+
+.pad-cards[data-view='rows'] .pad-badge {
+  align-self: center;
+  justify-self: start;
+}
+
+.pad-cards[data-view='rows'] .pad-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.pad-cards[data-view='rows'] .pad-card-figures {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pad-cards[data-view='rows'] .pad-figure + .pad-figure,
+.pad-cards[data-view='rows'] .pad-card > .engine-market-mint,
+.pad-cards[data-view='rows'] .pad-card > .engine-market-link {
+  display: none;
+}
+
+.pad-cards[data-view='rows'] .pad-card-value b {
+  font-size: 0.95rem;
+}
+
+.pad-cards[data-view='rows'] .pad-meter {
+  height: 18px;
+}
+
+.pad-cards[data-view='rows'] .pad-card-foot {
+  display: grid;
+  justify-content: stretch;
+  justify-items: end;
+  text-align: right;
+}
+
+.pad-empty {
+  margin: 0;
+  padding: 28px 16px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r3);
+  color: var(--silver);
+  text-align: center;
+}
+
+.pad-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 2px 0 0;
+}
+
+/* How it works: four steps, in the order they happen. */
+.pad-how {
+  display: grid;
+  gap: 14px;
+}
+
+.pad-how-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: pad-step;
+}
+
+.pad-how-steps li {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  color: var(--silver);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  counter-increment: pad-step;
+}
+
+.pad-how-steps li:before {
+  content: counter(pad-step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line-3);
+  border-radius: 50%;
+  color: var(--white);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.pad-how-steps b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--white);
+  font-family: var(--display);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pad-how .hint {
+  max-width: 96ch;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The launch form                                                     */
+/* ------------------------------------------------------------------ */
+
+.pad-launch-head {
+  display: grid;
+  gap: 8px;
+}
+
+main.pad-launch .pad-launch-head h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.pad-launch-head p {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--silver);
+}
+
+.pad-launch-head .engine-stage {
+  max-width: 96ch;
+  margin: 6px 0 0;
+  padding: 2px 0 2px 12px;
+  border-left-width: 2px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+/* The form and its notes on the left, the summary beside them. On a narrow window: the form, the summary, the notes. */
+.pad-launch-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
+  grid-template-areas: 'form summary' 'notes summary';
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.pad-form {
+  grid-area: form;
+}
+
+.pad-summary {
+  grid-area: summary;
+}
+
+.pad-notes {
+  display: grid;
+  grid-area: notes;
+  gap: 10px;
+  max-width: 96ch;
+}
+
+.pad-notes .hint {
+  margin: 0;
+}
+
+.pad-form {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r4);
+  background: var(--s1);
+}
+
+/* A group of the form: what it is and what holds for it on the left, the fields on the right. */
+.pad-group {
+  display: grid;
+  grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  gap: 14px 28px;
+  min-width: 0;
+  margin: 0;
+  padding: 26px 28px;
+  border: 0;
+}
+
+.pad-group + .pad-group {
+  border-top: 1px solid var(--line);
+}
+
+.pad-group-words {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+main.pad-launch .pad-group h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pad-group-words p {
+  margin: 0;
+  color: var(--smoke);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.pad-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pad-fields .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.pad-fields .field.is-wide {
+  grid-column: 1 / -1;
+}
+
+/* The fee: three keys, one of them pressed. */
+.pad-fees {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.pad-fees label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r2);
+  background: var(--well);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.pad-fees input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.pad-fees b {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.pad-fees small {
+  color: var(--smoke);
+  font-size: 0.74rem;
+}
+
+.pad-fees label:hover {
+  border-color: var(--line-3);
+}
+
+.pad-fees label:has(input:checked) {
+  border-color: var(--white);
+  background: var(--white);
+  color: var(--black);
+}
+
+.pad-fees label:has(input:checked) small {
+  color: var(--black);
+}
+
+.pad-fees label:has(input:focus-visible) {
+  outline: 2px solid var(--white);
+  outline-offset: 3px;
+}
+
+/* Who gets the fee: three tenths the creator, the rest the platform. */
+.pad-split {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.pad-split-bar {
+  display: grid;
+  grid-template-columns: 3fr 7fr;
+  gap: 3px;
+  height: 8px;
+}
+
+.pad-split-bar i {
+  border-radius: var(--pill);
+  background: var(--white);
+}
+
+.pad-split-bar i + i {
+  background: var(--ink-40);
+}
+
+.pad-split-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--silver);
+  font-size: 0.78rem;
+  list-style: none;
+}
+
+.pad-split-key b {
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* The summary: the token as it will stand, what a launch is, the button, and what the wallet signs. */
+.pad-summary {
+  position: sticky;
+  top: calc(var(--nav-h) + 16px);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r4);
+  background: var(--s1);
+}
+
+main.pad-launch .pad-summary h2 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.pad-preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--well);
+}
+
+.pad-preview .pad-avatar {
+  grid-row: span 2;
+  width: 46px;
+  height: 46px;
+}
+
+.pad-preview strong {
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.pad-preview span {
+  overflow: hidden;
+  color: var(--smoke);
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-preview .pad-preview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pad-preview-tags li {
+  padding: 2px 8px;
+  border: 1px solid var(--line-3);
+  border-radius: var(--r1);
+  color: var(--silver);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.pad-terms {
+  display: grid;
+  margin: 0;
+}
+
+.pad-terms div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pad-terms div:last-child {
+  border-bottom: 0;
+}
+
+.pad-terms dt {
+  color: var(--smoke);
+  font-size: 0.82rem;
+}
+
+.pad-terms dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pad-terms dd small {
+  display: block;
+  margin-top: 2px;
+  color: var(--smoke);
+  font-family: var(--font);
+  font-size: 0.74rem;
+}
+
+.pad-summary .btn {
+  width: 100%;
+}
+
+.pad-summary-state {
+  margin: -6px 0 0;
+  color: var(--silver);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+/* What the wallet signs: four steps, each with its number, and a mark when it is done. */
+.pad-summary .engine-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: pad-sign;
+}
+
+.pad-summary .engine-steps li {
+  position: relative;
+  min-height: 26px;
+  padding-left: 38px;
+  color: var(--silver);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  opacity: 1;
+  counter-increment: pad-sign;
+}
+
+.pad-summary .engine-steps li:before {
+  content: counter(pad-sign);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line-3);
+  border-radius: 50%;
+  color: var(--white);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.pad-summary .engine-steps li b {
+  display: block;
+  color: var(--white);
+  font-weight: 600;
+}
+
+.pad-summary .engine-steps li[data-state='begun'] {
+  color: var(--white);
+  font-weight: 400;
+}
+
+.pad-summary .engine-steps li[data-state='begun']:before {
+  border-style: dashed;
+  border-color: var(--white);
+}
+
+.pad-summary .engine-steps li[data-state='done']:before {
+  content: '✓';
+  border-color: var(--white);
+  background: var(--white);
+  color: var(--black);
+}
+
+.pad-summary .engine-steps li[data-state='failed'] {
+  text-decoration: none;
+}
+
+.pad-summary .engine-steps li[data-state='failed']:before {
+  content: '✗';
+  border-style: dashed;
+}
+
+.pad-summary .engine-steps li:after {
+  content: none;
+}
+
+.pad-summary .engine-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+}
+
+.pad-summary .engine-facts dd {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.pad-summary .launch-next {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Narrow windows                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1100px) {
+  .pad-how-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pad-cards[data-view='rows'] .pad-card {
+    grid-template-columns: minmax(0, 1.5fr) 112px minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+
+  .pad-cards[data-view='rows'] .pad-card-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .pad-top,
+  .pad-launch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pad-launch-body {
+    grid-template-areas: 'form' 'summary' 'notes';
+    grid-template-rows: auto;
+  }
+
+  .pad-summary {
+    position: static;
+  }
+
+  .pad-wallet-actions {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  main.pad-home,
+  main.pad-launch {
+    gap: 16px;
+    padding-block: 16px 28px;
+  }
+
+  .pad-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 22px 18px;
+    border-radius: var(--r3);
+  }
+
+  /* The radar stands at the top corner, small, and the words run under it. */
+  .pad-hero .gh-radar {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 74px;
+  }
+
+  .pad-tag {
+    max-width: calc(100% - 92px);
+    min-height: 2.6em;
+  }
+
+  .pad-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .pad-wallet,
+  .pad-explore,
+  .pad-summary {
+    padding: 16px;
+    border-radius: var(--r3);
+  }
+
+  .pad-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pad-tiles > div {
+    padding: 14px;
+    border-radius: var(--r2);
+  }
+
+  .pad-newest {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .pad-newest-label {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .pad-newest-state {
+    display: none;
+  }
+
+  .pad-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .pad-how-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pad-how-steps li {
+    padding: 14px 16px;
+  }
+
+  /* A card on a phone is closer set, and leaves out the sentence that its badge and its steps already say. */
+  .pad-cards {
+    gap: 8px;
+  }
+
+  .pad-card {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .pad-cards[data-view='cards'] .pad-card-foot .engine-market-state {
+    display: none;
+  }
+
+  /* Rows on a phone: the mark and the names, where it stands, and what it is worth. */
+  .pad-cards[data-view='rows'] .pad-card {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+    padding: 10px 12px;
+  }
+
+  .pad-cards[data-view='rows'] .pad-card-curve {
+    display: none;
+  }
+
+  .pad-form {
+    border-radius: var(--r3);
+  }
+
+  .pad-group {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 16px;
+  }
+
+  .pad-fees label {
+    padding: 12px;
+  }
+}
+
+@keyframes gh-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-sweep {
+    animation: none;
+  }
+
+  .pad-card,
+  .pad-newest,
+  .pad-fees label {
+    transition: none;
+  }
+}

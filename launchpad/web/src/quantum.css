@@ -1,0 +1,373 @@
+/*
+ * The notice about the quantum-safe key exchange (`quantum.ts`).
+ *
+ * It is dressed in the site's own pieces: Orbit's tokens, the buttons, the
+ * tick box and the box that says what an observer sees. This file adds only
+ * the frame they sit in and the one thing that is new, the reading at the
+ * top. Each token has the first tint's value written beside it, so the notice
+ * looks the same in the moment before the rest of the styles have arrived.
+ */
+
+html.quantum-open {
+  overflow: hidden;
+}
+
+.quantum-notice {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(590px, calc(100vw - 32px));
+  max-width: none;
+  height: fit-content;
+  max-height: min(820px, calc(100dvh - 48px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-2, #f2f3f529);
+  border-radius: var(--r4, 28px);
+  background: var(--s1, #0e0f11);
+  color: var(--silver, #c4c7cd);
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  box-shadow: 0 30px 90px -20px #000;
+}
+
+.quantum-notice::backdrop {
+  background: #050506d9;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.quantum-notice[open] {
+  /* A column, so that the text takes what the screen leaves it and the buttons are never pushed off the end. */
+  display: flex;
+  flex-direction: column;
+  animation: quantum-in 0.28s var(--ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes quantum-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+
+/* A button of the site's is laid out with a display of its own, which a plain `hidden` loses to. */
+.quantum-notice [hidden] {
+  display: none !important;
+}
+
+.qn-shell {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.qn-scroll {
+  min-height: 0;
+  padding: 24px 26px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--s4, #26282d) transparent;
+}
+
+.qn-scroll:focus-visible {
+  outline: 2px solid var(--white, #f2f3f5);
+  outline-offset: -3px;
+  border-radius: var(--r4, 28px) var(--r4, 28px) 0 0;
+}
+
+.qn-head {
+  position: relative;
+  padding-right: 44px;
+}
+
+.qn-head .qn-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--smoke, #9499a1);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.qn-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--white, #f2f3f5);
+}
+
+.qn-title {
+  margin: 0;
+  color: var(--white, #f2f3f5);
+  font-family: var(--display, system-ui, sans-serif);
+  font-size: clamp(1.15rem, 4.4vw, 1.45rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.16;
+  text-transform: none;
+}
+
+/* The title is where reading starts, not something to press: it takes the focus without a ring. */
+.qn-title:focus {
+  outline: none;
+}
+
+.qn-corner {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/* The reading: how this connection was keyed, as the edge that took it says. */
+.qn-reading {
+  margin: 18px 0 16px;
+  padding: 14px 16px 13px;
+  border: 1px solid var(--line-3, #f2f3f552);
+  border-radius: var(--r3, 20px);
+  background: var(--s2, #141518);
+}
+
+/* Keyed with the hybrid: the one reading that is drawn with a full edge and a filled mark. */
+.qn-reading[data-tone='safe'] {
+  border-color: var(--white, #f2f3f5);
+}
+
+.qn-pill {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--line-3, #f2f3f552);
+  border-radius: 999px;
+  color: var(--white, #f2f3f5);
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.qn-reading[data-tone='safe'] .qn-pill {
+  border-color: var(--white, #f2f3f5);
+  background: var(--white, #f2f3f5);
+  color: var(--black, #050506);
+}
+
+.qn-reading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qn-reading-kicker {
+  color: var(--smoke, #9499a1);
+  font-size: 0.78rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.qn-readout {
+  min-height: 1.2em;
+  margin: 9px 0 6px;
+  overflow-wrap: anywhere;
+  color: var(--white, #f2f3f5);
+  font: 500 clamp(1.2rem, 6vw, 1.8rem) / 1.15 var(--mono, ui-monospace, monospace);
+  letter-spacing: -0.02em;
+}
+
+.qn-reading-note {
+  margin: 0;
+  color: var(--silver, #c4c7cd);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.qn-reading[data-tone='plain'] {
+  border-color: var(--line-2, #f2f3f529);
+  background: var(--s2, #141518);
+}
+
+.qn-reading[data-tone='unread'] {
+  border-style: dashed;
+  border-color: var(--line-3, #f2f3f552);
+  background: var(--well, #08090a);
+}
+
+.qn-reading[data-tone='unread'] .qn-readout,
+.qn-reading[data-tone='waiting'] .qn-readout {
+  color: var(--smoke, #9499a1);
+}
+
+.qn-reading[data-tone='waiting'] .qn-readout {
+  animation: quantum-wait 1.2s ease-in-out infinite;
+}
+
+@keyframes quantum-wait {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.qn-scroll .qn-lead {
+  margin: 0;
+  color: var(--white, #f2f3f5);
+}
+
+.qn-scroll h3 {
+  margin: 22px 0 6px;
+  color: var(--white, #f2f3f5);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.qn-scroll p {
+  margin: 0 0 9px;
+}
+
+.qn-scroll .qn-recording {
+  margin: 18px 0 4px;
+}
+
+.qn-scroll .qn-recording-note {
+  margin: 9px 0 0;
+  padding-left: 13px;
+  border-left: 2px solid var(--white, #f2f3f5);
+  color: var(--white, #f2f3f5);
+  font-size: 0.84rem;
+}
+
+.qn-not-covered {
+  display: grid;
+  gap: 11px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qn-not-covered li {
+  padding-left: 13px;
+  border-left: 2px solid var(--line-2, #f2f3f529);
+}
+
+.qn-not-covered b {
+  color: var(--white, #f2f3f5);
+  font-weight: 650;
+}
+
+.qn-scroll .qn-more {
+  margin: 14px 0 0;
+}
+
+.qn-scroll .qn-agree {
+  margin: 20px 0 8px;
+  padding: 13px 14px;
+  border: 1px solid var(--line-2, #f2f3f529);
+  border-radius: var(--r2, 14px);
+  background: var(--well, #08090a);
+  color: var(--white, #f2f3f5);
+}
+
+.qn-scroll .qn-accepted {
+  margin: 16px 0 8px;
+  color: var(--smoke, #9499a1);
+  font-size: 0.78rem;
+}
+
+.qn-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 14px 26px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line, #f2f3f517);
+  background: var(--well, #08090a);
+  /* The text runs on under this edge, which is what says there is more of it. */
+  box-shadow: 0 -16px 18px -16px #000c;
+}
+
+.qn-hint {
+  flex: 1 1 170px;
+  margin: 0;
+  color: var(--smoke, #9499a1);
+  font-size: 0.78rem;
+}
+
+.qn-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.qn-actions .btn {
+  white-space: nowrap;
+}
+
+/* A phone gets it as a sheet from the foot of the screen, like the wallet panel. */
+@media (max-width: 600px) {
+  .quantum-notice {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - 12px);
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: var(--r4, 28px) var(--r4, 28px) 0 0;
+    font-size: 0.87rem;
+  }
+
+  .qn-scroll {
+    padding: 20px 16px 8px;
+  }
+
+  .qn-foot {
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .qn-hint {
+    flex-basis: 100%;
+  }
+
+  .qn-actions {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .qn-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 46px;
+  }
+
+  .qn-actions .btn.secondary {
+    flex: 0 1 34%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quantum-notice[open],
+  .qn-reading[data-tone='waiting'] .qn-readout {
+    animation: none;
+  }
+
+  .quantum-notice *,
+  .quantum-notice *::before {
+    transition: none !important;
+  }
+}
+
+/* A browser that draws the page in the system's own colours still shows where the notice ends. */
+@media (forced-colors: active) {
+  .quantum-notice,
+  .qn-reading,
+  .qn-scroll .qn-agree {
+    border: 1px solid CanvasText;
+  }
+}

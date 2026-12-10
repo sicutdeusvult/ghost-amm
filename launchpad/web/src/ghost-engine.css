@@ -1,0 +1,48 @@
+/* The GHOST engine page: a form, a few facts, one bar. Everything else is the site's own. */
+.engine-stage { margin-top: 0.75rem; padding: 0.6rem 0.8rem; border-left: 3px solid currentColor; opacity: 0.85; }
+.engine-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0.75rem 0; }
+.engine-form .field { flex: 1 1 16rem; min-width: 0; }
+.engine-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem 1.25rem; margin: 0.75rem 0; }
+.engine-facts div { min-width: 0; }
+.engine-facts dt { font-size: 0.8rem; opacity: 0.7; }
+.engine-facts dd { margin: 0.15rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.engine-curve { margin: 0.75rem 0; }
+.engine-curve-bar { height: 0.6rem; border: 1px solid currentColor; opacity: 0.9; }
+.engine-curve-bar span { display: block; height: 100%; width: 0; background: currentColor; transition: width 200ms ease; }
+@media (prefers-reduced-motion: reduce) { .engine-curve-bar span { transition: none; } }
+.engine-steps { margin: 0.75rem 0; padding-left: 1.4rem; display: grid; gap: 0.35rem; }
+.engine-steps li { opacity: 0.6; }
+.engine-steps li[data-state='begun'] { opacity: 1; font-weight: 600; }
+.engine-steps li[data-state='begun']::after { content: ' …'; }
+.engine-steps li[data-state='done'] { opacity: 1; }
+.engine-steps li[data-state='done']::after { content: ' ✓'; }
+.engine-steps li[data-state='failed'] { opacity: 1; text-decoration: underline wavy; }
+.engine-steps li[data-state='failed']::after { content: ' ✗'; }
+.engine-orders { margin: 0.75rem 0; padding-left: 1.2rem; display: grid; gap: 0.35rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.engine-markets { list-style: none; margin: 0.75rem 0; padding: 0; display: grid; gap: 0.75rem; }
+.engine-markets li { display: grid; gap: 0.3rem; padding: 0.6rem 0.8rem; border: 1px solid currentColor; min-width: 0; }
+.engine-market-head { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: baseline; }
+.engine-market-name { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.engine-market-facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9rem; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.engine-market-mint, .engine-market-link { font-size: 0.8rem; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.home-launch, .launch-next { margin-top: 0.75rem; }
+.engine-market-price { font-variant-numeric: tabular-nums; }
+
+/* The markets of the engine stand in as many columns as the window has room for: a long list is a short page. */
+.engine-markets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+
+/* A market as a launchpad shows a token: what is shown of it on the left, what an order would get beside it. On a narrow window one is under the other. */
+.engine-shown, .engine-trade { min-width: 0; padding: 22px; border: 1px solid var(--line-2); border-radius: var(--r4); background: var(--s1); }
+.engine-trade .engine-form .field { flex: 1 1 12rem; }
+/* In the narrow box the line beside a title stands under it. */
+.engine-trade .section-head { display: block; }
+.engine-trade .section-head p { margin: 6px 0 0; }
+@media (min-width: 980px) {
+  .engine-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); column-gap: 16px; align-items: start; }
+  .engine-main > * { grid-column: 1 / -1; min-width: 0; }
+  .engine-main > .engine-shown { grid-column: 1; }
+  .engine-main > .engine-trade { grid-column: 2; margin-top: 0; }
+}
+@media (max-width: 720px) {
+  .engine-shown, .engine-trade { padding: 16px; border-radius: var(--r3); }
+}

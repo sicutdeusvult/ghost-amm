@@ -1,0 +1,180 @@
+/*
+ * Pad: the launchpad's shape, drawn over Orbit.
+ *
+ * Orbit put the navigation in a rail down the left edge. Here it is a bar
+ * across the top at every width, as a launchpad has it: the mark and the
+ * links on the left; what a SOL costs, the network and the wallet on the
+ * right; and the page in a column under it, which scrolls as a page does.
+ * Only the shape changes. Every colour is a token of Orbit, and the tint a
+ * visitor picks still changes the one colour.
+ *
+ * Orbit's rules begin with `body`. These begin with `html body`, so they
+ * hold wherever a build puts this file.
+ */
+
+/* The rail has no width at any window. */
+html:root {
+  --rail: 0px;
+}
+
+@media (min-width: 1180px) {
+  html body {
+    padding-left: 0;
+  }
+
+  html body .nav-wrap {
+    margin-left: 0;
+  }
+
+  html body .nav {
+    gap: 8px;
+    padding: 0 var(--gutter);
+  }
+
+  html body .brand {
+    gap: 12px;
+    margin-right: 16px;
+  }
+
+  html body .brand-mark {
+    margin-inline: 0;
+  }
+
+  html body .brand-word {
+    margin-left: 0;
+  }
+
+  /* The links: a row of pills in the bar. The page you are on is the one with an edge. */
+  html body .nav-links {
+    position: static;
+    z-index: auto;
+    flex: 1 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  html body .nav-links > a,
+  html body .nav-more-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: 38px;
+    padding: 0 15px;
+    border-radius: var(--pill);
+    font-size: 0.86rem;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
+  /* In the bar a link is its word. The panel under More keeps the drawings. */
+  html body .nav-links > a .icon,
+  html body .nav-more-toggle .icon {
+    display: none;
+  }
+
+  /* More says that it opens: a small mark that turns when it has. */
+  html body .nav-more-toggle:after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 1px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    transition: transform 0.15s var(--ease);
+  }
+
+  html body .nav-more-toggle[aria-expanded='true']:after {
+    margin-top: 3px;
+    transform: rotate(225deg);
+  }
+
+  /* The panel opens under its button. */
+  html body .nav-more {
+    top: calc(100% + 14px);
+    left: 0;
+  }
+
+  html body .nav-more.open {
+    animation: pad-drop 0.18s var(--ease);
+  }
+
+  /* The tint: three rings in a row, at the end of the links. */
+  html body .tint-switch {
+    flex-direction: row;
+    gap: 8px;
+    margin: 0 8px 0 auto;
+  }
+
+  /* The links name the launch form: the bar needs no second button for it. */
+  html body .btn.nav-launch {
+    display: none;
+  }
+}
+
+/* A short, wide window keeps the tint: it stands in the bar now, not at the foot of a rail. */
+@media (min-width: 1180px) and (max-height: 620px) {
+  html body .tint-switch {
+    display: flex;
+  }
+}
+
+@keyframes pad-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* What a SOL costs, in the bar: the figure the pages reckon their dollars with. */
+html body .pad-sol {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--pill);
+  color: var(--silver);
+  font-size: 0.78rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+html body .pad-sol[hidden] {
+  display: none;
+}
+
+html body .pad-sol b {
+  color: var(--white);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* Under that width the bar has room for the mark, the network's light, the wallet and the menu. */
+@media (max-width: 900px) {
+  html body .pad-sol {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .nav-more.open {
+    animation: none;
+  }
+
+  html body .nav-more-toggle:after {
+    transition: none;
+  }
+}

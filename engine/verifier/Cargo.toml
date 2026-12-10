@@ -1,0 +1,20 @@
+# The verifier crate of the GHOST ring program. Written by the gate, not exported: the circuit tool exports one crate
+# for each relation, and the program's pinned manifest names one crate. The two verifying keys are the files the
+# circuit tool exported.
+[package]
+name = "ghost-state-verifier"
+version = "0.1.0"
+edition = "2024"
+
+# Standalone, as an exported verifier crate is: it resolves no lock of its own when the program is built.
+[workspace]
+
+[dependencies]
+# The verifier core of the circuit tool that made the keys.
+xark-verifier = "=0.3.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(target_os, values("solana"))',
+    'cfg(target_arch, values("bpf"))',
+] }

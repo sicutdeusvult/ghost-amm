@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head>
+<!--#head-->
+<title>privacycash.fun — ghost markets on Solana</title>
+<meta name="description" content="Launch a token on a Meteora bonding curve and hold it in an encrypted balance. Balances and transfers run through Solana Privacy Rings. Fees are fixed at 2%, 3% or 4% and stay the same after graduation.">
+<link rel="canonical" href="https://privacycash.fun/">
+<meta property="og:title" content="privacycash.fun — ghost markets on Solana"><meta property="og:description" content="Encrypted balances. Meteora bonding curves. Fees fixed at launch, the same after graduation."><meta property="og:url" content="https://privacycash.fun/">
+</head>
+<body data-page="market">
+<!--#header-->
+<svg class="spark-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="spark-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".2"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs></svg>
+<div class="site-shell"><main class="market-main">
+<section class="orb-hero" aria-labelledby="hero-title">
+  <div class="orb-scope-col">
+    <!-- The drawing repeats what the panel beside it and the list below say in words, so it is kept from screen readers. -->
+    <div class="orb-scope" id="scope" data-state="waiting" aria-hidden="true">
+      <svg class="orb-scope-base" viewBox="0 0 600 600" focusable="false">
+        <circle class="orb-ticks" cx="300" cy="300" r="291" pathLength="360"/>
+        <circle class="orb-ticks is-major" cx="300" cy="300" r="291" pathLength="360"/>
+        <g class="orb-rings"><circle cx="300" cy="300" r="270"/><circle cx="300" cy="300" r="205"/><circle cx="300" cy="300" r="140"/><circle cx="300" cy="300" r="75"/></g>
+      </svg>
+      <div class="orb-sweep"></div>
+      <!-- The tokens. This layer turns as one piece: the dots are drawn once, and their tickers and blips ride on it. -->
+      <div class="orb-sky" id="scope-sky"></div>
+      <!-- The mark at the centre, as a sprite: its body, the two frames of its hem, and the frame that closes its eyes. Each frame is a
+           picture of its own, so showing and hiding one is all a browser has to do. -->
+      <div class="orb-core">
+        <svg class="orb-core-body" viewBox="0 0 15 16" shape-rendering="crispEdges" focusable="false"><path d="M2 0h11v1h-11zM1 1h13v1h-13zM0 2h15v1h-15zM0 3h15v1h-15zM0 4h3v1h-3zM6 4h3v1h-3zM12 4h3v1h-3zM0 5h5v1h-5zM6 5h5v1h-5zM12 5h3v1h-3zM0 6h4v1h-4zM5 6h5v1h-5zM11 6h4v1h-4zM0 7h3v1h-3zM4 7h5v1h-5zM10 7h5v1h-5zM0 8h3v1h-3zM6 8h3v1h-3zM12 8h3v1h-3zM0 9h15v1h-15zM0 10h15v1h-15zM0 11h15v1h-15zM0 12h15v1h-15z"/></svg>
+        <svg class="orb-core-hem is-a" viewBox="0 0 15 16" shape-rendering="crispEdges" focusable="false"><path d="M0 13h2v1h-2zM4 13h3v1h-3zM9 13h2v1h-2zM13 13h2v1h-2zM0 14h1v1h-1zM2 14h4v1h-4zM8 14h3v1h-3zM12 14h1v1h-1zM14 14h1v1h-1zM1 15h2v1h-2zM5 15h1v1h-1zM8 15h2v1h-2zM12 15h2v1h-2z"/></svg>
+        <svg class="orb-core-hem is-b" viewBox="0 0 15 16" shape-rendering="crispEdges" focusable="false"><path d="M2 13h2v1h-2zM7 13h2v1h-2zM11 13h2v1h-2zM1 14h1v1h-1zM6 14h2v1h-2zM11 14h1v1h-1zM13 14h1v1h-1zM6 15h1v1h-1z"/></svg>
+        <svg class="orb-core-blink" viewBox="0 0 15 16" shape-rendering="crispEdges" focusable="false"><path d="M3 4h3v1h-3zM9 4h3v1h-3zM5 5h1v1h-1zM11 5h1v1h-1zM3 7h1v1h-1zM9 7h1v1h-1zM3 8h3v1h-3zM9 8h3v1h-3z"/></svg>
+      </div>
+    </div>
+    <!-- How to read the drawing. The drawing itself carries no words but the tickers, so nothing written on it is ever crossed by one. -->
+    <ul class="orb-key is-rings" aria-label="The rings, from the rim to the centre">
+      <li data-ring="new"><svg class="orb-key-ring" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="8" class="is-it"/><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="4"/><circle cx="9" cy="9" r="2"/></svg>New, under a day old</li>
+      <li data-ring="curve"><svg class="orb-key-ring" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="8"/><circle cx="9" cy="9" r="6" class="is-it"/><circle cx="9" cy="9" r="4"/><circle cx="9" cy="9" r="2"/></svg>On the curve</li>
+      <li data-ring="near"><svg class="orb-key-ring" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="8"/><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="4" class="is-it"/><circle cx="9" cy="9" r="2"/></svg>Past 80% of it</li>
+      <li data-ring="graduated"><svg class="orb-key-ring" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="8"/><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="4"/><circle cx="9" cy="9" r="2" class="is-it"/></svg>Graduated</li>
+    </ul>
+    <ul class="orb-key" aria-label="The dots">
+      <li><i class="orb-key-mark is-large"></i><i class="orb-key-mark is-small"></i>Larger, more traded</li>
+      <li><i class="orb-key-mark"></i>Filled, up on the day</li>
+      <li><i class="orb-key-mark is-hollow"></i>Hollow, down</li>
+    </ul>
+    <p class="orb-scope-note" id="scope-note" role="status">Reading the market…</p>
+  </div>
+  <div class="orb-lede">
+    <h1 id="hero-title"><span>The curve is public.</span> <span>Your balance is not.</span></h1>
+    <p class="orb-lede-copy">Launch and trade tokens on Meteora or GHOST Native, and hold registered assets in encrypted balances through Solana Privacy Rings.</p>
+    <div class="orb-actions"><a class="btn" href="/create">Launch a token</a><a class="btn secondary" href="/protocol#privacy">How privacy works</a></div>
+  </div>
+  <section class="orb-readout" id="scope-readout" aria-label="One token from the scope" data-state="waiting">
+    <span class="sr-only" id="ro-say" role="status"></span>
+    <div class="orb-readout-top"><span class="orb-readout-ring" id="ro-ring">On the scope</span><span class="orb-step"><button type="button" id="ro-prev" aria-label="Previous token" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><span id="ro-rank">—</span><button type="button" id="ro-next" aria-label="Next token" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button></span></div>
+    <a class="orb-readout-token" id="ro-link" href="#market"><span class="token-avatar" id="ro-art"></span><span class="orb-readout-id"><b id="ro-sym">—</b><small id="ro-name">Waiting for the market</small></span><span id="ro-chg"></span></a>
+    <div class="orb-readout-body">
+      <figure class="orb-dial-fig"><svg class="orb-clock" viewBox="0 0 120 120" role="img" aria-labelledby="ro-clock-note" focusable="false"><circle class="orb-clock-edge" cx="60" cy="60" r="51"/><circle class="orb-clock-edge" cx="60" cy="60" r="27"/><path class="orb-clock-gap" d="M60 6v18"/><path class="orb-clock-line" id="ro-trace" d=""/><circle class="orb-clock-then" id="ro-then" r="2" cx="60" cy="60" visibility="hidden"/><circle class="orb-clock-now" id="ro-now" r="3.2" cx="60" cy="60" visibility="hidden"/><text class="orb-clock-centre" x="60" y="64">24h</text></svg><figcaption id="ro-clock-note">Its price round the clock, from a day ago to now. Farther out is higher.</figcaption></figure>
+      <dl class="orb-readout-facts"><div><dt>Market cap</dt><dd id="ro-cap">—</dd></div><div><dt>Volume, 24h</dt><dd id="ro-vol">—</dd></div><div><dt>Price</dt><dd id="ro-price">—</dd></div><div><dt>Graduation</dt><dd id="ro-grad">—</dd></div></dl>
+    </div>
+  </section>
+  <p class="orb-terms">Held in Rings, the balance of a registered asset is encrypted, and so is the amount of a private transfer. Wallet addresses stay public on the Default Ring, and anything that trades against a pool is public. Native markets are unaudited. <a class="orb-link" href="/rings">Explore Privacy Rings</a></p>
+</section>
+<section class="orb-dials" aria-label="Meteora market overview">
+  <div class="orb-dial"><svg class="orb-gauge" viewBox="0 0 120 66" aria-hidden="true" focusable="false"><path class="orb-gauge-rail" d="M10 60A50 50 0 0 1 110 60"/><path class="orb-gauge-fill" id="g-graduated" d="M10 60A50 50 0 0 1 110 60" pathLength="100"/></svg><div class="orb-dial-text"><p class="orb-dial-label">Tokens launched</p><p class="orb-dial-value" id="s-tokens">—</p><p class="orb-dial-note"><span id="s-graduated">—</span> graduated<span id="s-graduated-share"></span></p></div></div>
+  <div class="orb-dial"><svg class="orb-gauge" viewBox="0 0 120 66" aria-hidden="true" focusable="false"><path class="orb-gauge-rail" d="M10 60A50 50 0 0 1 110 60"/><path class="orb-gauge-fill" id="g-day" d="M10 60A50 50 0 0 1 110 60" pathLength="100"/></svg><div class="orb-dial-text"><p class="orb-dial-label">Traded in 24 hours</p><p class="orb-dial-value" id="s-day">—</p><p class="orb-dial-note"><span id="s-day-share">—</span> of the <span id="s-volume">—</span> since launch</p></div></div>
+  <div class="orb-dial"><svg class="orb-gauge" viewBox="0 0 120 66" aria-hidden="true" focusable="false"><path class="orb-gauge-rail" d="M10 60A50 50 0 0 1 110 60"/><path class="orb-gauge-fill" id="g-fee" d="M10 60A50 50 0 0 1 110 60" pathLength="100"/><text class="orb-gauge-end" x="10" y="65">2%</text><text class="orb-gauge-end is-right" x="110" y="65">4%</text></svg><div class="orb-dial-text"><p class="orb-dial-label">Fees paid by traders</p><p class="orb-dial-value" id="s-fees">—</p><p class="orb-dial-note"><span id="s-fee-rate">—</span> of volume, between the 2% and 4% tiers</p></div></div>
+  <div class="orb-dial is-count"><div class="orb-dial-text"><p class="orb-dial-label">Held in curves</p><p class="orb-dial-value" id="s-reserve">—</p><p class="orb-dial-note">The reserves of every curve together</p></div></div>
+</section>
+<div id="setup-banner" class="banner-line" hidden></div>
+<section class="market orb-market" id="market" aria-labelledby="market-title"><div class="orb-section-head"><h2 id="market-title">Markets</h2><a class="orb-link" href="/native-markets">Native directory</a></div>
+<div class="market-bar" id="market-toolbar">
+<div class="strips" id="strips">
+<div class="seg" id="sort-tabs" role="group" aria-label="Order"><button type="button" data-sort="hot" aria-pressed="true" title="The most traded in the last 24 hours">Trending</button><button type="button" data-sort="new" aria-pressed="false" title="The most recently launched">New</button><button type="button" data-sort="volume" aria-pressed="false" title="The most traded since launch">Volume</button><button type="button" data-sort="cap" aria-pressed="false" title="The highest market cap"><span class="lab-wide">Market cap</span><span class="lab-tight">Cap</span></button><button type="button" data-sort="graduation" aria-pressed="false" title="The curves closest to graduating">Graduating</button></div>
+<div class="seg seg-pairs" id="pair-filter" role="group" aria-label="Priced in" hidden></div>
+</div>
+<label class="search-field market-search"><span class="sr-only">Search by ticker, name or mint address</span><input id="search" type="search" placeholder="Search tokens" autocomplete="off" spellcheck="false" enterkeyhint="search"><kbd class="search-key" aria-hidden="true">/</kbd></label>
+<div class="seg seg-icons" id="view-toggle" role="group" aria-label="Layout"><button type="button" data-view="cards" aria-pressed="true" aria-label="Cards" title="Cards"></button><button type="button" data-view="grid" aria-pressed="false" aria-label="Grid" title="Grid"></button><button type="button" data-view="table" aria-pressed="false" aria-label="Table" title="Table"></button></div>
+</div>
+<div class="market-meta"><span id="market-count" aria-live="polite">— tokens</span><span id="market-native-note"></span><span id="market-updated"></span></div>
+<div class="token-grid" id="token-grid" data-view="cards" aria-busy="true"><div class="empty-state ghost-state"><span class="ghost-mark" aria-hidden="true"></span><b>Reading the market<span class="blink">_</span></b></div></div>
+<nav class="pager" id="pager" aria-label="Market pages" hidden></nav>
+<p class="market-note">Prices, reserves and progress come from each market’s public program. Native markets appear first in this shared listing; the selected sort applies to Meteora; native cap and graduation use a snapshot and other native ordering is by address. Native charts and recent observed volume use up to 10 finalized market signatures, not lifetime or 24-hour totals; ≥ denotes partial history. A Rings shield, drawn with a dotted edge, means registered for encrypted holdings, not private trades. The scope and the totals above cover the existing Meteora index only. No holder counts are shown: balances kept in Rings sit in one pooled account, and who owns what inside it is encrypted.</p>
+<p class="orb-also"><a class="orb-link" href="/rings?view=live">Public Rings activity</a><a class="orb-link" href="/analytics">Market analytics</a></p>
+</section>
+
+<section class="section grid-2" id="how"><div><h2>Four moves.</h2><ol class="steps"><li><div><b>Open a ghost wallet</b><span>A Solana keypair made in your browser and encrypted with your passphrase. Or connect your own wallet.</span></div></li><li><div><b>Shield SOL into Rings</b><span>A deposit is public. From then on the balance is an encrypted note only you can read.</span></div></li><li><div><b>Trade from the private balance</b><span>Ghost fill swaps with the desk in one co-signed transaction: asset and amount encrypted. The Shielded route trades the pool directly.</span></div></li><li><div><b>Hold, send or burn</b><span>Tokens stay in your encrypted balance. Send them to any registered address without revealing what or how much, or burn them for good. <a class="tx-link" href="/docs">Read the docs</a>.</span></div></li></ol></div><div><h2>Private where it can be. Plain about the rest.</h2><div class="feature-stack"><article class="feature"><h3>Balances are encrypted</h3><p>SOL and tokens held in Rings are notes only your viewing key opens. No holder list can be read off token accounts.</p></article><article class="feature"><h3>Transfers hide asset and amount</h3><p>A private transfer shows the two wallets and nothing else. Which token moved, and how much, is ciphertext.</p></article><article class="feature"><h3>Wallets are not hidden</h3><p>The Default Ring is confidential, not anonymous. Sender and recipient addresses are public on every transaction.</p></article><article class="feature"><h3>Pool trades are public</h3><p>A Meteora pool is a public account. Any swap against it shows its size. Deposits and withdrawals show theirs too.</p></article></div></div></section>
+<section class="section panel"><div class="grid-2"><div><h2>Fixed at launch. Fixed after graduation.</h2></div><div><p class="muted">A creator picks 2%, 3% or 4%. That number is written into the token's Meteora config, which cannot be changed, and the same number is written into the pool the curve graduates to. There is no schedule that lowers it and no dynamic component. <span data-split-sentence>On the curve, 24% of every fee goes to the creator, 56% to the platform and 20% to Meteora's protocol. After graduation the platform holds all of the locked liquidity, and the platform pays the creator 30% of the pool fees it collects.</span></p><a class="btn secondary" href="/protocol#fees">Read the fee rules</a></div></div></section>
+</main><!--#footer--></div>
+<script type="module" src="/src/pages/index.ts"></script>
+</body></html>

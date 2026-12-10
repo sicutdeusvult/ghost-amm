@@ -1,2 +1,5 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Every source is pinned by its digest: no line ending is ever changed on the way in or out.
+* -text
+*.png binary
+*.bin binary
+*.so binary

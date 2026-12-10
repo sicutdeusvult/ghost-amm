@@ -1,0 +1,15 @@
+GHOST
+Copyright 2026 The GHOST authors
+
+This is independent software. It is not affiliated with, endorsed by or reviewed by Helius, Meteora, the
+Solana Foundation or the Privacy Cash protocol (privacycash.org). The names of their products are used here
+only to say what this software works with, and belong to their owners.
+
+The shielded pool, its SDK, its prover and the circuit tool are not part of this repository. They are
+dependencies, taken from crates.io and from npm under their own licences. Every other dependency is named in a
+lock file beside the code that uses it.
+
+tools/bip39-english.txt is the English word list of BIP-39, from which wallets make recovery phrases. It is
+here so that tools/scan_secrets.py can recognise such a phrase, and for nothing else.
+
+Nothing in this repository has been audited. It is published so that it can be read and checked.

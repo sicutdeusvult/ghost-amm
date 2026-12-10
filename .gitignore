@@ -1,0 +1,30 @@
+# Nothing that holds a key, and nothing that was built.
+.env
+.env.*
+!.env.example
+**/*-keypair.json
+**/keypair.json
+**/id.json
+**/*-wallet.json
+**/master.txt
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/node-address*.txt
+
+# Build products
+target/
+node_modules/
+build/
+dist/
+*.so
+*.log
+.DS_Store
+
+# What a gate leaves behind is never committed: candidates, ledgers, proofs, proving keys.
+ghost-amm-atomic-cpi.*/
+**/test-ledger/
+**/ledger/
+*.ptau
+pk.bin

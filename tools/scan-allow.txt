@@ -1,0 +1,46 @@
+# What tools/scan_secrets.py finds in this repository that a person looked at and found to be no secret.
+# One a line: `*:<text>` allows a text wherever it stands, `<path>:<text>` in one file. Each group says why.
+# To see what a new finding is: python3 tools/scan_secrets.py . --allow tools/scan-allow.txt --full
+
+# ---- Constants of the code. No key: a range of bytes, an amount, public addresses, labels.
+# A range of bytes inside a note's body (engine/host/src/core.rs, and the gates that write that file).
+*:std::ops::Range<usize>=6..39
+# An amount of tokens in a study of the pool's rails.
+*:u64=100_000_000_000
+# The public address of the token the site keeps listed, and of a program of Solana.
+*:GKg5RfhuCVprXSyESwpNznuzrWD5mCmjeg1eb1LejyZP
+*:ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL
+# A label a wallet derives a key under, and the name of a key exchange.
+*:privacycash.fun/wallets/v1/import-key
+*:X25519MLKEM768
+# Names of entries in a browser's own storage.
+*:pcf.times.v1
+*:pcf.pad.view
+*:pcf.market.view
+*:pcf.quantum.notice
+*:pcf.session.seed
+*:pcf.vault.v1
+# Code that begins a value, not a value.
+*:many.slice(0
+*:Uint8Array.from({
+*:newModuleSeed(
+# A document shows how PowerShell reads a key from the keyboard without showing it. No key is in the document.
+*:[System.Net.NetworkCredential
+
+# ---- Made-up values in the launchpad's own tests. Each test checks that such a value is never printed or sent on.
+*:abcd-1234-efgh-5678
+*:abcd1234-ef56-7890
+*:abcd1234-ef56-7890-abcd-ef1234567890
+*:a1b2c3d4-e5f6-7890-abcd-ef0123456789
+*:jupiter-key-123456
+*:pinata.jwt.value
+*:eyJhbGciOiJIUzI1NiJ9.payload.signature
+*:4NwTpSecretSecretSecretSecretSecretSecretSecretSecretSecretSecretSecretSecret
+*:https://devnet.helius-rpc.com/?api-key=abcd1234
+*:https://mainnet.helius-rpc.com/?api-key=a1b2c3d4-e5f6-7890-abcd-ef0123456789
+
+# ---- Public records.
+# The number of a public job that verified a build of the launchpad's earlier program (verify.osec.io).
+launchpad/deployments/mainnet/v27-verifiable-build.json:7959f94e-ff55-4a94-8efc-960dc85b585f
+# The digest of a package, as npm writes it into a lock file.
+launchpad/package-lock.json:X75ZN8DCLftGM5iKwoYLA3rjnrAEs97MkzvSd4q2746Tgpg8b8XWiBGiBG4ZpgcAqBgtgPHTiAc8ZMCvZuikDw
