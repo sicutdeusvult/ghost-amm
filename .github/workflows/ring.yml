@@ -1,0 +1,42 @@
+name: GHOST mainnet build
+on:
+  push:
+    paths:
+      - deployments/mainnet/**
+      - tools/*mainnet*.py
+      - tools/*ring_idl.py
+      - tools/pmp/**
+      - .github/workflows/ring.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python3 -B tools/test_ring_idl.py
+      - run: python3 -B tools/test_mainnet_release.py
+      - run: npm ci --prefix tools/pmp --ignore-scripts --no-audit --no-fund
+      - run: node --test tools/pmp/test_metadata.mjs
+  binary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the release target and compare the full recorded file digest
+        working-directory: deployments/mainnet
+        run: |
+          set -eu
+          image=solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd
+          docker run --rm -v "$PWD:/ghost" -w /ghost/program "$image" cargo build-sbf --arch v3 --tools-version v1.54 -- --locked
+          cd program/target/deploy
+          sha256sum --check ../../../program.sha256

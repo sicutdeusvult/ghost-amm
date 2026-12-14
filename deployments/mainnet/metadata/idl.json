@@ -1,0 +1,368 @@
+{
+  "address": "DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp",
+  "metadata": {
+    "name": "ghost_amm",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "GHOST is a pre-release Solana Privacy Rings program for shielded launch curves, AMM trades and order refunds. Unaudited. Display IDL for the native revision 7 interface.",
+    "repository": "https://github.com/sicutdeusvult/ghost-amm"
+  },
+  "docs": [
+    "Explorer display only. Do not generate transactions from this IDL. Use the native instruction builders in engine/host/src/core.rs.",
+    "Little-endian integers and one-byte selectors. Args describe only the fixed prefix for selectors 2, 3, 4, 5, 6, 24 and 25. Raw tails have no Borsh length prefix. Stage describes the 84-byte header only.",
+    "Pool calls list fixed accounts first. Append the remaining accounts in SDK order (spr-interface 0.10.0) as documented per instruction. GHOST signs for the ring and eligible market PDAs during CPI.",
+    "See tools/ring_idl.py for decoding the native framing. The platform can read orders and market state. The upgrade authority can replace the code."
+  ],
+  "instructions": [
+    {
+      "name": "registerRing",
+      "discriminator": [1],
+      "docs": ["Register GHOST with zero ring authority. Rings governance controls activation."],
+      "accounts": [
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "protocolConfig"},
+        {
+          "name": "ringAuthority",
+          "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]},
+          "writable": true
+        },
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"}
+      ],
+      "args": []
+    },
+    {
+      "name": "deposit",
+      "discriminator": [2],
+      "docs": [
+        "Deposit into the shielded ring. Fixed prefix only. Append the raw pool RingDepositIxData body at byte 2.",
+        "Append the pool deposit accounts for the assets in SDK order, including custody accounts."
+      ],
+      "accounts": [
+        {"name": "outputTree", "writable": true},
+        {"name": "depositor", "writable": true, "signer": true},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"}
+      ],
+      "args": [{"name": "poolTag", "type": "u8", "docs": ["18 for RING_DEPOSIT."]}]
+    },
+    {
+      "name": "transact",
+      "discriminator": [3],
+      "docs": [
+        "Transact with owner authorization. Fixed prefix only. Append the raw TransactIxData body at byte 2.",
+        "Append the remaining pool accounts in SDK order, including input trees, nullifier records and any required owner signers or interface accounts.",
+        "Public SPL transfers and outputs marked for the default ring are rejected."
+      ],
+      "accounts": [
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "outputTree", "writable": true},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}}
+      ],
+      "args": [{"name": "poolTag", "type": "u8", "docs": ["19 for RING_TRANSACT."]}]
+    },
+    {
+      "name": "createMarket",
+      "discriminator": [4],
+      "docs": [
+        "Create a market and revoke mint authority. Fixed prefix only. At byte 134 append name, symbol and link bytes consecutively, using the three lengths above.",
+        "Name and link are UTF-8 without controls, 1 to 32 bytes and 0 to 200 bytes respectively. Symbol is 1 to 10 uppercase ASCII letters or digits."
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {"kind": "const", "value": [103, 104, 111, 115, 116, 45, 118, 52, 57, 45, 109, 97, 114, 107, 101, 116]},
+              {"kind": "account", "path": "mint"}
+            ]
+          }
+        },
+        {"name": "creator", "writable": true, "signer": true},
+        {"name": "mint", "writable": true},
+        {"name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"}
+      ],
+      "args": [
+        {"name": "feeBps", "type": "u16", "docs": ["200, 300 or 400."]},
+        {"name": "creatorOwnerHash", "type": {"array": ["u8", 32]}},
+        {"name": "initialStateHash", "type": {"array": ["u8", 32]}},
+        {"name": "supplyNote", "type": {"array": ["u8", 32]}},
+        {"name": "lamportNote", "type": {"array": ["u8", 32]}},
+        {"name": "nameLength", "type": "u8"},
+        {"name": "symbolLength", "type": "u8"},
+        {"name": "linkLength", "type": "u8"}
+      ]
+    },
+    {
+      "name": "stageBegin",
+      "discriminator": [5],
+      "docs": [
+        "Allocate a stage for 257 to 2048 bytes. Expiry must be 1 to 32 slots ahead.",
+        "Fixed prefix only. Append 0 to 900 initial payload bytes at byte 43, up to payloadLength."
+      ],
+      "accounts": [
+        {"name": "owner", "writable": true, "signer": true},
+        {
+          "name": "stage",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {"kind": "const", "value": [103, 104, 111, 115, 116, 45, 118, 52, 57, 45, 115, 116, 97, 103, 101]},
+              {"kind": "account", "path": "owner"},
+              {"kind": "arg", "path": "digest"}
+            ]
+          }
+        },
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"}
+      ],
+      "args": [
+        {"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]},
+        {"name": "expirySlot", "type": "u64"},
+        {"name": "payloadLength", "type": "u16"}
+      ]
+    },
+    {
+      "name": "stageWrite",
+      "discriminator": [6],
+      "docs": ["Append to an unexpired stage at the current written count. Fixed prefix only. Append 1 to 900 raw bytes at byte 35."],
+      "accounts": [
+        {"name": "owner", "writable": true, "signer": true},
+        {
+          "name": "stage",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {"kind": "const", "value": [103, 104, 111, 115, 116, 45, 118, 52, 57, 45, 115, 116, 97, 103, 101]},
+              {"kind": "account", "path": "owner"},
+              {"kind": "arg", "path": "digest"}
+            ]
+          }
+        }
+      ],
+      "args": [
+        {"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]},
+        {"name": "offset", "type": "u16"}
+      ]
+    },
+    {
+      "name": "stageCancel",
+      "discriminator": [7],
+      "docs": ["Close the stage and return its rent to its owner, including after expiry."],
+      "accounts": [
+        {"name": "owner", "writable": true, "signer": true},
+        {
+          "name": "stage",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {"kind": "const", "value": [103, 104, 111, 115, 116, 45, 118, 52, 57, 45, 115, 116, 97, 103, 101]},
+              {"kind": "account", "path": "owner"},
+              {"kind": "arg", "path": "digest"}
+            ]
+          }
+        }
+      ],
+      "args": [{"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]}]
+    },
+    {
+      "name": "marketStaged",
+      "discriminator": [8],
+      "docs": [
+        "Open or advance a market with a proof. The creator must pay for the opening. The inclusive slot window spans at most 32 slots between endpoints.",
+        "Append the remaining ring_transact accounts in SDK order, including input trees, writable nullifier records and the market PDA as an unsigned owner.",
+        "Finally append the writable stage PDA derived from ghost-v49-stage, payer and digest. Its payload is a 256-byte proof followed by the raw TransactIxData body without the pool tag. Success closes the stage."
+      ],
+      "accounts": [
+        {"name": "market", "writable": true},
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "outputTree", "writable": true},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}}
+      ],
+      "args": [
+        {"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]},
+        {"name": "successorStateHash", "type": {"array": ["u8", 32]}},
+        {"name": "phaseAfter", "type": "u8", "docs": ["0 for the curve or 1 for the pool."]},
+        {"name": "firstSlot", "type": "u64"},
+        {"name": "lastSlot", "type": "u64"},
+        {"name": "nextKeyCommitment", "type": {"array": ["u8", 32]}},
+        {"name": "encryptedCheckpoint", "type": {"array": ["u8", 224]}, "docs": ["Seven 32-byte fields."]},
+        {"name": "encryptedResult", "type": {"array": ["u8", 128]}, "docs": ["Four 32-byte fields."]}
+      ]
+    },
+    {
+      "name": "refundStaged",
+      "discriminator": [9],
+      "docs": [
+        "Refund an expired order with a proof, starting at firstSlot. The market PDA is derived from the mint. No market state is read.",
+        "Append the remaining ring_transact accounts in SDK order, including input trees, writable nullifier records and the market PDA as an unsigned owner.",
+        "Finally append the writable stage PDA derived from ghost-v49-stage, payer and digest. Its payload is a 256-byte proof followed by the raw TransactIxData body without the pool tag. Success closes the stage."
+      ],
+      "accounts": [
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "outputTree", "writable": true},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}}
+      ],
+      "args": [
+        {"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]},
+        {"name": "mint", "type": "pubkey"},
+        {"name": "firstSlot", "type": "u64"},
+        {"name": "encryptedResult", "type": {"array": ["u8", 32]}}
+      ]
+    },
+    {
+      "name": "marketInline",
+      "discriminator": [24],
+      "docs": [
+        "Open or advance a market with a proof. The creator must pay for the opening. The inclusive slot window spans at most 32 slots between endpoints.",
+        "Append the remaining ring_transact accounts in SDK order, including input trees, writable nullifier records and the market PDA as an unsigned owner.",
+        "Fixed prefix only. At byte 690, append 1 to 1792 bytes of raw TransactIxData without the pool tag. No stage is used."
+      ],
+      "accounts": [
+        {"name": "market", "writable": true},
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "outputTree", "writable": true},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}}
+      ],
+      "args": [
+        {"name": "successorStateHash", "type": {"array": ["u8", 32]}},
+        {"name": "phaseAfter", "type": "u8", "docs": ["0 for the curve or 1 for the pool."]},
+        {"name": "firstSlot", "type": "u64"},
+        {"name": "lastSlot", "type": "u64"},
+        {"name": "nextKeyCommitment", "type": {"array": ["u8", 32]}},
+        {"name": "encryptedCheckpoint", "type": {"array": ["u8", 224]}, "docs": ["Seven 32-byte fields."]},
+        {"name": "encryptedResult", "type": {"array": ["u8", 128]}, "docs": ["Four 32-byte fields."]},
+        {"name": "proof", "type": {"array": ["u8", 256]}}
+      ]
+    },
+    {
+      "name": "refundInline",
+      "discriminator": [25],
+      "docs": [
+        "Refund an expired order with a proof, starting at firstSlot. The market PDA is derived from the mint. No market state is read.",
+        "Append the remaining ring_transact accounts in SDK order, including input trees, writable nullifier records and the market PDA as an unsigned owner.",
+        "Fixed prefix only. At byte 329, append 1 to 1792 bytes of raw TransactIxData without the pool tag. No stage is used."
+      ],
+      "accounts": [
+        {"name": "payer", "writable": true, "signer": true},
+        {"name": "outputTree", "writable": true},
+        {"name": "shieldedPoolProgram", "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"},
+        {"name": "systemProgram", "address": "11111111111111111111111111111111"},
+        {"name": "ringAuthority", "pda": {"seeds": [{"kind": "const", "value": [114, 105, 110, 103, 95, 97, 117, 116, 104]}]}}
+      ],
+      "args": [
+        {"name": "mint", "type": "pubkey"},
+        {"name": "firstSlot", "type": "u64"},
+        {"name": "encryptedResult", "type": {"array": ["u8", 32]}},
+        {"name": "proof", "type": {"array": ["u8", 256]}}
+      ]
+    }
+  ],
+  "accounts": [
+    {"name": "Market", "discriminator": [71, 72, 79, 83, 84, 77, 75, 53]},
+    {"name": "Stage", "discriminator": [71, 72, 79, 83, 84, 83, 84, 53]}
+  ],
+  "types": [
+    {
+      "name": "Market",
+      "docs": [
+        "1008 bytes including GHOSTMK5. The PDA seeds are ghost-v49-market and the mint address. Use the three lengths to trim the corresponding padded text fields."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {"name": "marketLimbs", "type": {"array": ["u8", 64]}, "docs": ["Two 16-byte halves of the address, each padded to 32 bytes."]},
+          {"name": "mintLimbs", "type": {"array": ["u8", 64]}},
+          {"name": "ringField", "type": {"array": ["u8", 32]}},
+          {"name": "feeBps", "type": "u64"},
+          {"name": "feePadding", "type": {"array": ["u8", 24]}},
+          {"name": "creatorOwnerHash", "type": {"array": ["u8", 32]}},
+          {"name": "platformOwnerHash", "type": {"array": ["u8", 32]}},
+          {"name": "version", "type": "u64"},
+          {"name": "phase", "type": "u64"},
+          {"name": "stateHash", "type": {"array": ["u8", 32]}},
+          {"name": "reserveNotes", "type": {"array": ["u8", 64]}},
+          {"name": "keyCommitment", "type": {"array": ["u8", 32]}},
+          {"name": "nonce", "type": {"array": ["u8", 32]}},
+          {"name": "encryptedCheckpoint", "type": {"array": ["u8", 224]}},
+          {"name": "lastSlot", "type": "u64"},
+          {"name": "createdSlot", "type": "u64"},
+          {"name": "openedSlot", "type": "u64"},
+          {"name": "graduatedSlot", "type": "u64"},
+          {"name": "bump", "type": "u8"},
+          {"name": "nameLength", "type": "u8"},
+          {"name": "symbolLength", "type": "u8"},
+          {"name": "linkLength", "type": "u8"},
+          {"name": "creator", "type": "pubkey"},
+          {"name": "mint", "type": "pubkey"},
+          {"name": "nameBytes", "type": {"array": ["u8", 32]}},
+          {"name": "symbolBytes", "type": {"array": ["u8", 10]}},
+          {"name": "linkBytes", "type": {"array": ["u8", 200]}},
+          {"name": "padding", "type": {"array": ["u8", 2]}}
+        ]
+      }
+    },
+    {
+      "name": "Stage",
+      "docs": [
+        "Header only, 84 bytes including GHOSTST5. The next payloadLength bytes hold the payload, with only the first written bytes filled. Seeds are ghost-v49-stage, owner and digest."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {"name": "owner", "type": "pubkey"},
+          {"name": "digest", "type": {"array": ["u8", 32]}, "docs": ["SHA-256 of the entire payload."]},
+          {"name": "expirySlot", "type": "u64"},
+          {"name": "written", "type": "u16"},
+          {"name": "payloadLength", "type": "u16"}
+        ]
+      }
+    }
+  ],
+  "errors": [
+    {"code": 7400, "name": "InvalidProgramOrInstruction", "msg": "Program identity, proof configuration or selector is invalid."},
+    {"code": 7401, "name": "InvalidRegistration", "msg": "Invalid registration accounts or data."},
+    {"code": 7402, "name": "InvalidPoolInvocation", "msg": "Invalid pool program, ring account or signer."},
+    {"code": 7403, "name": "InvalidPoolTag", "msg": "Missing or unexpected pool instruction tag."},
+    {"code": 7404, "name": "InvalidTransact", "msg": "Invalid transaction body or unsupported circuit."},
+    {"code": 7405, "name": "PublicTokenTransfer", "msg": "Public SPL token transfers are forbidden."},
+    {"code": 7406, "name": "DefaultRingOutput", "msg": "Output marked for the default ring."},
+    {"code": 7410, "name": "InvalidMarketParameters", "msg": "Invalid market arguments, fee, metadata or account count."},
+    {"code": 7411, "name": "InvalidCreationAccounts", "msg": "Invalid creator, mint or required program."},
+    {"code": 7412, "name": "InvalidMint", "msg": "Invalid SPL mint, supply, decimals or authority layout."},
+    {"code": 7413, "name": "WrongMintAuthority", "msg": "Creator must hold mint authority."},
+    {"code": 7414, "name": "InvalidMarketAddress", "msg": "Expected an uninitialized market PDA."},
+    {"code": 7415, "name": "MintAuthorityRetained", "msg": "Mint authority revocation failed."},
+    {"code": 7416, "name": "NonCanonicalField", "msg": "Initial commitment or owner hash is outside the field."},
+    {"code": 7420, "name": "InvalidStageIdentity", "msg": "Invalid stage owner, PDA or flags."},
+    {"code": 7421, "name": "InvalidStageHeader", "msg": "Stage header or allocation mismatch."},
+    {"code": 7422, "name": "InvalidStageParameters", "msg": "Invalid stage accounts, length or expiry."},
+    {"code": 7423, "name": "InvalidStageWrite", "msg": "Expired stage or invalid offset or chunk length."},
+    {"code": 7424, "name": "StageUnavailable", "msg": "Stage is expired or incomplete."},
+    {"code": 7425, "name": "DigestMismatch", "msg": "Payload hash differs from stage digest."},
+    {"code": 7426, "name": "AllocationFailed", "msg": "Invalid allocation accounts or resulting account."},
+    {"code": 7427, "name": "InvalidLamports", "msg": "Insufficient lamports or arithmetic overflow."},
+    {"code": 7430, "name": "InvalidMarketInstruction", "msg": "Invalid market transition account count or data length."},
+    {"code": 7431, "name": "InvalidMarketAccounts", "msg": "Invalid market or payer flags, or repeated stage."},
+    {"code": 7432, "name": "InvalidMarketState", "msg": "Invalid market account owner, size or magic."},
+    {"code": 7433, "name": "CreatorRequired", "msg": "Only the creator can open the market."},
+    {"code": 7434, "name": "InvalidTransition", "msg": "Invalid phase or slot window, or version overflow."},
+    {"code": 7435, "name": "MarketProofRejected", "msg": "Market proof verification failed."},
+    {"code": 7436, "name": "InvalidMarketTransaction", "msg": "Invalid pool transaction for a market transition."},
+    {"code": 7438, "name": "MarketChanged", "msg": "Market bytes changed during the pool invocation."},
+    {"code": 7440, "name": "InvalidRefundInstruction", "msg": "Invalid refund account count or data length."},
+    {"code": 7441, "name": "InvalidRefundAccounts", "msg": "Invalid refund payer or repeated stage."},
+    {"code": 7442, "name": "RefundTooEarly", "msg": "First refund slot has not been reached."},
+    {"code": 7443, "name": "RefundProofRejected", "msg": "Refund proof verification failed."},
+    {"code": 7444, "name": "InvalidRefundTransaction", "msg": "Invalid pool transaction for a refund."}
+  ]
+}

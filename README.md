@@ -10,6 +10,8 @@ market were kept.
 > nothing can be launched or traded, and no service runs. Nobody but its writers has reviewed this code.
 > Independent software: not affiliated with or endorsed by Helius, Meteora or the Solana Foundation.
 
+[Rebuild the mainnet program](deployments/mainnet/README.md) · [Read the IDL](deployments/mainnet/metadata/idl.json) · [Report a vulnerability privately](https://github.com/sicutdeusvult/ghost-amm/security/advisories/new) · [Check public verification](https://verify.osec.io/status/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp)
+
 This repository holds everything: the program, the two proof relations, the service that fills orders, the
 launchpad site, the test gates that every piece had to pass, and the notes each gate wrote.
 

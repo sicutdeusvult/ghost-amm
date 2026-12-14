@@ -1,0 +1,15 @@
+{
+  "name": "GHOST",
+  "project_url": "https://github.com/sicutdeusvult/ghost-amm",
+  "contacts": [
+    "link:https://github.com/sicutdeusvult/ghost-amm/security/advisories/new"
+  ],
+  "policy": "https://github.com/sicutdeusvult/ghost-amm/security/policy",
+  "preferred_languages": [
+    "en"
+  ],
+  "source_code": "https://github.com/sicutdeusvult/ghost-amm",
+  "description": "GHOST is a launchpad and automated market maker for Solana Privacy Rings. The program checks proofs for market transitions and order refunds. Pre-release and unaudited. The platform operator can read orders and market state. Deposits and withdrawals can reveal wallets and amounts.",
+  "version": "0.1.0",
+  "source_revision": "3eabdc558c47d664d4ed8c4dc5bd6998e3dcbc6a"
+}

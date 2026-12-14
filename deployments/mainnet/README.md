@@ -17,6 +17,8 @@ This is the public build for the GHOST program on Solana mainnet-beta. It checks
 | Registration transaction | [285tYun3…](https://explorer.solana.com/tx/285tYun3qL66Y1ZSzwGeJAziL2NzwQYZRNKeEk67m6MvxAbhdNX9oAzUzeYMfCybse57RJg7noe61bFd8tMBgTNh) |
 | Public verification | [Check the live verifier](https://verify.osec.io/status/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp) |
 
+For the operator, [publish and check the IDL, security information and verification record](PUBLISH.md).
+
 ## Reproduce the program
 
 From the repository root, use Python 3 and the Solana build tools from Agave 4.3.2 or 4.3.0 on Linux x86-64. The build downloads platform tools and locked dependencies on first use. These commands do not deploy, sign or need a wallet. Set `GHOST_RPC_URL` to a trusted HTTPS mainnet RPC if necessary.
