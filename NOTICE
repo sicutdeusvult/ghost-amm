@@ -5,9 +5,11 @@ This is independent software. It is not affiliated with, endorsed by or reviewed
 Solana Foundation or the Privacy Cash protocol (privacycash.org). The names of their products are used here
 only to say what this software works with, and belong to their owners.
 
-The shielded pool, its SDK, its prover and the circuit tool are not part of this repository. They are
-dependencies, taken from crates.io and from npm under their own licences. Every other dependency is named in a
-lock file beside the code that uses it.
+The shielded pool, the prover and circuit tool are external dependencies. The release tree includes
+spr-hasher 0.8.0 (Apache-2.0, https://crates.io/crates/spr-hasher/0.8.0) under
+deployments/mainnet/vendor/spr-hasher. GHOST added the static syscall hash function to
+src/syscalls/definitions.rs. See deployments/mainnet/spr-hasher.diff and LICENSE.
+Other SDK packages remain external dependencies under their own licences.
 
 tools/bip39-english.txt is the English word list of BIP-39, from which wallets make recovery phrases. It is
 here so that tools/scan_secrets.py can recognise such a phrase, and for nothing else.
