@@ -25,8 +25,9 @@ async function fixture() {
   return { identity, raw, record, pda };
 }
 
+beforeAll(async () => { await initializePoseidon(); });
+
 describe('public GHOST fee identity', () => {
-  beforeAll(async () => { await initializePoseidon(); });
 
   it('checks one V70 platform line against the little-endian owner without trusting the wallet alone', () => {
     const identity = platformLine(line + '\r\n');
@@ -86,5 +87,24 @@ describe('public GHOST fee identity', () => {
       [GHOST_RELEASE.program, GHOST_RELEASE.programData, GHOST_RELEASE.registration, expect.any(String), pda],
       { commitment: 'finalized', encoding: 'base64', minContextSlot: GHOST_RELEASE.deploymentSlot },
     ]);
+  });
+});
+
+describe('offline fee owner recovery on synthetic data', () => {
+  it('only exports a public line for the intended wallet, owner and consistent key halves', async () => {
+    const { checkBytes } = await import('../ops/platform-owner-offline.mjs');
+    const { identity } = await fixture();
+    const synthetic = () => Uint8Array.from([...new Uint8Array(32).fill(43), ...identity.signingPublicKey.ed25519()]);
+    const input = synthetic();
+    expect(checkBytes(input, wallet, expected)).toBe(line);
+    expect(input.every(x => x === 0)).toBe(true);
+    expect(checkBytes(synthetic(), wallet, releaseOwner())).toBeNull();
+    expect(() => checkBytes(synthetic(), GHOST_RELEASE.upgradeAuthority, expected)).toThrow();
+    for (const index of [0, 32]) {
+      const wrong = synthetic();
+      wrong[index] = wrong[index]! ^ 1;
+      expect(() => checkBytes(wrong, wallet, expected)).toThrow();
+      expect(wrong.every(x => x === 0)).toBe(true);
+    }
   });
 });

@@ -85,16 +85,17 @@ export async function inspectPlatform(rpc: RpcRead, wallet: string, original?: S
 
 async function main(args: string[]) {
   const [mode, wallet] = args;
-  const offline = mode === '--offline' && args.length === 1;
+  const offline = mode === '--offline' && (args.length === 1 || args.length === 2);
   if (!offline && !((mode === '--wallet' || mode === '--compare') && wallet && args.length === 2)) {
-    throw new PreflightError('Use --wallet PUBLIC_ADDRESS, --offline or --compare PUBLIC_ADDRESS.');
+    throw new PreflightError('Use --wallet PUBLIC_ADDRESS, --offline [PUBLIC_ADDRESS] or --compare PUBLIC_ADDRESS.');
   }
   await initializePoseidon();
   const original = mode === '--wallet' ? undefined : platformLine(readFileSync(0, 'utf8'));
   if (offline && original) {
     const originalOwnerMatch = ownerMatches(original, releaseOwner());
-    console.log(JSON.stringify({ originalOwnerMatch, registryChecked: false, releaseAuthorized: false }));
-    if (!originalOwnerMatch) process.exitCode = 2;
+    const walletMatch = wallet === undefined ? null : original.solanaAddress() === publicWallet(wallet);
+    console.log(JSON.stringify({ walletMatch, originalOwnerMatch, registryChecked: false, releaseAuthorized: false }));
+    if (!originalOwnerMatch || walletMatch === false) process.exitCode = 2;
     return;
   }
   const endpoint = process.env.GHOST_MAINNET_RPC || 'https://api.mainnet-beta.solana.com';

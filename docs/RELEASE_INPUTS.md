@@ -37,7 +37,7 @@ The [identity check](../launchpad/ops/engine-platform.ts) accepts only a public 
 ```bash
 cd launchpad
 npm test -- tests/engine-platform.test.ts tests/engine-review.test.ts
-grep '^platform ' "$GHOST_VALUES" | node --import tsx ops/engine-platform.ts --offline
+grep '^platform ' "$GHOST_VALUES" | node --import tsx ops/engine-platform.ts --offline "$PLATFORM_WALLET"
 ```
 
 For the online checks use an approved mainnet RPC. That provider will see the requested user record address. The RPC only receives public account queries. Each command reads the program, its loader data, ring, pool configuration and SPR registry record together at one finalized slot. Repeat the check through a second trusted provider and compare recent slots.
@@ -49,8 +49,25 @@ grep '^platform ' "$GHOST_VALUES" | node --import tsx ops/engine-platform.ts --c
 
 | Mode | Interpretation |
 | --- | --- |
-| `--offline` | `originalOwnerMatch` compares the original public address to the release owner. It cannot detect a rotated viewing key. |
+| `--offline` | `originalOwnerMatch` compares the original public address to the release owner. Supply the wallet argument to also require a matching signing key. This mode cannot detect a rotated viewing key. |
 | `--wallet` | `registered` and `ownerMatch` describe the registry identity. An absent record leaves the hash comparison unknown. This partial check always exits 2 on a valid read. |
 | `--compare` | Requires both owner hashes and all 99 address bytes to match. A changed viewing key alone can break `fullAddressMatch` while preserving the owner hash. Resolve any discrepancy with the operator before using a recipient. |
 
 Exit 1 indicates an invalid input or failed read. Exit 2 indicates a mismatch or incomplete check. Exit 0 applies only to the selected comparison. The check cannot establish control of the wallet, prove that fees can be recovered, or grant approval. Keep the original values and private review evidence outside Git.
+
+## If there is no public registry record
+
+The original V70 build derived the public shielded address locally. Its owner can match the program even if the wallet has never published an SPR record. Use the original public values first. An absent record leaves the current viewing key unconfirmed.
+
+If the public line is missing, the operator can reproduce the default derivation with the [standalone offline tool](../launchpad/ops/platform-owner-offline.mjs). This is a separate, key-handling program. Review that file, the SDK and the dependency lockfile before use. Only the operator should run it, on an isolated trusted machine with reviewed dependencies already installed. Never upload a key file to a service, GitHub, a hosted runner or chat. The program key file is unnecessary.
+
+From the launchpad directory, set `PLATFORM_WALLET` to the expected public wallet and `LOCAL_FILE` to the existing owner-only Solana keypair path. Disconnect networking and disable core dumps. Use a clean Node installation without preload hooks.
+
+```bash
+ulimit -c 0
+env -i PATH="$PATH" node ops/platform-owner-offline.mjs "$PLATFORM_WALLET" < "$LOCAL_FILE"
+```
+
+The check refuses interactive input, pipes, group or world file permissions, inconsistent key halves, an unexpected signing wallet and a mismatched release owner. The SDK signs its fixed local derivation message internally. No transaction is signed. On success the default output confirms the match. Add `--public-line` before the redirection only when the verified public line is needed. It includes the viewing public key. An operator relying on a rotated viewing key should confirm the current address separately.
+
+The CLI writes no files. The process clears mutable input buffers and invokes SDK key destruction, but JavaScript cannot guarantee erasure of all in-memory copies. The derived line cannot establish historical provenance, custody policy, or release approval. A disagreement with the original build requires investigation.
