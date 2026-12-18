@@ -8,11 +8,11 @@ whether each proposed movement of shielded notes follows the market rules.
 
 The program is deployed and its ring is registered. Governance activation is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
-without a wallet. All 36 fills below are simulated.
+without a wallet. The 36 fills and queued limit order below are simulated.
 
 [Try the simulator](https://privacycash.fun/ghost-amm) · [What's new](docs/PROGRESS.md) · [Run local checks](docs/LOCAL_SETTLEMENT.md) · [Audit packet](docs/AUDIT_SCOPE.md)
 
-[![Ghost AMM desktop simulator showing ECHO graduation and 36 local fills](docs/pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
+[![Ghost AMM desktop simulator showing ECHO graduation, 36 local fills and an open limit order](docs/pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
 | Component | Current evidence |
 | --- | --- |

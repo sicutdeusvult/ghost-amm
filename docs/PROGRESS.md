@@ -7,11 +7,17 @@ bonding curve, then sell some tokens into the pool. Switch between price and val
 the volume of each fill and reset to start again. The ECHO chart uses local inputs and simulated
 trades. It requires no wallet and sends no transactions.
 
+**Try an order that waits.** After the first trade, select **Limit** and choose a buy or sell price.
+Up to six orders can wait for 1, 5 or 15 minutes. Only trades you simulate move the price.
+If an order expires, recover its reserved SOL or tokens under **Local orders & recovery**.
+Choose **Keep on reload** to save the simulation inputs in this tab. The saved history excludes
+wallet details and custom token names. In the example below, order 37 is waiting after 36 fills.
+
 **Can I trade privately on mainnet?** No. The program is deployed and registered. Ring activation is
 pending, the website has no connected settlement service and the market list is empty. The site
 keeps launches and orders closed pending independent review.
 
-[![Desktop terminal with local ECHO fills and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
+[![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
 ## From a buy to a refund
 
@@ -40,8 +46,9 @@ together. The earlier [V68A and V70 validator results](STATUS.md) are historical
 ## What is on Solana
 
 The [mainnet build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50300834999) passed.
-The [read-only preflight](../launchpad/ops/engine-preflight.ts) checked the following at finalized
-slot **483,013,452**. Read again before relying on any status.
+The [read-only preflight](../launchpad/ops/engine-preflight.ts) checked the program and registration at
+finalized slot **483,013,452**. A [second check](../tools/check_mainnet.py) at **483,022,142**
+confirmed the same binary and inactive ring. Read again before relying on any status.
 
 | Field | Observation |
 | --- | --- |
@@ -53,19 +60,40 @@ slot **483,013,452**. Read again before relying on any status.
 
 ## Elsewhere on privacycash.fun
 
-The [public market view](https://privacycash.fun/token?mint=GKg5RfhuCVprXSyESwpNznuzrWD5mCmjeg1eb1LejyZP)
-charts a sample of finalized Meteora swaps, with time ranges, volume, a trades table and public
-holder analytics. The sample is partial. Largest token accounts can include pools or custodians.
-These views do not reveal private Ghost balances or fills.
+The [PRV/SOL page](https://privacycash.fun/token?mint=GKg5RfhuCVprXSyESwpNznuzrWD5mCmjeg1eb1LejyZP)
+shows a **public Meteora market**. The desk route labeled “Ghost fill” on that page is separate
+from Ghost AMM. None of the charts below shows private Ghost AMM trades or balances.
 
-[![Meteora PRV and SOL tick chart on the public market page](pictures/terminal/public-swaps.png)](https://privacycash.fun/token?mint=GKg5RfhuCVprXSyESwpNznuzrWD5mCmjeg1eb1LejyZP)
+- **Trades** streams a partial sample of up to 30 finalized swaps and falls back to polling.
+  Set a one-time SOL price alert in the tab. A move outside the observed sample can be missed.
+- **Candles** use observed closes. RSI (14) needs 15 closes, the MACD line needs 26
+  and the signal and histogram need 34. Switch from Ticks to a longer view for the full MACD.
+
+[![PRV and SOL candles with volume, RSI and MACD](pictures/terminal/public-swaps.png)](https://privacycash.fun/token?mint=GKg5RfhuCVprXSyESwpNznuzrWD5mCmjeg1eb1LejyZP)
+
+**Holders** samples up to 20 of the largest public token accounts. Refresh twice to compare
+balances or turn on 30-second updates while the page is visible. Compare the latest sample with
+the previous or oldest of up to 12 snapshots held in page memory. A pool or custodian can represent
+many holders. A balance change alone cannot identify a trade or a person.
+
+![Public PRV distribution with two finalized snapshots and 20 comparable groups](pictures/terminal/movement.png)
 
 | [Ghost on mobile](https://privacycash.fun/ghost-amm) | [Portfolio](https://privacycash.fun/portfolio) |
 | --- | --- |
 | <img src="pictures/terminal/mobile.png" width="300" alt="Mobile Ghost simulator and activation status"> | <img src="pictures/terminal/portfolio.png" width="300" alt="Portfolio with no wallet selected"> |
 
-The portfolio separates public balances from the rings view. Unrealized P&amp;L requires a cost basis.
-The gallery shows the website on December 18. The launchpad directory preserves a separate test snapshot.
+- **[Portfolio](https://privacycash.fun/portfolio)** estimates realized and unrealized Rings P&amp;L
+  from matched deposits and withdrawals in local history. It uses weighted average cost and keeps SOL
+  and USDC separate from manual USD figures. Unmatched flows, public change, extra proceeds and
+  network fees fall outside the estimate. Positions must reconcile with the available balance.
+- **[Wallet](https://privacycash.fun/wallet)** supports mobile connection and a manual check of up to
+  eight recent public transactions. An unknown result never triggers an automatic retry.
+- **Creator dashboard** in Wallet lists up to 100 launches and checks eligible Meteora fees on the curve and the largest
+  pool position separately. It checks amounts again at confirmation. No funded claim was made in this test.
+
+These screenshots show the website on December 18. The [launchpad directory](../launchpad) preserves
+a separate test snapshot. See the [settlement and proof work](https://github.com/sicutdeusvult/ghost-amm/pull/3)
+for the code and reproducible checks behind the service.
 
 ## Before the first private market
 
