@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 from solders.account import Account
 from solders.hash import Hash
-from solders.message import MessageV1
+from solders.message import MessageV1, TransactionConfig
 from solders.pubkey import Pubkey
 from solders.transaction import Transaction, VersionedTransaction
 
@@ -236,8 +236,25 @@ class Run(vm.Trial):
     def send(self, label, *instructions, signer=None, other=(), reject=None, evidence=(), v1=False):
         signer = signer or self.payer
         block = wait_for(self.vm.fresh_hash, 'fresh recent blockhash')
+        # Match the SDK's inline V1 budget and the account-data ceiling in V68A.
+        # The isolated VM uses a legacy budget instruction on individual spends.
+        units = 1_400_000
+        if instructions[0] == vm.BUDGET:
+            v1 = True
+            instructions = instructions[1:]
+            body = instructions[0].data
+            if body[0] == 2:
+                units = 200_000
+            else:
+                # The interface-transfer count follows the tag, expiry, viewing key and salt.
+                check(body[:2] == bytes([3, 19]) and body[59] in (0, 1), 'Unknown spend format')
+                units = 320_000 if body[59] else 280_000
         if v1:
-            msg = MessageV1.try_compile(signer.pubkey(), instructions, block)
+            if len(instructions) == 2 and instructions[0].data[0] == 4:
+                units = 260_000
+            config = TransactionConfig(compute_unit_limit=units, loaded_accounts_data_size_limit=64 * 1024 * 1024,
+                                       priority_fee=units // 1000)
+            msg = MessageV1.try_compile(signer.pubkey(), instructions, block, config)
             tx = VersionedTransaction(msg, [signer, *other])
         else:
             tx = Transaction.new_signed_with_payer(instructions, signer.pubkey(), [signer, *other], block)
@@ -324,7 +341,7 @@ def main():
     check(len(set(run['genesis'] for run in runs)) == 3, 'Expected independent ledgers')
     rows = [r for run in runs for r in run['transactions']]
     accepted = sum(r['code'] is None for r in rows)
-    check((accepted, len(rows) - accepted) == (40, 18), 'Incomplete scenario')
+    check((accepted, len(rows) - accepted) == (39, 19), 'Incomplete scenario')
     report = dict(validator='4.3.2', validatorSha256=VALIDATOR, ghostSha256=vm.GHOST_SHA,
                   poolSha256=vm.POOL_PROFILES[PROFILE][1], fixtureSha256=ORDER_SHA,
                   creationSha256=CREATE_SHA, expiredFixtureSha256=vm.FIXTURE_SHA,
@@ -332,7 +349,7 @@ def main():
     with args.report.open('x') as out:
         json.dump(report, out, indent=2)
         out.write('\n')
-    print('PASS 58 finalized transactions, 40 accepted, 18 expected rejections. No opening or settlement.')
+    print('PASS 58 finalized transactions, 39 accepted, 19 expected rejections. No opening or settlement.')
 
 
 if __name__ == '__main__':

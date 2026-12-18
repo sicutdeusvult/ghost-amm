@@ -55,7 +55,15 @@ def launch(trial):
     create, deposit = instruction(doc['create']), instruction(doc['deposit'])
     check(create.program_id == deposit.program_id == GHOST and create.data[:3] == bytes([4]) + le(300, 2)
           and deposit.data[:2] == bytes([2, 18]), 'Wrong ECHO instructions')
-    trial.send('Create ECHO with matching commitments', create, evidence=('GHOST_V49_MARKET_CREATED fee_bps=300',))
+    custody = trial.vm.get_balance(CUSTODY)
+    check(at(market) is None, 'Existing launch account')
+    # A second debit from the empty account must roll back even the mint authority change.
+    trial.unchanged_on_failure('Roll back repeated ECHO funding', create, deposit, deposit, reject=1, v1=True)
+    check(at(market) is None and balance(source, USER) == SUPPLY and at(mint).data[:4] == le(1, 4),
+          'Partial ECHO launch')
+    funds = trial.vm.get_balance(USER)
+    paid = trial.send('Create and fund ECHO', create, deposit, v1=True,
+                      evidence=('GHOST_V49_MARKET_CREATED fee_bps=300', POOL_CALL))
     check(at(mint).data[:4] == bytes(4), 'ECHO mint authority retained')
     original = at(market)
     data = original.data
@@ -66,11 +74,9 @@ def launch(trial):
           and data[696] == bump and data[700:764] == bytes(USER) + bytes(mint)
           and data[796:800] == b'ECHO', 'Incorrect market state or creation commitments')
 
-    funds, custody = trial.vm.get_balance(USER), trial.vm.get_balance(CUSTODY)
-    paid = trial.send('Deposit all ECHO and one lamport', BUDGET, deposit, evidence=(POOL_CALL,))
     trial.verify_tree(1, 2, bytes.fromhex(doc['root']))
     check(balance(source, USER) == 0 and balance(vault, AUTH) == SUPPLY, 'ECHO supply not conserved')
-    check(trial.vm.get_balance(CUSTODY) == custody + 1 and trial.vm.get_balance(USER) + paid.fee() + 1 == funds,
+    check(trial.vm.get_balance(CUSTODY) == custody + 1 and trial.vm.get_balance(USER) + paid.fee() + 1 + original.lamports == funds,
           'Incorrect launch SOL accounting')
     trial.unchanged_on_failure('Repeated creation deposit from empty account', BUDGET, deposit, reject=1)
     check(at(market) == original, 'Unopened ECHO market changed')
