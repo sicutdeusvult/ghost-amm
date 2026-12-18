@@ -56,6 +56,39 @@ The `release` profile uses the [single-party deployment keys](../deployments/mai
 
 For a positive GHOST integration test, [restore the candidate inputs](SETTLEMENT_INPUTS.md), build matching application proofs for synthetic orders, bind them to the intended pool transactions and run the [validator gates](VERIFY.md). The [audit scope](AUDIT_SCOPE.md) still requires independent review.
 
+## Replay archived application proofs
+
+Use the [read-only checker](../tools/proof-review/replay.mjs) on an isolated Linux host with
+the reviewed checkout and locked launchpad dependencies. Mount the completed archives read-only.
+Use absolute paths to ordinary directories without links. V70 is the launchpad build root.
+The optional V68A argument is its specific `ledger-by-names-v68a.*` directory. Do not copy
+archives, logs, proofs, addresses or witness data into Git.
+
+```bash
+node --test tools/proof-review/*.test.mjs
+node tools/proof-review/replay.mjs "$V70" "$V68A_LEDGER"
+```
+
+The checker compares the V70 program with the deployed binary digest. It checks the opening,
+fill, fee and refund counts recorded by the V70 gate for each group of files. The expected
+release set has 19 market proofs and one refund. A run with both browser scenarios has four
+more market proofs. The separate `keys-launch` opening must pass with the seeded key and fail
+with the release key. The optional V68A check expects 23 seeded market proofs and eight seeded
+refund proofs. A proof can be generated without its submission succeeding, so proof counts
+differ from settled order counts.
+
+For each receipt the checker compares the exported key with its pinned profile, checks the
+exported proof against the archived public inputs, and checks its compressed form against
+`proof.bin`. It requires rejection with the other key and with a changed public field.
+It reads no witness, wallet, service journal or proving key. It uses no RPC or archive executable.
+The report names only fixed groups and categories. A failure exits nonzero. Keep the originals
+and investigate the reported group locally.
+
+The archived inputs and filenames cannot independently establish intent or ledger acceptance.
+The checker generates no fresh proof and leaves the release blocked. A release rehearsal still
+needs a fresh continuous validator history, independently reconstructed statements and checks
+of both proof systems. V70 exercised the V62A engine separately from the V68A service.
+
 ## Opt-in seeded application proofs
 
 The [Unix host integration test](../engine/host/tests/offline_application.rs) uses synthetic addresses, notes and slots. All three paths are ignored by default. With Node and the Rust dependencies prepared as above, exercise the market opening and expired buy refund witness builders, bad proof bytes, truncated input and unavailable prover cleanup.

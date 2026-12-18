@@ -19,6 +19,19 @@ keeps launches and orders closed pending independent review.
 
 [![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
+## Settlement on a local validator
+
+On 18 December the operator reported a fresh [V68A run](SETTLEMENT_INPUTS.md#run-the-historical-settlement-test-in-isolation)
+on three synthetic markets. **All 87 transactions finalized.** The validator accepted 65 and
+rejected 22 as expected. Eight orders came from shielded notes and ten from public deposits.
+Thirteen orders filled and five were refunded. The runner verified 31 application proofs
+and reconciled the ledger without a retry.
+
+The run used revision 7 and deliberately insecure seeded keys. The gnark version warning remains
+open. [Checking archived proofs](PROOF_CHECKS.md#replay-archived-application-proofs) is a separate
+step. We still need a continuous rehearsal with the proposed service, deployed program images
+and release proofs. Private trading remains closed.
+
 ## ECHO on Agave
 
 The [validator rehearsal](AGAVE_REHEARSAL.md) used the deployed GHOST and pool executables on
@@ -63,7 +76,8 @@ graduation, a sale, a second buy and an expired order. The refund is **3.6320949
 | [Verifier controls](PROOF_CHECKS.md) | Six Rust and nine Node checks passed using a public arithmetic control and invalid GHOST inputs. The test and deployed keys differ. |
 | [Launchpad snapshot](../launchpad) | 1,362 tests passed and 135 were skipped. This snapshot uses the TypeScript 0.9.0-alpha SDK. The service uses Rust SDK 0.10.0. The 0.10.0-alpha client produced the VM fixtures separately. |
 
-The tests use disposable data. No validator transaction settled an order with both proof systems in this run. The earlier [V68A and V70 validator results](STATUS.md) are historical operator reports.
+The checks in this table use disposable data and run separately from the V68A validator.
+See the [earlier V68A and V70 reports](STATUS.md) for the original operator runs.
 
 ## What is on Solana
 
