@@ -89,6 +89,48 @@ The checker generates no fresh proof and leaves the release blocked. A release r
 needs a fresh continuous validator history, independently reconstructed statements and checks
 of both proof systems. V70 exercised the V62A engine separately from the V68A service.
 
+## Generate fresh synthetic proofs
+
+Use the [operator runner](../tools/proof-review/fresh.py) on Linux with Bubblewrap, the
+original V62A sibling registry cache, Rust 1.98.1, the V70 projects, the reviewed Node
+dependencies and [six public SPR files](SPR_RESTORE.md). First check the
+[release inventory and contribution chains](RELEASE_INPUTS.md). Use a trusted machine
+and unmodified read-only archives. Keep wallets, service secrets and live notes out of
+the test environment. Run from the repository root with external networking disconnected.
+
+```bash
+python3 -I -B tools/proof-review/test_fresh.py
+python3 -I -B -u tools/proof-review/fresh.py --v70 "$V70" --v62a "$V62A" --search "$SPR_FILES"
+```
+
+The runner copies pinned test sources and applies the deployed ring ID to the disposable
+host copy. An offline Cargo build has read-only access to the index and registry cache.
+The proving sandbox has private loopback. It receives the pinned Xark executable and five
+selected files per relation. It has no access to the full archives or the operator home.
+Each synthetic witness exists in temporary memory-backed storage inside the sandbox.
+Only public proof exports, expected statements and the warning flag leave that sandbox.
+The runner removes its temporary files on normal exit.
+
+The [test harness](../tools/proof-review/fresh.rs) checks three client proofs and generates
+13 SPR proofs. For 11 matching actions it checks the transaction hash in the application
+statement and the SPR proof. Rust computes the expected statements before Xark runs.
+The two ordered statement digests come from repeated synthetic runs. The runner compares
+the new statements to both digests. It never sets a deterministic proof seed.
+
+| Synthetic scenario | New GHOST proofs | Limits |
+| --- | ---: | --- |
+| Reference creation and orders | 3 market, 2 refund | Creation uses the recorded platform owner. The two fills assume pool reserves. The two expired refunds are the alternative to those fills. |
+| In-memory pool and expiry | 5 market, 1 refund | Opening, graduation, sale and both fee claims use synthetic participants. The refund is a separate scenario. |
+
+Xark must verify every proof. The independent Node verifier checks the release key and
+all public fields against Rust, rejects the seeded key, and rejects a different private
+transaction hash even when changed in both public representations. The public CI control
+exercises the SPR proofs and Rust statements only. No operator data enters CI.
+
+Even a successful operator report leaves the release blocked. These scenarios use separate
+histories and synthetic balances. They do not execute the deployed programs, establish
+ledger finality, exercise the hosted service, resolve the gnark warning or activate a ring.
+
 ## Opt-in seeded application proofs
 
 The [Unix host integration test](../engine/host/tests/offline_application.rs) uses synthetic addresses, notes and slots. All three paths are ignored by default. With Node and the Rust dependencies prepared as above, exercise the market opening and expired buy refund witness builders, bad proof bytes, truncated input and unavailable prover cleanup.

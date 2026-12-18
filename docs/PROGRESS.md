@@ -28,9 +28,21 @@ Thirteen orders filled and five were refunded. The runner verified 31 applicatio
 and reconciled the ledger without a retry.
 
 The run used revision 7 and deliberately insecure seeded keys. The gnark version warning remains
-open. [Checking archived proofs](PROOF_CHECKS.md#replay-archived-application-proofs) is a separate
-step. We still need a continuous rehearsal with the proposed service, deployed program images
+open. We still need a continuous rehearsal with the proposed service, deployed program images
 and release proofs. Private trading remains closed.
+
+## Archived proofs and fresh tests
+
+The operator reported that the [offline verifier](PROOF_CHECKS.md#replay-archived-application-proofs)
+accepted **23 V70 market proofs and one refund proof** with the deployed verification keys.
+The seeded opening control passed only under its test key. The V68A archive separately passed
+23 market and eight refund checks with test keys. Across the 56 proofs, every wrong key and
+every changed public input was rejected. The replay checked saved statements. It could not
+reconstruct the intended actions or confirm what the validator accepted.
+
+The [next check](PROOF_CHECKS.md#generate-fresh-synthetic-proofs) builds the statements from
+synthetic transactions, generates new SPR and GHOST proofs and checks their shared transaction
+hashes. Only an operator with the original proving projects can run the release-key portion.
 
 ## ECHO on Agave
 
