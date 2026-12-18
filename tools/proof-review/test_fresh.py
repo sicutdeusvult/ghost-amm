@@ -76,6 +76,49 @@ class FreshChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'linked'):
             f['plain'](fake)
 
+    def test_isolated_ledger_mounts_and_cleanup(self):
+        runtime = self.root / 'runtime'
+        handoff = self.root / 'handoff'
+        folders = []
+        def capture(cmd, **kwargs):
+            self.assertIn('--unshare-all', cmd)
+            self.assertNotIn('/stage', cmd)
+            work = Path(cmd[cmd.index('/work') - 1])
+            self.assertEqual(work.parent, self.root)
+            self.assertEqual(work.stat().st_mode & 0o777, 0o700)
+            self.assertFalse(any(work.iterdir()))
+            folders.append(work)
+            if len(folders) == 1:
+                self.assertNotIn('/handoff', cmd)
+                self.assertIn("['startup']", cmd[-1])
+            else:
+                self.assertIn("['validate']", cmd[-1])
+                self.assertEqual(cmd[cmd.index('/handoff')-2:cmd.index('/handoff')], ['--ro-bind', handoff])
+            return subprocess.CompletedProcess(cmd, 0)
+        with patch('subprocess.run', side_effect=capture):
+            echo.ledger_step(runtime, False)
+            echo.ledger_step(runtime, False, handoff)
+        self.assertEqual(len(set(folders)), 2)
+        self.assertTrue(all(not path.exists() for path in folders))
+
+    def test_startup_before_build_or_operator_data(self):
+        args = ['echo.py', '--assets', str(self.root), '--v62a', str(self.root)]
+        gate = {'validator_path': lambda *_: self.root / 'validator'}
+        with patch.object(echo.os, 'geteuid', return_value=1000), patch.object(echo.os, 'access', return_value=True), \
+                patch.object(Path, 'home', return_value=self.root), patch('runpy.run_path', return_value=gate), \
+                patch.object(echo, 'ledger_files') as files, patch.object(echo, 'prepare') as prepare, \
+                patch.object(echo, 'ledger_step') as probe, patch.object(echo.f, 'compile_host') as build:
+            with patch.object(sys, 'argv', args + ['--startup-only']):
+                echo.main()
+            self.assertEqual(files.call_args.args[-1], self.root / 'ghost.so')
+            probe.assert_called_once()
+            probe.side_effect = SystemExit('Startup stopped')
+            with patch.object(sys, 'argv', args + ['--search', '/unused', '--v70', '/unused']), \
+                    self.assertRaisesRegex(SystemExit, 'Startup stopped'):
+                echo.main()
+            prepare.assert_not_called()
+            build.assert_not_called()
+
     def test_wrong_statements_never_reach_proving(self):
         name = 'sdk_order_handoff'
         for i, relation in enumerate(f['SUITES'][name][0]):
@@ -118,6 +161,7 @@ def public_control():
         runtime = Path(td) / 'runtime'
         assets = temp / 'echo-public'
         echo.ledger_files(ROOT, runtime, assets, temp / 'solana-test-validator', assets / 'ghost.so')
+        echo.ledger_step(runtime, True)
         f['compile_host'](stage, temp / 'fresh-registry/registry', Path(td) / 'build')
         f['stage_spr'](stage, temp / 'spr')
         echo.execute(stage, runtime, True)

@@ -43,6 +43,8 @@ def ledger_files(root, target, assets, binary, ghost):
     (target / 'validator').chmod(0o500)
     checked(assets / 'pool.so', POOL, target / 'pool.so')
     checked(ghost, GHOST, target / 'ghost.so')
+    for name in ('echo.py', 'fresh.py'):
+        shutil.copyfile(HERE / name, target / name)
     for name in ('tools/svm/fixtures/creation.json', 'deployments/mainnet/constants.json'):
         checked(root / name, f.SOURCES[name], target / name)
     for name in ('validator.py', 'rehearse.py', 'launch.py', 'opening.py'):
@@ -122,7 +124,7 @@ def verdict(report, control):
                 fills_tested=False, release='BLOCKED')
 
 
-def validate(control):
+def validate(control, startup_only=False):
     sys.path[:0] = ['/runtime/lib', '/runtime/tools/svm']
     import validator as v
     v.check_isolation()
@@ -131,12 +133,19 @@ def validate(control):
     v.vm.load(binary, 256_000_000, v.VALIDATOR)
     images = [(v.vm.GHOST, v.vm.load(ghost, 94840, v.vm.GHOST_SHA)),
               (v.vm.POOL, v.vm.load(pool, *v.vm.POOL_PROFILES[v.PROFILE]))]
-    handoff = Path('/handoff')
-    warning = read_exact(handoff / 'warning', 1)
-    need(warning in (b'0', b'1'), 'Missing prover warning status.')
+    work = Path('/work')
+    need(work.is_dir() and not any(work.iterdir()) and not Path('/mnt/c').exists(),
+         'Expected an empty private ledger directory.')
     try:
+        if startup_only:
+            result = v.scenario(binary, ghost, pool, images, ([], []), 'startup', work_root=work)
+            print(json.dumps(result), flush=True)
+            return
+        handoff = Path('/handoff')
+        warning = read_exact(handoff / 'warning', 1)
+        need(warning in (b'0', b'1'), 'Missing prover warning status.')
         report = v.scenario(binary, ghost, pool, images, ([], []), 'creation',
-                            opening=handoff, control_only=control)
+                            opening=handoff, control_only=control, work_root=work)
     except v.vm.CheckFailed as exc:
         # Limit the error to the validator assertion or instruction error, never logs or proofs.
         sys.exit('ECHO check stopped. ' + str(exc).split('RPC ')[0][:160])
@@ -145,39 +154,60 @@ def validate(control):
     print(json.dumps(result, indent=2))
 
 
+def isolated(mounts, script, step, control):
+    print('Isolated step', step, flush=True)
+    command = f.BASE + mounts + ['--chdir', '/tmp', '--', '/usr/bin/python3', '-I', '-B', '-u', '-c',
+                                f"import runpy;runpy.run_path('{script}')['{step}']({control!r})"]
+    proc = subprocess.run(command, env=f.ENV, timeout=900, stdin=subprocess.DEVNULL)
+    need(proc.returncode == 0, 'ECHO stopped during ' + step + '. Release remains blocked.')
+
+
+def startup(control):
+    validate(control, startup_only=True)
+
+
+def ledger_step(runtime, control, handoff=None):
+    # Only Agave's throwaway files need a Linux filesystem. Prover scratch stays on tmpfs.
+    with tempfile.TemporaryDirectory(dir=runtime.parent, prefix='ledger-') as work:
+        mounts = ['--ro-bind', runtime, '/runtime', '--bind', work, '/work']
+        if handoff is not None:
+            mounts += ['--ro-bind', handoff, '/handoff']
+        isolated(mounts, '/runtime/echo.py', 'startup' if handoff is None else 'validate', control)
+
+
 def execute(stage, runtime, control):
     handoff = stage.parent / 'handoff'
     handoff.mkdir(mode=0o700)
-    for name in ('echo.py', 'fresh.py'):
-        shutil.copyfile(stage / name, runtime / name)
     proof = ['--ro-bind', stage, '/stage', '--bind', handoff, '/out']
-    ledger = ['--ro-bind', runtime, '/runtime', '--ro-bind', handoff, '/handoff']
-    for mounts, script, step in [(proof, '/stage/echo.py', 'prove'), (ledger, '/runtime/echo.py', 'validate')]:
-        print('Isolated step', step, flush=True)
-        command = f.BASE + mounts + ['--chdir', '/tmp', '--', '/usr/bin/python3', '-I', '-B', '-u', '-c',
-                                    f"import runpy;runpy.run_path('{script}')['{step}']({control!r})"]
-        proc = subprocess.run(command, env=f.ENV, timeout=900, stdin=subprocess.DEVNULL)
-        need(proc.returncode == 0, 'ECHO stopped during ' + step + '. Release remains blocked.')
+    isolated(proof, '/stage/echo.py', 'prove', control)
+    ledger_step(runtime, control, handoff)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--startup-only', action='store_true', help='Check Agave and both images without proving')
     for name in ('assets', 'v70', 'v62a', 'search'):
-        parser.add_argument('--' + name, type=Path, required=True)
+        parser.add_argument('--' + name, type=Path, required=name in ('assets', 'v62a'))
     args = parser.parse_args()
+    if not args.startup_only and not (args.v70 and args.search):
+        parser.error('Full rehearsal requires --v70 and --search')
     need(os.geteuid() and os.access('/usr/bin/bwrap', os.X_OK), 'Use unprivileged Linux with Bubblewrap.')
     os.umask(0o077)
     root = Path.cwd()
-    bundle, source, assets, search = [plain(p, True) for p in (args.v70, args.v62a, args.assets, args.search)]
-    need(search != Path('/'), 'Choose the directory with the public SPR files.')
+    source, assets = plain(args.v62a, True), plain(args.assets, True)
     with tempfile.TemporaryDirectory(dir=Path.home(), prefix='ghost-echo-') as name:
         session = Path(name)
         stage, runtime = session / 'stage', session / 'runtime'
-        print('Checking Agave, program images and proving projects.', flush=True)
+        print('Checking Agave and both public program images before proving.', flush=True)
+        gate = runpy.run_path(str(root / 'tools/v68a_local.py'))
+        ledger_files(root, runtime, assets, gate['validator_path'](source, None), assets / 'ghost.so')
+        ledger_step(runtime, False)
+        if args.startup_only:
+            return
+        bundle, search = plain(args.v70, True), plain(args.search, True)
+        need(search != Path('/'), 'Choose the directory with the public SPR files.')
         audit = prepare(root, stage)
-        gate = runpy.run_path(str(stage / 'tools/v68a_local.py'))
-        ledger_files(root, runtime, assets, gate['validator_path'](source, None),
-                     bundle / 'engine/sbf/ghost_atomic_cpi_gate.so')
+        checked(bundle / 'engine/sbf/ghost_atomic_cpi_gate.so', GHOST)
         f.projects(root, stage, bundle, audit)
         checked(source / 'tools/xark', f.XARK, stage / 'xark')
         (stage / 'xark').chmod(0o500)

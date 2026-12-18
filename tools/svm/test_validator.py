@@ -12,6 +12,63 @@ vm = v.vm
 
 
 class ReplayTest(unittest.TestCase):
+    def test_startup_redacts_timestamped_log_and_console(self):
+        with tempfile.TemporaryDirectory() as name:
+            work = Path(name)
+            ledger = work / 'ledger'
+            ledger.mkdir()
+            (work / 'console').write_text('private-console panicked at /private/path:1')
+            log = ledger / 'validator-1234567.log'
+            log.write_text('a' * 70000 + ' private-detail io_uring Os { code: 22, message: "Invalid argument" }')
+            (ledger / 'validator.log').symlink_to(log)
+            (ledger / 'genesis.bin').touch()
+            result = v.startup_diagnostics(work, 1)
+            self.assertTrue(result['genesis_written'])
+            self.assertEqual(result['validator_exit'], 1)
+            self.assertEqual(result['os_errors'], [22])
+            self.assertEqual(set(result['log_markers']), {'panic', 'io_uring', 'invalid_argument'})
+            self.assertLess(result['log_bytes_checked'], 66000)
+            self.assertNotIn('private', json.dumps(result))
+
+    def test_signal_without_logs_does_not_infer_cause(self):
+        with tempfile.TemporaryDirectory() as name:
+            result = v.startup_diagnostics(Path(name), -9)
+            self.assertEqual(result['validator_signal'], 9)
+            self.assertIsNone(result['validator_exit'])
+            self.assertEqual(result['log_markers'], [])
+            self.assertEqual(result['release'], 'BLOCKED')
+
+    def test_startup_only_never_submits(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(v.subprocess, 'Popen') as spawn, \
+                patch.object(v, 'LocalLedger') as ledger, patch.object(v, 'Run') as run:
+            ledger.return_value.get_clock.side_effect = [Mock(slot=65), Mock(slot=66)]
+            report = v.scenario('validator', 'ghost', 'pool', [], ([], []), 'startup', work_root=name)
+            self.assertTrue(report['slots_advanced'])
+            self.assertEqual(report['transactions_sent'], 0)
+            self.assertEqual(Path(spawn.call_args.kwargs['cwd']).parent, Path(name))
+            self.assertFalse(any(Path(name).iterdir()))
+            spawn.return_value.terminate.assert_called_once()
+            run.assert_not_called()
+
+    def test_early_exit_classified_before_cleanup(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(v.subprocess, 'Popen') as spawn, \
+                patch('builtins.print') as log:
+            def early_exit(*args, **kwargs):
+                kwargs['stdout'].write(b'private-path: No space left on device (os error 28)')
+                kwargs['stdout'].flush()
+                proc = Mock()
+                proc.poll.return_value = 1
+                return proc
+            spawn.side_effect = early_exit
+            with self.assertRaisesRegex(vm.CheckFailed, 'stopped during startup'):
+                v.scenario('validator', 'ghost', 'pool', [], ([], []), 'startup', work_root=name)
+            self.assertFalse(any(Path(name).iterdir()))
+            self.assertEqual(log.call_count, 1)
+            data = log.call_args.args[0]
+            self.assertNotIn('private-path', data)
+            self.assertEqual(json.loads(data)['os_errors'], [28])
+            self.assertEqual(json.loads(data)['log_markers'], ['disk_full'])
+
     def test_isolation(self):
         for uid, devices, valid in [(0, ['lo'], False), (10, ['lo', 'eth0'], False), (10, ['lo'], True)]:
             with patch.object(v.os, 'geteuid', return_value=uid), \

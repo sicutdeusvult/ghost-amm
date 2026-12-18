@@ -10,6 +10,8 @@ import base64
 import http.client
 import json
 import os
+import re
+import resource
 import socket
 import subprocess
 import tempfile
@@ -283,11 +285,61 @@ class Run(vm.Trial):
             super().verify_tree(cursor, count, root)
 
 
-def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False):
-    check(mode in ('orders', 'atomic', 'creation') and (opening is None or mode == 'creation'),
+def startup_diagnostics(work, status, *, launch_errno=None):
+    """Only numeric metadata and known markers. Never export log lines or paths."""
+    ledger = work / 'ledger'
+    # Agave's validator.log is a link to a timestamped file. Read regular files only.
+    logs = [work / 'console', ledger / 'validator.log']
+    if ledger.is_dir() and not ledger.is_symlink():
+        logs.extend(sorted(ledger.glob('validator-*.log'))[-2:])
+    tails = []
+    for path in logs:
+        try:
+            if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+                continue
+            with path.open('rb') as stream:
+                stream.seek(max(0, os.fstat(stream.fileno()).st_size - 65536))
+                tails.append(stream.read(65536))
+        except OSError:
+            continue
+    data = b'\n'.join(tails).lower()
+    markers = {
+        'panic': b'panicked|panic at',
+        'io_uring': b'io_uring|iouring',
+        'direct_io': b'direct i/o|direct io|o_direct',
+        'memory': b'out of memory|cannot allocate memory|memory allocation .*? failed',
+        'locked_memory': b'memlock|mlock',
+        'disk_full': b'no space left|disk quota exceeded',
+        'file_limit': b'too many open files|failed to increase open file',
+        'threads': b'failed to spawn|threadpoolbuilderror|resource temporarily unavailable',
+        'port_busy': b'address already in use|failed to bind',
+        'permission': b'permission denied|operation not permitted|read-only file system',
+        'unsupported': b'not supported|function not implemented',
+        'invalid_argument': b'invalid argument|invalid input',
+        'missing_file': b'no such file or directory|cannot open shared object',
+        'stack': b'stack overflow|overflowed its stack',
+        'cpu': b'illegal instruction|unsupported cpu',
+        'rocksdb': b'rocksdb.*?error|error.*?rocksdb',
+    }
+    errors = {int(n) for n in re.findall(rb'(?:os error |os *\{ *code: *)([0-9]{1,4})\b', data)}
+    if launch_errno is not None:
+        errors.add(launch_errno)
+    return dict(validator_exit=status if status is not None and status >= 0 else None,
+                validator_signal=-status if status is not None and status < 0 else None,
+                genesis_written=(ledger / 'genesis.bin').is_file(),
+                log_bytes_checked=sum(map(len, tails)), os_errors=sorted(errors),
+                log_markers=[label for label, pattern in markers.items() if re.search(pattern, data)],
+                open_files=resource.getrlimit(resource.RLIMIT_NOFILE)[0],
+                memlock_bytes=resource.getrlimit(resource.RLIMIT_MEMLOCK)[0],
+                release='BLOCKED')
+
+
+def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False,
+             work_root=None):
+    check(mode in ('orders', 'atomic', 'creation', 'startup') and (opening is None or mode == 'creation'),
           'Unexpected local scenario')
     orders, roots = fixture
-    with tempfile.TemporaryDirectory(prefix='ghost-agave-') as name:
+    with tempfile.TemporaryDirectory(prefix='ghost-agave-', dir=work_root) as name:
         work = Path(name)
         genesis(work / 'accounts')
         ledger = work / 'ledger'
@@ -298,10 +350,20 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                    '--mint', str(vm.USER), '--warp-slot', '64', '--ticks-per-slot', '64',
                    '--bpf-program', str(vm.GHOST), ghost, '--bpf-program', str(vm.POOL), pool,
                    '--account-dir', work / 'accounts']
-        with (work / 'console').open('wb') as log:
-            proc = subprocess.Popen(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            with (work / 'console').open('wb') as log:
+                proc = subprocess.Popen(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            print(json.dumps(startup_diagnostics(work, None, launch_errno=exc.errno)), flush=True)
+            raise vm.CheckFailed('Cannot start validator') from None
+        node = None
         try:
             node = LocalLedger(proc, ledger, images)
+            if mode == 'startup':
+                slot = node.get_clock().slot
+                wait_for(lambda: node.get_clock().slot > slot, 'slot advance', 20)
+                return dict(validator_ready=True, fresh_genesis=True, both_images_matched=True,
+                            slots_advanced=True, transactions_sent=0, release='BLOCKED')
             run = Run(node, orders)
             run.initialize()
             if mode == 'creation':
@@ -319,7 +381,12 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
             result = node.finalize()
             print(mode, result['finalized'], 'finalized', flush=True)
             return dict(mode=mode, **result)
-        except Exception:
+        except Exception as exc:
+            if node is None or mode == 'startup' or proc.poll() is not None:
+                print(json.dumps(startup_diagnostics(work, proc.poll())), flush=True)
+                if not isinstance(exc, vm.CheckFailed):
+                    raise vm.CheckFailed('Validator startup or process check failed') from None
+                raise
             if opening is not None:
                 raise  # Never echo the validator console in the operator rehearsal.
             for path in [work / 'console', ledger / 'validator.log']:

@@ -103,6 +103,39 @@ bash tools/proof-review/prepare-echo.sh "$work/public"
   --v70 "$V70" --v62a "$V62A" --search "$SPR_SEARCH"
 ```
 
+### Check validator startup on Linux or WSL
+
+ECHO checks validator startup **before** compiling Rust, searching for SPR
+keys or reading the V70 projects. The check starts a separate Agave process,
+confirms its genesis, compares both loaded program images and waits for a slot
+advance. It submits zero transactions. A full rehearsal continues automatically
+only after this check succeeds. A new validator is started with a new ledger
+when the proofs are ready.
+
+To run just the startup check after the public preparation step, use the
+following command. The V62A directory is a starting point for finding the
+pinned Agave executable. This mode does not need V70, the prover or a wallet.
+
+```bash
+/usr/bin/python3 -I -B -u tools/proof-review/echo.py --startup-only \
+  --assets "$work/public" --v62a "$V62A"
+```
+
+The previous operator run completed proof generation and stopped during
+Agave startup. That run did not retain diagnostic details. As in the
+successful V68A rehearsal, the validator now uses a fresh directory under
+the Linux home for its database. Only this empty directory is mounted
+writable from the host into the validator sandbox. The proof process keeps
+its witnesses in a separate private memory filesystem. The first run's
+failure does not establish that the ledger storage was the cause.
+
+If Agave fails, the runner inspects a bounded portion of its console and
+timestamped logs before cleanup. The report includes exit or signal numbers,
+whether genesis was written, resource limits, numeric OS errors and fixed
+labels for observed log text. These labels are diagnostic clues. An empty
+list or signal 9 alone cannot identify the cause. Share only the JSON
+summary and exit code. Keep logs, operator files and wallet material private.
+
 The runner removes its private test workspace on exit. The public download
 directory can be reused for a repeat of the same offline snapshot. If the
 deployed bytes change, stop and review the new deployment. Keep the gnark
