@@ -19,6 +19,14 @@ keeps launches and orders closed pending independent review.
 
 [![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
+## ECHO on Agave
+
+The [validator rehearsal](AGAVE_REHEARSAL.md) used the deployed GHOST and pool executables on
+three new, isolated ledgers. **39 transactions succeeded and 19 failed as expected.** All 58
+reached finality. A failed launch restored the creator's supply and mint authority. A successful
+launch created ECHO and deposited both starting notes. The local market remained unopened.
+Read the [receipts](evidence/agave-50332272511.json) and the [operator input checklist](RELEASE_INPUTS.md).
+
 ## Two encrypted orders, two possible outcomes
 
 The [local VM](SVM_REHEARSAL.md) ran the same GHOST program bytes recorded on mainnet.
