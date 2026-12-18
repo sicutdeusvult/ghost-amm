@@ -1,0 +1,34 @@
+name: Offline Xark build
+on:
+  pull_request:
+    paths:
+      - tools/xark-native.sh
+      - .github/workflows/xark-native.yml
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Linux isolation
+        run: |
+          if [ ! -x /usr/bin/bwrap ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          bash tools/xark-native.sh probe
+      - name: Fetch locked dependencies and compile without network access
+        run: |
+          bash tools/xark-native.sh build "$RUNNER_TEMP/isolated"
+      - name: Reject an incorrect verifier checksum before inspecting ceremony files
+        run: |
+          mkdir "$RUNNER_TEMP/empty"
+          if bash tools/xark-native.sh verify "$RUNNER_TEMP/isolated/xark" "$(printf '%064d' 0)" \
+            "$RUNNER_TEMP/empty" "$RUNNER_TEMP/absent.ptau" >"$RUNNER_TEMP/rejection" 2>&1; then
+            exit 1
+          fi
+          grep -Fx 'Verifier digest mismatch' "$RUNNER_TEMP/rejection"

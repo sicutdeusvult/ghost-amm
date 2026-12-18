@@ -74,6 +74,26 @@ On a clean Linux build host without wallets or operator data, use a trusted Rust
 
 Keep the build record. After reviewing the source, dependencies and build, transfer just the executable to the isolated test host. Set `XARK` to that file's absolute path and `XARK_SHA256` to its **executable** digest retained independently from the approved build. Compilers and build options can change the binary digest. Never substitute the source archive hash or a digest taken from the candidate itself.
 
+### Native Linux or Ubuntu on WSL
+
+The [optional helper](../tools/xark-native.sh) runs without Docker, Solana, or any change to the default Rust toolchain. Use a trusted Linux x86-64 host with Rust, Cargo, a C compiler, curl, CA certificates and [Bubblewrap](https://github.com/containers/bubblewrap). On Ubuntu the corresponding system packages are `build-essential`, `curl`, `ca-certificates` and `bubblewrap`. Review the helper first. Use an ordinary account and a fresh Linux directory outside any candidate.
+
+```bash
+set -euo pipefail
+review=$(mktemp -d "$HOME/ghost-xark.XXXXXXXX")
+bash tools/xark-native.sh build "$review/build"
+```
+
+The build probes Linux namespaces before downloading. Only the pinned source download and locked Cargo fetch get networking. The compiler runs offline with the Rust toolchain and a fresh work directory. The host's home directory, Windows drives and V70 workspace are outside the sandbox. The resulting executable is `$review/build/xark`. Keep the printed SHA-256 separately. A failed build can leave partial files, so use a fresh directory on retry. If the sandbox probe fails, use a separate clean host for the manual procedure. Do not disable host isolation or run the helper as root.
+
+After review, use the approved executable and its previously retained digest with the original nine-check inventory inputs. Supply canonical absolute paths without symlinks. Disconnect external networking. The following command exposes only the verifier, Phase 1 file, and the required files for one chain at a time as read-only inputs. It checks the circuit and contribution hashes, then invokes Xark and checks both its exit status and the single-contribution result.
+
+```bash
+bash tools/xark-native.sh verify "$XARK" "$XARK_SHA256" "$V70" "$POWER15"
+```
+
+The verifier prints no raw tool logs. Keep its two results with your independent review record. This check is separate from prover compatibility, the validator lifecycle and the release decision.
+
 ### Verify the two contribution chains separately
 
 After all nine checks pass, keep the same read-only inputs mounted. Use an independently verified [Xark 0.3.1 build](https://github.com/blueshift-gg/xark/tree/28ae048f25f6b48fe47fee8fa91e12429c483107) on an isolated host. Set `XARK` to its absolute path outside the operator bundle. A version string alone cannot establish provenance. Use the same `V70` and `POWER15` paths as above. These commands perform the two verification operations from [the original helper](../gates/tools/ghost-keys.sh#L202-L214) and omit contributor labels and tool output.
