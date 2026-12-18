@@ -1,6 +1,14 @@
 # Where GHOST stands
 
-As of 10 December 2026. Every line says where it comes from: the ledger, a run on the operator's machine, or a
+**18 December 2026** · [Latest progress](PROGRESS.md) · [Settlement checks](LOCAL_SETTLEMENT.md) · [Review packet](AUDIT_SCOPE.md)
+
+The [mainnet build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50300834999) passed.
+The finalized read at slot 483,013,452 found a registered ring awaiting activation. The production
+service remained disconnected. Local proof and service checks do not authorize a launch.
+
+## Historical report from 10 December 2026
+
+Every line says where it comes from: the ledger, a run on the operator's machine, or a
 run in the authoring sandbox. Nothing here is a promise.
 
 ## In one paragraph

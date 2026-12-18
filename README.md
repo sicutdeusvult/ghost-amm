@@ -1,19 +1,35 @@
-# GHOST
+# Ghost AMM
 
-A launchpad engine for Solana whose markets are kept inside the shielded pool of Solana Privacy Rings. A
-market's reserves and every order are notes of the pool. A program that is a *ring* of the pool decides which
-of those notes may move, and it lets one move only when a zero-knowledge proof shows that the rules of the
-market were kept.
+**Private token markets on Solana Privacy Rings.** Ghost turns a bonding curve into a liquidity pool.
+The service reads encrypted orders, computes fills and prepares proofs. The on-chain program checks
+whether each proposed movement of shielded notes follows the market rules.
 
-> **Stage: pre-release. Tested on a local validator. Not audited.**
-> The program is on mainnet and its ring is registered with the pool. The ring is **not activated**, so today
-> nothing can be launched or traded, and no service runs. Nobody but its writers has reviewed this code.
-> Independent software: not affiliated with or endorsed by Helius, Meteora or the Solana Foundation.
+**18 December 2026 · Pre-release · Independent audit pending**
 
-[Rebuild the mainnet program](deployments/mainnet/README.md) · [Read the IDL](deployments/mainnet/metadata/idl.json) · [Report a vulnerability privately](https://github.com/sicutdeusvult/ghost-amm/security/advisories/new) · [Check public verification](https://verify.osec.io/status/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp)
+The program is deployed and its ring is registered. Governance activation is pending. The website
+keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
+without a wallet. All 36 fills below are simulated.
 
-This repository holds everything: the program, the two proof relations, the service that fills orders, the
-launchpad site, the test gates that every piece had to pass, and the notes each gate wrote.
+[Try the simulator](https://privacycash.fun/ghost-amm) · [What's new](docs/PROGRESS.md) · [Run local checks](docs/LOCAL_SETTLEMENT.md) · [Audit packet](docs/AUDIT_SCOPE.md)
+
+[![Ghost AMM desktop simulator showing ECHO graduation and 36 local fills](docs/pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
+
+| Component | Current evidence |
+| --- | --- |
+| [Solana program](deployments/mainnet/README.md) | Rebuilt and matched all 94,840 deployed bytes. [Build run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50300834999) |
+| [Rust service](docs/HOST_TESTS.md) | All seven HTTP routes exercised locally. Registration survived restart and a torn record was repaired on a scripted empty ledger. |
+| [Trading and refunds](docs/LOCAL_SETTLEMENT.md) | Native market transitions tested at 2%, 3% and 4%. Expired buy and sell tests recover the original asset. |
+| [Shielded pool](docs/SPR_RESTORE.md) | Eight synthetic pool proofs verified across four SPR circuits, with 16 negative checks. |
+| [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
+| [Private launch](docs/AUDIT_SCOPE.md) | Blocked pending production proof and validator checks, service readiness, independent review and ring activation. |
+
+Independent project. No affiliation with or endorsement by Helius, Meteora or the Solana Foundation.
+
+[Rebuild the mainnet program](deployments/mainnet/README.md) · [Read the IDL](deployments/mainnet/metadata/idl.json) · [Report a vulnerability privately](https://github.com/sicutdeusvult/ghost-amm/security/advisories/new) · [External verification status](https://verify.osec.io/status/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp)
+
+This repository contains the program, two proof relations, settlement service, a launchpad snapshot
+and tests. The historical validator runs require [additional inputs](docs/SETTLEMENT_INPUTS.md).
+The [product gallery](docs/PROGRESS.md) shows the current website.
 
 - [What it is](#what-it-is)
 - [What is hidden, and what is not](#what-is-hidden-and-what-is-not)
@@ -116,18 +132,21 @@ tools/          verify_tree.py, scan_secrets.py, export-deployment.sh
 
 ## Where it stands
 
-As of 10 December 2026. [docs/STATUS.md](docs/STATUS.md) has the detail and the dates.
+See the [18 December progress report](docs/PROGRESS.md) and [historical validator notes](docs/STATUS.md).
 
 | | |
 |---|---|
 | Program on mainnet | `DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp`, 94,840 bytes, deployed in slot 477906333. The wallet `4SzSXhgfpshaubUusMSNu6ePP7Ysmi9yDyeMN37vjgr7` may replace it. |
 | Its ring | Registered with the pool at `FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ`. **Not activated**: until the pool's governance activates it, the pool refuses everything in it. |
 | The keys of the two relations | Made from a public phase-1 file and **one** part, by one person. |
-| The service | Passed its gate (V68A) on a local validator, with real proofs of the pool. It has never run against mainnet. |
-| The launchpad | Passed its gate (V70) on a local validator. Its pages were tested in Chrome. |
+| The service | The operator reported a V68A local validator run. Current public checks use loopback and synthetic inputs. Production service disconnected. |
+| The launchpad | V70 tested the V62A engine. The combined release candidate still needs a full run. |
 | Review | None. No audit, no review by anybody but the writers. |
 
 ## Check it yourself
+
+For the full set of **local checks**, follow [the settlement guide](docs/LOCAL_SETTLEMENT.md).
+It covers client accounting, service recovery, refund behavior and synthetic pool proofs.
 
 ### Rehearse a launch offline
 
@@ -235,7 +254,9 @@ reads from the ledger where the engine stands and says so; the launch form stays
 
 ## Pictures
 
-From the last run of the launchpad's gate, in Chrome, against a local validator. The markets and every figure in
+[Current desktop and mobile terminal](docs/PROGRESS.md)
+
+The older captures below come from the last run of the launchpad's gate, in Chrome, against a local validator. The markets and every figure in
 them were made up by the test.
 
 | The front page | The launch form |

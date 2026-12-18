@@ -28,3 +28,11 @@ ghost-amm-atomic-cpi.*/
 **/ledger/
 *.ptau
 pk.bin
+
+# Local settlement checks
+__pycache__/
+*.py[cod]
+record.bin
+addresses.txt
+claims.txt
+prover-010/

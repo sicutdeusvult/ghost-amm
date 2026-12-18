@@ -1,5 +1,9 @@
 # How to check what this repository says
 
+The [local settlement guide](LOCAL_SETTLEMENT.md) adds a way to exercise the compiled service,
+client, recovery and pool proofs without the historical validator workspace. The
+[review packet](AUDIT_SCOPE.md) lists the evidence still needed before launch.
+
 Three depths. The first takes minutes and needs nothing but Python, Node and Rust. The second reads the ledger.
 The third runs the gates and takes hours and a prepared machine.
 

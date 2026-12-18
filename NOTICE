@@ -14,4 +14,7 @@ Other SDK packages remain external dependencies under their own licences.
 tools/bip39-english.txt is the English word list of BIP-39, from which wallets make recovery phrases. It is
 here so that tools/scan_secrets.py can recognise such a phrase, and for nothing else.
 
+tools/proof-review/arithmetic-square contains two public test fixtures from blueshift-gg/xark,
+commit 28ae048f25f6b48fe47fee8fa91e12429c483107, under the MIT license reproduced in that directory.
+
 Nothing in this repository has been audited. It is published so that it can be read and checked.
