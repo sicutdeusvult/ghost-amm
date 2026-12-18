@@ -1,0 +1,32 @@
+name: Isolated SPR prover
+on:
+  pull_request:
+    paths:
+      - .github/workflows/prover-smoke.yml
+      - tools/prover_smoke.py
+      - tools/test_prover_smoke.py
+      - tools/restore_spr.py
+      - tools/settlement_inputs.py
+permissions:
+  contents: read
+jobs:
+  preload:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check private loopback and rejection paths
+        run: |
+          if [ ! -x /usr/bin/bwrap ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          python3 -I -B tools/prover_smoke.py --probe
+          python3 -B tools/test_settlement_inputs.py
+          python3 -B tools/test_prover_smoke.py
+      - name: Restore only the six public files with pinned hashes
+        run: python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+      - name: Start offline and check preload, readiness and four hashes
+        run: python3 -I -B tools/prover_smoke.py --search "$RUNNER_TEMP/spr"
