@@ -45,7 +45,7 @@ jobs:
           python3 -B tools/check_mainnet.py --dump "$w/ghost.so"
           "$w/venv/bin/python" -B tools/svm/rehearse.py --pool-profile mainnet-482586541 \
             --ghost "$w/ghost.so" --pool "$w/pool.so" --orders tools/svm/fixtures/orders.json --roots tools/svm/fixtures/roots.json
-      - name: Start two fresh ledgers with synthetic accounts in a loopback-only network
+      - name: Start three fresh ledgers with synthetic accounts in a loopback-only network
         run: |
           set -eu
           w="$RUNNER_TEMP/ghost-check"

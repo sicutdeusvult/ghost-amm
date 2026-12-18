@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the reference order instructions on two throwaway Agave ledgers.
+"""Replay the reference order instructions on three throwaway Agave ledgers.
 
 No caller-provided RPC, wallet, genesis or instructions. The process must have
 only a loopback interface. The live program files are data inputs, checked
@@ -26,11 +26,17 @@ from solders.pubkey import Pubkey
 from solders.transaction import Transaction, VersionedTransaction
 
 import rehearse as vm
+from launch import launch, CREATE_SHA
 from rehearse import check
 
 HERE = Path(__file__).resolve().parent
 VALIDATOR = '2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5'
 PROFILE = 'mainnet-482586541'
+# The original VM spends expire after ten minutes on a real validator.
+# This separate client run used a synthetic clock when constructing the proofs.
+ORDER_SHA = 'bdab6aa5bb6c403068b4557a9cd0c2223c498d3720089fe35ca72dc7de6ce412'
+PROOF_SHA = 'a8d5e71b863934fb6a09f05fe93d0ccfa372237db3f4758d29608193bb4856fe'
+DEADLINE = 1_900_000_000
 LOADER = Pubkey.from_string('BPFLoaderUpgradeab1e11111111111111111111111')
 CONFIRMED = {'commitment': 'confirmed'}
 PORT = 19789
@@ -43,6 +49,20 @@ def b64(data):
 def check_isolation():
     check(os.geteuid() != 0, 'Use an unprivileged user')
     check([n for _, n in socket.if_nameindex()] == ['lo'], 'Require an isolated loopback network')
+
+
+def load_fixture():
+    p = HERE / 'fixtures/agave'
+    vm.load(p / 'proofs.bin', 16_384, PROOF_SHA)
+    orders, roots = p / 'orders.json', p / 'roots.json'
+    check(sha256(vm.load(orders, 64_000, None) + vm.load(roots, 1_024, None)).hexdigest() == ORDER_SHA,
+          'Unrecognized validator order fixtures')
+    fixture = vm.inputs(orders, roots, True)
+    check(all(int.from_bytes(fixture[0][i].data[2:10], 'little') == DEADLINE for i in [1, 2, 4]),
+          'Unexpected signed pool deadline')
+    now = time.time()
+    check(1_797_602_525 < now < DEADLINE - 600, 'Regenerate the time-bound fixture with a test prover')
+    return fixture
 
 
 def genesis(directory):
@@ -92,7 +112,7 @@ def receipt(tx, label, raw, name, expected, evidence):
     for phrase in evidence:
         check(any(phrase in line for line in meta['logMessages']), label + ' missing runtime evidence')
     code = expected['InstructionError'][1]['Custom'] if expected else None
-    return Receipt(tx['slot'], name, label, sha256(raw).hexdigest(), code, meta['fee'], meta['computeUnitsConsumed'])
+    return Receipt(tx['slot'], name, label, sha256(raw).hexdigest(), code, meta['fee'], meta.get('computeUnitsConsumed', 0))
 
 
 class LocalLedger:
@@ -177,8 +197,11 @@ class LocalLedger:
         # Send intentional failures too. A simulation failure alone cannot prove rollback on ledger.
         result = self.rpc('sendTransaction', [b64(raw), {'encoding': 'base64', 'skipPreflight': True, 'maxRetries': 3}])
         check(result == name, 'Unexpected RPC signature')
-        tx = wait_for(lambda: self.rpc('getTransaction', [name, {**CONFIRMED, 'encoding': 'base64',
-                                                                'maxSupportedTransactionVersion': 1}]), label)
+        def landed():
+            tx = self.rpc('getTransaction', [name, {**CONFIRMED, 'encoding': 'base64',
+                                                    'maxSupportedTransactionVersion': 1}])
+            return tx if tx and tx.get('meta') is not None else None
+        tx = wait_for(landed, label)
         row = receipt(tx, label, raw, name, expected, evidence)
         self.receipts.append(row)
         print(row.slot, label, 'ok' if row.code is None else f'rejected ({row.code})', len(raw), 'bytes',
@@ -226,6 +249,11 @@ class Run(vm.Trial):
 
     def verify_tree(self, cursor, count, root):
         super().verify_tree(cursor, count, root)
+        if cursor == 1 and count == 1:
+            # Exercise the historical SDK deadline separately from the fresh proof mutations.
+            saved = HERE / 'fixtures'
+            old, _ = vm.inputs(saved / 'orders.json', saved / 'roots.json', False)
+            self.unchanged_on_failure('Expired pool transaction', vm.BUDGET, old[1], reject=7005)
         if cursor == 2:
             gov = self.gov.pubkey()
             freeze = vm.Instruction(vm.POOL, bytes([11, 0, 0]), vm.activation(gov).accounts)
@@ -236,7 +264,7 @@ class Run(vm.Trial):
             super().verify_tree(cursor, count, root)
 
 
-def scenario(binary, ghost, pool, images, fixture, atomic):
+def scenario(binary, ghost, pool, images, fixture, mode):
     orders, roots = fixture
     with tempfile.TemporaryDirectory(prefix='ghost-agave-') as name:
         work = Path(name)
@@ -255,14 +283,18 @@ def scenario(binary, ghost, pool, images, fixture, atomic):
             node = LocalLedger(proc, ledger, images)
             run = Run(node, orders)
             run.initialize()
-            if atomic:
+            if mode == 'creation':
+                launch(run)
+            elif mode == 'atomic':
                 run.atomic(orders, roots)
             else:
                 created = run.market()
                 run.sequence(orders, roots)
                 run.stages()
                 check(node.get_account(vm.MARKET) == created, 'Unopened market changed')
-            return node.finalize()
+            result = node.finalize()
+            print(mode, result['finalized'], 'finalized', flush=True)
+            return dict(mode=mode, **result)
         except Exception:
             for path in [work / 'console', ledger / 'validator.log']:
                 if path.is_file():
@@ -287,20 +319,20 @@ def main():
     binary, ghost, pool = (p.resolve(strict=True) for p in (args.validator, args.ghost, args.pool))
     vm.load(binary, 256_000_000, VALIDATOR)
     images = [(vm.GHOST, vm.load(ghost, 94840, vm.GHOST_SHA)), (vm.POOL, vm.load(pool, *vm.POOL_PROFILES[PROFILE]))]
-    fixtures = HERE / 'fixtures'
-    fixture = vm.inputs(fixtures / 'orders.json', fixtures / 'roots.json', False)
-    runs = [scenario(binary, ghost, pool, images, fixture, atomic) for atomic in (False, True)]
-    check(runs[0]['genesis'] != runs[1]['genesis'], 'Expected independent ledgers')
+    fixture = load_fixture()
+    runs = [scenario(binary, ghost, pool, images, fixture, mode) for mode in ('orders', 'atomic', 'creation')]
+    check(len(set(run['genesis'] for run in runs)) == 3, 'Expected independent ledgers')
     rows = [r for run in runs for r in run['transactions']]
     accepted = sum(r['code'] is None for r in rows)
-    check((accepted, len(rows) - accepted) == (29, 15), 'Incomplete scenario')
+    check((accepted, len(rows) - accepted) == (40, 18), 'Incomplete scenario')
     report = dict(validator='4.3.2', validatorSha256=VALIDATOR, ghostSha256=vm.GHOST_SHA,
-                  poolSha256=vm.POOL_PROFILES[PROFILE][1], fixtureSha256=vm.FIXTURE_SHA,
+                  poolSha256=vm.POOL_PROFILES[PROFILE][1], fixtureSha256=ORDER_SHA,
+                  creationSha256=CREATE_SHA, expiredFixtureSha256=vm.FIXTURE_SHA,
                   synthetic=True, opened=False, settled=False, releaseAuthorized=False, runs=runs)
     with args.report.open('x') as out:
         json.dump(report, out, indent=2)
         out.write('\n')
-    print('PASS 44 finalized transactions, 29 accepted, 15 expected rejections. No opening or settlement.')
+    print('PASS 58 finalized transactions, 40 accepted, 18 expected rejections. No opening or settlement.')
 
 
 if __name__ == '__main__':
