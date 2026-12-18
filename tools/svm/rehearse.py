@@ -25,6 +25,11 @@ TOKEN = Pubkey.from_string("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
 SYSTEM = Pubkey.default()
 GHOST_SHA = "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee"
 POOL_SHA = "dc68dd2793403f3aa23102cfbaba580eb612def73c05685a7ef99787d08030a2"
+# Explicit selection only. A change to either image requires a new review.
+POOL_PROFILES = {
+    "spr-0.10": (634120, POOL_SHA),
+    "mainnet-482586541": (590720, "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4"),
+}
 FIXTURE_SHA = "94cbe5a96452b414d87327db332d7c09539a7318896ba75bece6ab346090925b"
 SUPPLY = 10**15
 SOL_DEPOSIT, SOL_EXIT, SPL_DEPOSIT = 1_000_000_000, 200_000_000, 5_000_000_000_000
@@ -352,6 +357,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ghost", required=True, type=Path)
     parser.add_argument("--pool", required=True, type=Path)
+    parser.add_argument("--pool-profile", choices=POOL_PROFILES, default="spr-0.10",
+                        help="Expected pool image for offline execution (default: spr-0.10)")
     parser.add_argument("--orders", type=Path)
     parser.add_argument("--roots", type=Path)
     parser.add_argument("--custom-fixture", action="store_true", help="Exercise a regenerated synthetic fixture")
@@ -359,9 +366,11 @@ def main():
     if bool(args.orders) != bool(args.roots) or (args.custom_fixture and not args.orders):
         parser.error("--orders and --roots must be supplied together")
     try:
-        programs = [(GHOST, load(args.ghost, 94840, GHOST_SHA)), (POOL, load(args.pool, 634120, POOL_SHA))]
+        expected = POOL_PROFILES[args.pool_profile]
+        programs = [(GHOST, load(args.ghost, 94840, GHOST_SHA)), (POOL, load(args.pool, *expected))]
         fixture = inputs(args.orders, args.roots, args.custom_fixture) if args.orders else None
         print("Offline LiteSVM rehearsal using synthetic signers")
+        print(f"Pool profile {args.pool_profile}  SHA-256 {expected[1]}")
         trial = Trial(programs)
         trial.initialize()
         created = trial.market()

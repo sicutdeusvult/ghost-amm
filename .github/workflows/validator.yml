@@ -1,0 +1,66 @@
+name: GHOST isolated Agave rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/agave-production-pair']
+    paths:
+      - .github/workflows/validator.yml
+      - tools/svm/**
+      - tools/check_pool_release.py
+      - tools/check_mainnet.py
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the public Agave release and Python dependencies
+        run: |
+          set -eu
+          w="$RUNNER_TEMP/ghost-check"
+          mkdir -m 700 "$w"
+          python3 -m venv "$w/venv"
+          "$w/venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r tools/svm/requirements.txt
+          cd "$w"
+          curl --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
+            https://github.com/anza-xyz/agave/releases/download/v4.3.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2 \
+            -o agave.tar.bz2
+          echo '5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933  agave.tar.bz2' | sha256sum --check
+          tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/solana-test-validator
+          echo '2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5  solana-test-validator' | sha256sum --check
+      - name: Read and verify finalized public program bytes
+        run: |
+          set -eu
+          w="$RUNNER_TEMP/ghost-check"
+          python3 -B tools/test_pool_release.py
+          for rpc in https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com; do
+            export GHOST_RPC_URL="$rpc"
+            if python3 -B tools/check_pool_release.py --profile mainnet-482586541 --dump "$w/pool.so"; then break; fi
+          done
+          test -s "$w/pool.so"
+          python3 -B tools/check_mainnet.py --dump "$w/ghost.so"
+          "$w/venv/bin/python" -B tools/svm/rehearse.py --pool-profile mainnet-482586541 \
+            --ghost "$w/ghost.so" --pool "$w/pool.so" --orders tools/svm/fixtures/orders.json --roots tools/svm/fixtures/roots.json
+      - name: Start two fresh ledgers with synthetic accounts in a loopback-only network
+        run: |
+          set -eu
+          w="$RUNNER_TEMP/ghost-check"
+          sudo unshare --net -- /bin/sh -eu -c '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+              env -i HOME="$3" TMPDIR="$3" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+              "$3/venv/bin/python" -B -u tools/svm/validator.py --validator "$3/solana-test-validator" \
+              --ghost "$3/ghost.so" --pool "$3/pool.so" --report "$3/receipts.json"
+          ' sh "$(id -u)" "$(id -g)" "$w"
+          sha256sum "$w/receipts.json"
+      - name: Preserve synthetic transaction receipts only
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-agave-receipts
+          path: ${{ runner.temp }}/ghost-check/receipts.json
+          if-no-files-found: error
+          retention-days: 30
