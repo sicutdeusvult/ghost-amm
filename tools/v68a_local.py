@@ -306,6 +306,75 @@ PHASES = {
 }
 
 
+BUILD_ERRORS = {
+    "missing_offline_package": r"no matching package|failed to download|offline mode|offline was specified",
+    "cargo_lock": r"blocking waiting for file lock|cannot lock",
+    "write_denied": r"permission denied|read-only file system",
+    "disk_full": r"no space left on device|disk quota exceeded",
+    "missing_file": r"no such file or directory|not found in",
+    "missing_target": r"can't find crate for .(?:core|std).|target may not be installed",
+    "linker": r"linking with|linker .+ not found|rust-lld: error",
+    "rust_compile": r"could not compile|error\[e[0-9]{4}\]",
+    "compiler_crash": r"internal compiler error|compiler unexpectedly panicked|segmentation fault|illegal instruction",
+    "process_killed": r"\bkilled\b|sigkill|signal: 9\b",
+    "allocation_failed": r"out of memory|memory allocation of \d+ bytes failed|cannot allocate memory",
+    "wasm_rejected": r"wasm trap|failed to parse webassembly|unsupported wasm|invalid wasm",
+    "cargo_failed": r"cargo build of the circuit failed|could not run cargo|failed to run custom build",
+    "panic": r"panicked at|thread .+ panicked",
+    "xark_error": r"(?m)^xark:",
+}
+
+
+def tail(path):
+    if not regular(path):
+        return b""
+    with path.open("rb") as stream:
+        stream.seek(max(0, os.fstat(stream.fileno()).st_size - 65536))
+        return stream.read(65536)
+
+
+def build_report(work):
+    """Allowlisted measurements only. Never return log contents, paths or environment."""
+    roots = list(work.glob("ledger-by-names-v68a.*"))
+    if len(roots) != 1 or not directory(roots[0]):
+        return {"candidate_found": False}
+    root = roots[0]
+    evidence = root / "evidence"
+    report = {}
+    data = tail(work / "gate.log")
+    for folder, label in (("circuit", "market"), ("refund", "refund")):
+        log = evidence / ("build-" + folder + ".txt")
+        if not regular(log):
+            continue
+        raw = tail(log)
+        data += b"\n" + raw
+        target = root / folder / "target"
+        wasm = target / "xark-wasm"
+        counts = {"host": 0, "wasm": 0}
+        for kind, prefix in (("host", wasm), ("wasm", wasm / "wasm32-unknown-unknown")):
+            deps = prefix / "release/deps"
+            if directory(deps):
+                counts[kind] = sum(1 for _ in deps.glob("*.rmeta"))
+        report[label] = dict(
+            log_bytes=log.stat().st_size,
+            banner_only=raw == b"xark building circuit `ghost-amm-note-binding`\n",
+            metadata_files=counts,
+            wasm_written=regular(wasm / "wasm32-unknown-unknown/release/ghost_amm_note_binding.wasm"),
+            circuit_written=regular(target / "xark/ghost-amm-note-binding/circuit.xbc"),
+        )
+    text = data.decode("utf-8", "replace")
+    report["signals"] = [tag for tag, pattern in BUILD_ERRORS.items() if re.search(pattern, text, re.I)]
+    report["rust_errors"] = sorted(set(re.findall(r"error\[(E[0-9]{4})\]", text)))[:10]
+    return report
+
+
+def show_build(work):
+    try:
+        print(json.dumps(build_report(work), sort_keys=True), flush=True)
+    except (OSError, RuntimeError):
+        print("Build counters unavailable.", flush=True)
+
+
 def run_gate(candidate):
     w = candidate.parent
     print("Checking the original V62A workspace and 24 predecessors.")
@@ -328,12 +397,16 @@ def run_gate(candidate):
                 break
             if time.monotonic() >= heartbeat:
                 print("Still running. " + phase)
+                if phase == "Building market and refund circuits":
+                    show_build(w)
                 heartbeat = time.monotonic() + 30
             time.sleep(0.5)
     with log.open("rb") as stream:
         stream.seek(max(0, log.stat().st_size - 65536))
         text = stream.read().decode("utf-8", "replace")
     if status or PASS not in text.splitlines():
+        if phase == "Building market and refund circuits":
+            show_build(w)
         lines = re.findall(r"(?:stopped at line |gate.sh: line |<stdin>\", line )(\d+)", text)
         reason = " at line " + lines[-1] if lines else ""
         if any(s in text for s in ("offline was specified", "offline mode", "failed to download")):
@@ -383,11 +456,20 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--probe", action="store_true", help="Joint startup only, no transactions")
     mode.add_argument("--candidate", type=Path, help="Original V62A candidate for the synthetic gate")
-    parser.add_argument("--search", required=True, type=Path, help="Directory holding the public SPR files")
+    mode.add_argument("--diagnose", type=Path, help="Read counters and error categories from a prior output")
+    parser.add_argument("--search", type=Path, help="Directory holding the public SPR files")
     parser.add_argument("--helpers", type=Path, default=Path("tools"), help="Directory containing prover_smoke.py")
     parser.add_argument("--validator", type=Path, help="Explicit path to the recorded Agave binary")
     parser.add_argument("--ticks", type=int, choices=[64, 128, 256, 512], default=128)
     args = parser.parse_args()
+    if args.diagnose:
+        output = args.diagnose.absolute()
+        need(directory(output) and output.parent == Path.home() and
+             re.fullmatch(r"ghost-v68a-[a-zA-Z0-9_-]+", output.name),
+             "Use the original output directory under the Linux home.")
+        print(json.dumps(build_report(output), indent=2, sort_keys=True))
+        return 0
+    need(args.search, "Supply --search for the public SPR files.")
     need(not args.probe or args.validator, "The probe needs --validator.")
     need(os.geteuid() and os.access("/usr/bin/bwrap", os.X_OK), "Use an ordinary Linux user with Bubblewrap.")
     os.umask(0o077)

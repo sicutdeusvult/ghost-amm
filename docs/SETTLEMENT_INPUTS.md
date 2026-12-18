@@ -76,6 +76,18 @@ Only the new mode-0700 directory under the Linux home is mounted as a writable w
 
 The gate requires 87 finalized transactions including 22 expected failures, 13 fills and five refunds across three synthetic markets. Success requires the original completion marker and exit code zero, a matching reconciliation, the rechecked file manifest and 31 proof verification records. The runner prints a restricted JSON summary. Never publish the output directory, raw logs, keys or proof files. A successful test still reports `release` as `BLOCKED`.
 
+### Inspect a stopped circuit build
+
+The market build at line 7659 runs before the refund build. Xark prints a 47-byte opening line and may stay quiet while Cargo writes files. Each heartbeat during this phase includes separate counts of Rust metadata files for the host and WebAssembly target. The counters can pause during compilation or linking. They do not measure percentage complete.
+
+To inspect an existing run without starting a gate or prover, use the directory name printed at startup.
+
+```bash
+/usr/bin/python3 -I -B tools/v68a_local.py --diagnose "$HOME/ghost-v68a-REPLACE_WITH_SUFFIX"
+```
+
+The report includes byte counts, an exact check for the opening line, metadata counts, output presence, Rust error codes and a fixed set of error labels. It reads at most the last 64 KiB of each log. It prints no log text or local paths. A missing label means the report did not recognize an error in that sample. Keep the original logs and build files private. A diagnostic exit code of zero only confirms the report was generated.
+
 ### Test simultaneous startup without the private archive
 
 ```bash

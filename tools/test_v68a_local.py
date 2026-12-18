@@ -104,6 +104,53 @@ class LocalGateTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Missing sealed"):
             gate.verify_result(self.root)
 
+    def test_quiet_market_compilation(self):
+        run = self.root / "ledger-by-names-v68a.sample"
+        (run / "evidence").mkdir(parents=True)
+        banner = b"xark building circuit `ghost-amm-note-binding`\n"
+        self.assertEqual(len(banner), 47)
+        (run / "evidence/build-circuit.txt").write_bytes(banner)
+        deps = run / "circuit/target/xark-wasm/wasm32-unknown-unknown/release/deps"
+        deps.mkdir(parents=True)
+        (deps / "one.rmeta").touch()
+        report = gate.build_report(self.root)
+        self.assertTrue(report["market"]["banner_only"])
+        self.assertEqual(report["market"]["metadata_files"], {"host": 0, "wasm": 1})
+        self.assertNotIn("refund", report)
+        self.assertEqual(report["signals"], [])
+        self.assertNotIn("release", report)
+
+    def test_postmortem_is_read_only_and_redacts_log_lines(self):
+        work = self.root / "ghost-v68a-sample"
+        e = work / "ledger-by-names-v68a.sample/evidence"
+        e.mkdir(parents=True)
+        (work / "gate.log").write_text("SensitiveName signal: 9\n")
+        log = e / "build-circuit.txt"
+        raw = b"private/path: error[E0463]: can't find crate for `std`\nxark: cargo build of the circuit failed"
+        log.write_bytes(raw)
+        output = io.StringIO()
+        with patch.object(Path, "home", return_value=self.root), \
+                patch("sys.argv", ["runner", "--diagnose", str(work)]), \
+                patch("subprocess.Popen") as start, redirect_stdout(output):
+            self.assertEqual(gate.main(), 0)
+        start.assert_not_called()
+        self.assertEqual(raw, log.read_bytes())
+        text = output.getvalue()
+        for secret in ("private/path", str(work), "SensitiveName", "can't find crate"):
+            self.assertNotIn(secret, text)
+        report = json.loads(text)
+        self.assertEqual(report["rust_errors"], ["E0463"])
+        self.assertIn("missing_target", report["signals"])
+        self.assertIn("process_killed", report["signals"])
+
+    def test_diagnose_skips_links(self):
+        e = self.root / "ledger-by-names-v68a.sample/evidence"
+        e.mkdir(parents=True)
+        secret = self.root / "unrelated"
+        secret.write_text("permission denied")
+        (e / "build-refund.txt").symlink_to(secret)
+        self.assertEqual(gate.build_report(self.root), {"rust_errors": [], "signals": []})
+
 
 if __name__ == "__main__":
     unittest.main()

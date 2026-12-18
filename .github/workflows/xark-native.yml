@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - tools/xark-native.sh
+      - tools/v68a_local.py
+      - engine/circuit/**
+      - engine/refund/**
       - .github/workflows/xark-native.yml
 permissions:
   contents: read
@@ -34,3 +37,45 @@ jobs:
             exit 1
           fi
           grep -Fx 'Verifier digest mismatch' "$RUNNER_TEMP/rejection"
+      - name: Rebuild both V68A circuits from a read-only registry in private loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --no-self-update
+          rust=/rustup/toolchains/1.98.1-x86_64-unknown-linux-gnu
+          work=$(mktemp -d "$RUNNER_TEMP/circuits.XXXXXXXX")
+          fetch=$(mktemp -d "$RUNNER_TEMP/registry.XXXXXXXX")
+          mkdir -p "$work/home" "$work/cargo/registry"
+          printf '[net]\noffline = true\n[build]\njobs = 2\n' > "$work/cargo/config.toml"
+          box=(/usr/bin/env -i PATH="$rust/bin:/tools:/usr/bin:/bin" LANG=C.UTF-8 LC_ALL=C TERM=dumb
+               HOME=/work/home RUSTUP_HOME=/rustup RUSTUP_TOOLCHAIN=1.98.1
+               /usr/bin/bwrap --unshare-all --die-with-parent --new-session
+               --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64
+               --dev /dev --proc /proc --tmpfs /tmp --ro-bind-try /etc/alternatives /etc/alternatives
+               --ro-bind "$(rustc +1.98.1 --print sysroot)" "$rust" --ro-bind "$(command -v rustup)" /tools/rustup)
+          # Only fetch has a network. Keep fetched sources and cache metadata out of the build.
+          for name in circuit refund; do
+            mkdir -p "$work/$name/src"
+            cp engine/"$name"/{Cargo.toml,Cargo.lock,rust-toolchain.toml} "$work/$name/"
+            cp "engine/$name/src/lib.rs" "$work/$name/src/"
+            "${box[@]}" --share-net --ro-bind /etc/ssl/certs /etc/ssl/certs \
+              --ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind /etc/hosts /etc/hosts \
+              --ro-bind-try /etc/nsswitch.conf /etc/nsswitch.conf --ro-bind "$work" /work \
+              --bind "$fetch" /fetch --setenv CARGO_HOME /fetch --chdir "/work/$name" \
+              -- cargo fetch --locked </dev/null
+          done
+          for name in circuit refund; do
+            echo "Building $name offline"
+            "${box[@]}" --bind "$work" /work --setenv CARGO_HOME /work/cargo \
+              --ro-bind "$fetch/registry/index" /work/cargo/registry/index \
+              --ro-bind "$fetch/registry/cache" /work/cargo/registry/cache \
+              --ro-bind "$RUNNER_TEMP/isolated/xark" /tools/xark --chdir "/work/$name" \
+              -- /tools/xark build </dev/null
+            cmp "engine/$name/Cargo.lock" "$work/$name/Cargo.lock"
+          done
+          cd "$work"
+          sha256sum --strict --check - <<'DIGESTS'
+          6cbe75bc33bf86e1c024e0c91c1e29882066643c9874ff2668b1743c3ce0dc66  circuit/target/xark/ghost-amm-note-binding/circuit.xbc
+          d2ad615add9e846342c4573ac1bd41fe55b5fc0079780ccc53e42536f86ac55c  refund/target/xark/ghost-amm-note-binding/circuit.xbc
+          DIGESTS
