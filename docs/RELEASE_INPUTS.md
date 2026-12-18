@@ -11,6 +11,23 @@ python3 -B tools/check_release_inputs.py
 
 The empty inventory exits **2** and lists missing checks. Use the same command with any available subset to locate outstanding inputs.
 
+On WSL, loading the SDK from a Windows mount can take several seconds. The checker allows 90 seconds for one complete Node invocation. The following test uses a synthetic address and exercises multiple Node invocations. Its total duration cannot tell you whether an earlier check timed out.
+
+```bash
+python3 -B tools/test_release_inputs.py ReleaseInputs.test_values_file_binds_program_wallet_and_owner
+```
+
+### Reading the owner check
+
+| `platform_owner_status` | Interpretation |
+| --- | --- |
+| `matched` | The SDK verified the public address encoding, its embedded wallet, the program, ring and fee owner against the release. |
+| `input_unverified` | A file was omitted or a path, format, checksum, release constant or isolation check failed before SDK comparison. |
+| `node_unavailable`, `sdk_timeout`, `sdk_error` | The comparison did not finish reliably. Check Linux Node and the locked dependencies, then repeat the full inventory. |
+| `wallet_mismatch`, `program_mismatch`, `owner_mismatch` | The SDK completed a comparison and rejected the indicated identity. Stop and compare the original build evidence before proceeding. |
+
+Any result other than `matched` keeps `checks.platform_owner` false. The output excludes addresses and subprocess logs. Rerun the whole inventory with all four inputs even if an isolated diagnostic passed.
+
 ```bash
 python3 -B tools/check_release_inputs.py \
   --bundle "$V70" --values "$GHOST_VALUES" \
@@ -27,6 +44,27 @@ python3 -B tools/check_release_inputs.py \
 For market and refund, the checker compares the [recorded single contribution](STATUS.md#the-keys-of-the-two-relations), build sources, circuit digests, setup metadata and files copied into the proving projects. It serializes the pinned public verification keys in [Xark 0.3.1 format](https://github.com/blueshift-gg/xark/blob/28ae048f25f6b48fe47fee8fa91e12429c483107/crates/backend/src/keys.rs) and checks the compressed verification key embedded in each proving key, the recorded delta and vector lengths. It never follows paths listed in a supplied manifest or runs a supplied executable.
 
 Exit **0** means these file checks passed. They cannot establish correctness of the proving-key points or prove that setup randomness was destroyed. Verify the complete contribution chains independently with a trusted Xark build, reproduce valid and rejected proofs and run the [validator lifecycle](SETTLEMENT_INPUTS.md). The [external review](AUDIT_SCOPE.md) still needs to address the single-party setup, identity and custody, recovery, governance and service readiness.
+
+### Verify the two contribution chains separately
+
+After all nine checks pass, keep the same read-only inputs mounted. Use an independently verified [Xark 0.3.1 build](https://github.com/blueshift-gg/xark/tree/28ae048f25f6b48fe47fee8fa91e12429c483107) on an isolated host. Set `XARK` to its absolute path outside the operator bundle. A version string alone cannot establish provenance. Use the same `V70` and `POWER15` paths as above. These commands perform the two verification operations from [the original helper](../gates/tools/ghost-keys.sh#L202-L214) and omit contributor labels and tool output.
+
+```bash
+(
+  set -eu
+  : "${V70:?}" "${POWER15:?}" "${XARK:?}"
+  test "${XARK#/}" != "$XARK"
+  "$XARK" --version | grep -Eq '^xark 0\.3\.1([[:space:]]|$)'
+  for name in refund market; do
+    "$XARK" ceremony verify --ceremony-dir "$V70/keys/$name" \
+      --ptau-file "$POWER15" "$V70/keys/circuits/$name" </dev/null >/dev/null 2>&1 ||
+      { echo "$name chain verification failed"; exit 1; }
+    echo "$name chain verified"
+  done
+)
+```
+
+Preserve the two outcomes alongside the exact tool digest and inventory. The inventory never runs Xark. Its `ceremony_verified` and `validator_executed` fields stay false even after separate checks. No change to a contribution, key, file digest or program is needed to verify the existing chains.
 
 ## Which public wallet receives the platform fees?
 
