@@ -1,0 +1,109 @@
+"""Rejection, isolation and evidence parser tests. No validator or operator archive."""
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+import settlement_inputs as audit
+import v68a_local as gate
+
+
+class LocalGateTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+
+    def test_pins_match_checkout(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(gate.digest(root / "tools/prover_smoke.py"), gate.HELPER)
+        self.assertEqual(gate.digest(root / "tools/settlement_inputs.py"), gate.CHECKER)
+        self.assertEqual(gate.digest(root / gate.GATE), audit.GATES[str(gate.GATE)])
+
+    def test_rejects_unpinned_helper_and_link(self):
+        source = self.root / "wrong.py"
+        source.write_text("raise AssertionError()")
+        link = self.root / "link.py"
+        link.symlink_to(source)
+        with self.assertRaisesRegex(SystemExit, "mismatched"):
+            gate.verified_script([link], gate.digest(source), self.root / "copy.py")
+        with self.assertRaisesRegex(SystemExit, "mismatched"):
+            gate.verified_script([source], gate.HELPER, self.root / "copy.py")
+
+    def test_does_not_execute_archived_validator_by_name(self):
+        fake = self.root / "solana-test-validator"
+        fake.write_text("wrong")
+        fake.chmod(0o700)
+        with patch("subprocess.Popen") as start, self.assertRaisesRegex(SystemExit, "Agave"):
+            gate.validator_path(None, fake)
+        start.assert_not_called()
+
+    def test_host_network_refused_before_process_start(self):
+        with patch("socket.if_nameindex", return_value=[(1, "lo"), (2, "eth0")]), \
+                patch("subprocess.Popen") as start, self.assertRaisesRegex(SystemExit, "loopback"):
+            gate.inside()
+        start.assert_not_called()
+
+    def test_mounts_and_sandbox(self):
+        w = self.root / "ghost-amm-atomic-cpi.ABCDEF"
+        candidate, fresh = w / "tokens-stay-v62a.ABCDEF", self.root / "out"
+        rust = self.root / ".rustup/toolchains" / gate.TOOLCHAIN
+        wasm = rust / "lib/rustlib/wasm32-unknown-unknown/lib/libstd-test.rlib"
+        rustup = self.root / ".cargo/bin/rustup"
+        for path in (rustup, wasm):
+            path.parent.mkdir(parents=True)
+            path.touch(mode=0o700)
+        for name in ("index", "cache"):
+            (w / "cargo/registry" / name).mkdir(parents=True)
+        old = [w / (prefix + ".ABCDEF") for prefix in audit.PRIOR] + [candidate]
+        with patch.object(Path, "home", return_value=self.root), \
+                patch.object(gate, "archive", return_value=old), patch("subprocess.run") as run:
+            mounts = gate.runtime_mounts(candidate, fresh, vars(audit), self.root / "validator")
+            run.return_value.returncode = 2
+            self.assertEqual(gate.sandbox(self.root / "stage", candidate, mounts, 128), 2)
+        cmd = run.call_args.args[0]
+        self.assertIn("--unshare-all", cmd)
+        self.assertNotIn("--share-net", cmd)
+        self.assertEqual(cmd.count("--bind"), 1)
+        self.assertEqual(cmd[cmd.index("--bind") + 1], str(fresh))
+        for folder in old:
+            self.assertEqual(cmd[cmd.index(str(folder)) - 1], "--ro-bind")
+        self.assertIn("offline = true", (fresh / "cargo/config.toml").read_text())
+        self.assertNotIn(str(w / "cargo/credentials.toml"), cmd)
+        self.assertEqual(run.call_args.kwargs["env"]["GHOST_TEST_VALIDATOR"], "/spr/solana-test-validator")
+
+    def test_failed_gate_cannot_pass_or_print_raw_log(self):
+        def fail(*args, **kwargs):
+            kwargs["stdout"].write((gate.PASS + "\nprivate-output\n").encode())
+            kwargs["stdout"].flush()
+            return type("Exit", (), {"poll": lambda _: 1})()
+        output = io.StringIO()
+        with patch("subprocess.Popen", side_effect=fail), redirect_stdout(output), \
+                self.assertRaisesRegex(SystemExit, "status 1") as stopped:
+            gate.run_gate(self.root / "candidate")
+        self.assertNotIn("private-output", output.getvalue() + str(stopped.exception))
+
+    def test_reject_manifest_traversal_and_bad_hash(self):
+        evidence = self.root / "evidence"
+        evidence.mkdir()
+        (self.root / "fixture").write_text("different")
+        for name in ("../outside", "/absolute", "fixture"):
+            (evidence / "v68a-results.sha256").write_text("0" * 64 + "  " + name + "\n")
+            with self.assertRaisesRegex(SystemExit, "digest mismatch"):
+                gate.verify_result(self.root)
+
+    def test_incomplete_result_rejected(self):
+        evidence = self.root / "evidence"
+        evidence.mkdir()
+        empty = evidence / "gate-status.json"
+        empty.write_text(json.dumps({"release": "BLOCKED"}))
+        (evidence / "v68a-results.sha256").write_text(gate.digest(empty) + "  evidence/gate-status.json\n")
+        with self.assertRaisesRegex(SystemExit, "Missing sealed"):
+            gate.verify_result(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

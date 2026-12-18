@@ -60,6 +60,31 @@ python3 -B tools/settlement_inputs.py \
 
 `--check-prover` makes only two fixed loopback GETs to `/health` and `/proving-keys`, with no redirects or environment proxy. Metadata cannot establish key possession or proof validity. The utility checks tool presence, recorded validator digest and version, selected binary and status hashes, path lineage, earlier manifest presence and V62A manifest size. It never executes a binary from the candidate, so the gates still need to enforce runtime versions and verify every seal. The optional phase-1 check uses BLAKE2b-512 for the public power-15 or power-16 file.
 
+## Run the historical settlement test in isolation
+
+The [Linux runner](../tools/v68a_local.py) keeps the pinned SPR prover alive while the unmodified V68A gate starts Agave in the same private network namespace. The earlier startup check stops its prover on exit. This run uses the historical pool, the revision 7 test program and intentionally seeded keys. It cannot certify the deployed program, production proofs, hosted relay support or ring activation.
+
+Run as an ordinary user on Ubuntu with Bubblewrap. Use the original synthetic archive on the Linux filesystem. Keep unrelated files, wallets and credentials outside the candidate directories. Start from the root of the reviewed checkout. Use a directory that contains all six public SPR artifacts, even if they are in separate subdirectories. The optional `--helpers` argument points to a directory containing the reviewed `prover_smoke.py` when using an earlier checkout. The runner checks the helper, inventory, validator, engine gate and archived Xark hashes before use.
+
+```bash
+/usr/bin/python3 -I -B tools/v68a_local.py --candidate "$V62A" --search "$SPR_FILES"
+```
+
+The default 128 ticks per slot allow more time for local proofs. Use `--ticks 64` for standard timing. The runner looks for the recorded validator automatically. Supply its absolute path with `--validator` if needed. The gate can spend considerable time compiling before it starts a ledger. A heartbeat reports the current phase every 30 seconds. The outer timeout is three hours.
+
+Only the new mode-0700 directory under the Linux home is mounted as a writable workspace. Its name appears at startup. The 25 archive directories are mounted read-only at their recorded paths. The original Rust 1.98.1 toolchain must include the wasm32-unknown-unknown target. The runner uses a clean Cargo home, two build jobs, fresh build outputs and read-only registry index and crate archives. If the cache is incomplete, inspect the private log locally. Keep the network isolation and original lockfiles in place.
+
+The gate requires 87 finalized transactions including 22 expected failures, 13 fills and five refunds across three synthetic markets. Success requires the original completion marker and exit code zero, a matching reconciliation, the rechecked file manifest and 31 proof verification records. The runner prints a restricted JSON summary. Never publish the output directory, raw logs, keys or proof files. A successful test still reports `release` as `BLOCKED`.
+
+### Test simultaneous startup without the private archive
+
+```bash
+/usr/bin/python3 -I -B tools/v68a_local.py --probe --search "$SPR_FILES" \
+  --validator "$GHOST_TEST_VALIDATOR"
+```
+
+This shorter check uses an empty disposable ledger. It verifies the local genesis hash, Agave version, advancing slots and concurrent prover readiness with four matching artifact digests. It submits no transactions and never reports a V68A pass.
+
 ## What was available on 18 December 2026
 
 A GitHub inventory of the nine visible branches and their histories in `sicutdeusvult/ghost-amm` and `sicutdeusvult/privacycash` covered 47 distinct trees. Neither repository supplied the three earliest candidates, the sealed workspace, the pool executable or xark. Both repositories listed zero Actions artifacts. The GHOST pre-release had no attached assets. The separate mainnet-verification sources and public verification keys address the deployed binary. They cannot reconstruct the local seeded test environment.

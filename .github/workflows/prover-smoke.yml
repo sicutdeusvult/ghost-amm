@@ -7,6 +7,8 @@ on:
       - tools/test_prover_smoke.py
       - tools/restore_spr.py
       - tools/settlement_inputs.py
+      - tools/v68a_local.py
+      - tools/test_v68a_local.py
 permissions:
   contents: read
 jobs:
@@ -26,7 +28,20 @@ jobs:
           python3 -I -B tools/prover_smoke.py --probe
           python3 -B tools/test_settlement_inputs.py
           python3 -B tools/test_prover_smoke.py
+          python3 -B tools/test_v68a_local.py
       - name: Restore only the six public files with pinned hashes
         run: python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
       - name: Start offline and check preload, readiness and four hashes
         run: python3 -I -B tools/prover_smoke.py --search "$RUNNER_TEMP/spr"
+      - name: Verify the public Agave 4.3.2 release
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
+            https://github.com/anza-xyz/agave/releases/download/v4.3.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2 \
+            -o agave.tar.bz2
+          echo '5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933  agave.tar.bz2' | sha256sum --check
+          tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/solana-test-validator
+      - name: Check simultaneous readiness on an empty isolated ledger
+        run: |
+          python3 -I -B tools/v68a_local.py --probe --search "$RUNNER_TEMP/spr" \
+            --validator "$RUNNER_TEMP/solana-test-validator"
