@@ -88,6 +88,8 @@ To inspect an existing run without starting a gate or prover, use the directory 
 
 The report includes byte counts, an exact check for the opening line, metadata counts, output presence, Rust error codes and a fixed set of error labels. It reads at most the last 64 KiB of each log. It prints no log text or local paths. A missing label means the report did not recognize an error in that sample. Keep the original logs and build files private. A diagnostic exit code of zero only confirms the report was generated.
 
+An empty `rust_errors` list means no numbered Rust diagnostic was recognized. A compiler process can still have failed. Check the per-build `cargo` section for a failed child process, the circuit crate label and any recorded signal, exit status or operating system error numbers. These fields come from that circuit's build log alone. The outer gate's status 1 does not identify a compiler failure's cause. A kill signal alone cannot establish memory exhaustion.
+
 ### Test simultaneous startup without the private archive
 
 ```bash

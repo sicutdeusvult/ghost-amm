@@ -151,6 +151,39 @@ class LocalGateTests(unittest.TestCase):
         (e / "build-refund.txt").symlink_to(secret)
         self.assertEqual(gate.build_report(self.root), {"rust_errors": [], "signals": []})
 
+    def test_child_signal_without_rust_error_code(self):
+        work = self.root / "ledger-by-names-v68a.sample"
+        e = work / "evidence"
+        e.mkdir(parents=True)
+        (self.root / "gate.log").write_text("exit status: 1\n")
+        (e / "build-circuit.txt").write_text(
+            "error: could not compile `ghost-amm-note-binding` (lib)\n"
+            "Caused by:\n  process didn't exit successfully: `/private/rustc --crate-name "
+            "ghost_amm_note_binding --extern " + "x" * 4600 +
+            "` (signal: 11, SIGSEGV: invalid memory reference)\nxark: cargo build of the circuit failed\n")
+        report = gate.build_report(self.root)
+        self.assertEqual(report["rust_errors"], [])
+        self.assertIn("fatal_signal", report["signals"])
+        self.assertEqual(report["market"]["cargo"], {
+            "crate": "circuit", "signal": [11], "child_failed": True, "rustc_failed": True})
+        self.assertNotIn("private", json.dumps(report))
+        self.assertNotIn("extern", json.dumps(report))
+
+    def test_cargo_diagnostics_are_scoped_and_allowlisted(self):
+        e = self.root / "ledger-by-names-v68a.sample/evidence"
+        e.mkdir(parents=True)
+        (e / "build-circuit.txt").write_text("xark building circuit `ghost-amm-note-binding`\n")
+        (e / "build-refund.txt").write_text(
+            "could not compile `secret-name`\nprocess didn't exit successfully: `/secret/path` "
+            "(exit status: 101)\nresource temporarily unavailable (os error 11) "
+            "(os error 11) (os error 9876543) signal: 12345")
+        report = gate.build_report(self.root)
+        self.assertNotIn("cargo", report["market"])
+        self.assertIn("resource_limit", report["signals"])
+        self.assertEqual(report["refund"]["cargo"], {
+            "crate": "other_or_unknown", "exit_status": [101], "child_failed": True, "os_error": [11]})
+        self.assertNotIn("secret", json.dumps(report))
+
 
 if __name__ == "__main__":
     unittest.main()

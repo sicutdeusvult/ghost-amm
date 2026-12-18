@@ -315,7 +315,12 @@ BUILD_ERRORS = {
     "missing_target": r"can't find crate for .(?:core|std).|target may not be installed",
     "linker": r"linking with|linker .+ not found|rust-lld: error",
     "rust_compile": r"could not compile|error\[e[0-9]{4}\]",
-    "compiler_crash": r"internal compiler error|compiler unexpectedly panicked|segmentation fault|illegal instruction",
+    "compiler_crash": r"internal compiler error|compiler unexpectedly panicked|rustc-ice|rustc-LLVM ERROR",
+    "fatal_signal": r"\bSIG(?:SEGV|BUS|ILL|ABRT|FPE|TRAP|SYS|XCPU|XFSZ)\b|segmentation fault|illegal instruction|bus error",
+    "stack_overflow": r"stack overflow|overflowed its stack",
+    "resource_limit": r"resource temporarily unavailable|too many open files|file too large|failed to spawn",
+    "io_error": r"input/output error|failed to write|failed to create|failed to read",
+    "spawn_failed": r"could not execute process|never executed|failed to execute process",
     "process_killed": r"\bkilled\b|sigkill|signal: 9\b",
     "allocation_failed": r"out of memory|memory allocation of \d+ bytes failed|cannot allocate memory",
     "wasm_rejected": r"wasm trap|failed to parse webassembly|unsupported wasm|invalid wasm",
@@ -331,6 +336,28 @@ def tail(path):
     with path.open("rb") as stream:
         stream.seek(max(0, os.fstat(stream.fileno()).st_size - 65536))
         return stream.read(65536)
+
+
+def cargo_failure(raw):
+    """Keep process diagnostics separate from the exit status of the enclosing gate."""
+    text = raw.decode("utf-8", "replace")
+    result = {}
+    if "could not compile" in text:
+        result["crate"] = ("circuit" if "could not compile `ghost-amm-note-binding`" in text
+                           else "other_or_unknown")
+    for label, pattern in (
+        ("signal", r"\bsignal: *([0-9]{1,3})\b"),
+        ("exit_status", r"\bexit (?:status|code): *([0-9]{1,3})\b"),
+        ("os_error", r"\bos error ([0-9]{1,4})\b"),
+    ):
+        values = sorted({int(n) for n in re.findall(pattern, text, re.I)})
+        if values:
+            result[label] = values[:8]
+    if "process didn't exit successfully" in text:
+        result["child_failed"] = True
+        if re.search(r"(?m)process didn't exit successfully: `(?:[^\n` ]*/)?rustc ", text):
+            result["rustc_failed"] = True
+    return result
 
 
 def build_report(work):
@@ -362,6 +389,9 @@ def build_report(work):
             wasm_written=regular(wasm / "wasm32-unknown-unknown/release/ghost_amm_note_binding.wasm"),
             circuit_written=regular(target / "xark/ghost-amm-note-binding/circuit.xbc"),
         )
+        failure = cargo_failure(raw)
+        if failure:
+            report[label]["cargo"] = failure
     text = data.decode("utf-8", "replace")
     report["signals"] = [tag for tag, pattern in BUILD_ERRORS.items() if re.search(pattern, text, re.I)]
     report["rust_errors"] = sorted(set(re.findall(r"error\[(E[0-9]{4})\]", text)))[:10]
