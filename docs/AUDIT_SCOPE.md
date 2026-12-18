@@ -10,6 +10,12 @@ The review covers private GHOST markets on Solana Privacy Rings. The older publi
 - **Program reproduction.** The [mainnet build workflow](../.github/workflows/ring.yml) succeeded on 14 December in GitHub Actions run `49277771337` at commit `1519d1617fc7c78f9211bcdf1167227a790867dd`. The [release source](../deployments/mainnet/program/src/lib.rs) reconstructs the executable deployed in slot 477906333. The build compares the full 94,840-byte digest. Keep that digest distinct from the Solana Verify hash after trimming trailing zero bytes.
 - **Two key sets.** The [mainnet verifier](../deployments/mainnet/verifier/src/lib.rs) consumes the market and refund verification keys recovered from the pinned executable. The [reconstruction tool](../tools/rebuild_mainnet.py) pins each key's digest. The operator describes a single-party setup. A byte match cannot demonstrate the setup history or destruction of secret randomness. The [test verifier](../engine/verifier/src/lib.rs) uses different, seeded keys. Its proof results apply only to the local fixtures.
 
+## Order verification added on 18 December
+
+Repeat the [two-provider governance check](GOVERNANCE.md), compare the [seven wire vectors](../tools/sdk-vectors.md) and replay the [pinned orders in LiteSVM](SVM_REHEARSAL.md). Retain the five tree roots, custody changes, rejection codes and atomic rollback result. Run the Rust verifier and scanner on the same three files. The supplementary test substitutes the deployed address in a disposable copy of the test host. Inspect that change and the assumed reserves before evaluating results.
+
+Treat the two fills and two refunds as mutually exclusive offline scenarios. The temporary host, public synthetic identities, local governance and seeded GHOST keys cannot authorize production. Require actual opening commitments, an uninterrupted validator history, independent setup evidence, and client and service recovery from that history before approving a release.
+
 ## What reviewers need
 
 | Boundary | Evidence to collect |

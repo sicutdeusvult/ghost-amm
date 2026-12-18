@@ -33,6 +33,8 @@ async function snapshot() {
   ring[68] = (await ringConfigAddress(program)).bump;
   const pool = Buffer.alloc(PROTOCOL_CONFIG_SIZE);
   pool[0] = StateDiscriminator.protocolConfig;
+  // Fourth 32-byte authority after the discriminator in SPR ProtocolConfig.
+  pool.set(bs58.decode(GHOST_RELEASE.ringCreationAuthority), 97);
   pool[163] = 1; // permissionless SPL interfaces
   const account = (owner: string, executable: boolean, bytes: Buffer) =>
     ({ owner, executable, get data() { return [bytes.toString('base64'), 'base64']; } });
@@ -61,7 +63,9 @@ describe('GHOST release inspection', () => {
   it('distinguishes activation from token permission and a pause', async () => {
     const { rpc, ring, pool } = await snapshot();
     expect(await inspectEngine(rpc, digest)).toMatchObject({
-      state: 'waiting', permissionlessNewTokens: true, permissionlessRingActivation: false,
+      state: 'waiting', activated: false, paused: false, authorityRail: false,
+      ringCreationAuthority: GHOST_RELEASE.ringCreationAuthority,
+      permissionlessNewTokens: true, permissionlessRingActivation: false,
       blockers: ['Ring activation pending'],
     });
     ring[67] = 1;
@@ -72,6 +76,37 @@ describe('GHOST release inspection', () => {
     expect((await inspectEngine(rpc, digest)).blockers).toEqual(['New token registration restricted']);
     pool[163] = 1;
     expect(await inspectEngine(rpc, digest)).toMatchObject({ state: 'active', blockers: [], unchecked: expect.arrayContaining(['prover']) });
+  });
+
+  it('does not retroactively activate a registered ring or hide its pause', async () => {
+    const { rpc, ring, pool } = await snapshot();
+    pool[162] = 1;
+    expect(await inspectEngine(rpc, digest)).toMatchObject({
+      permissionlessRingActivation: true, activated: false, blockers: ['Ring activation pending'],
+    });
+    ring[66] = 1;
+    expect(await inspectEngine(rpc, digest)).toMatchObject({
+      activated: false, paused: true, blockers: ['Ring activation pending', 'Ring paused'],
+    });
+  });
+
+  it('holds an active ring for review if the separate authority rail is enabled', async () => {
+    const { rpc, ring } = await snapshot();
+    ring[67] = ring[65] = 1;
+    expect(await inspectEngine(rpc, digest)).toMatchObject({
+      state: 'active', activated: true, paused: false, authorityRail: true,
+      blockers: ['Unexpected authority rail enabled'],
+    });
+  });
+
+  it('reports the observed activation authority and holds a rotation for review', async () => {
+    const { rpc, ring, pool } = await snapshot();
+    ring[67] = 1;
+    pool.set(bs58.decode(GHOST_RELEASE.upgradeAuthority), 97);
+    expect(await inspectEngine(rpc, digest)).toMatchObject({
+      state: 'active', ringCreationAuthority: GHOST_RELEASE.upgradeAuthority,
+      blockers: ['Pool ring activation authority changed'],
+    });
   });
 
   it('rejects a different chain, bytes from a different release, and stale snapshots', async () => {

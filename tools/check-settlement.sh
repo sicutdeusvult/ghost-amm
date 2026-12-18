@@ -85,9 +85,11 @@ python3 -B tools/settlement_inputs.py --spr-dir "$spr" --spr-only --check-prover
 kill -0 "$pid"
 if [[ ${2:-} == --with-ghost ]]; then
     application_check joint_settlement_proofs
+    python3 -B tools/svm/check_handoff.py --prove
     kill -0 "$pid"
     echo 'Synthetic GHOST and pool proofs checked together. No validator settlement. Release blocked.'
 else
+    python3 -B tools/svm/check_handoff.py
     cargo test --manifest-path engine/host/Cargo.toml --release --frozen \
         --test offline_pool -- --ignored --test-threads=1
     kill -0 "$pid"

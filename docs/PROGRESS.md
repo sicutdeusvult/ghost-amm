@@ -19,6 +19,21 @@ keeps launches and orders closed pending independent review.
 
 [![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
+## Two encrypted orders, two possible outcomes
+
+The [local VM](SVM_REHEARSAL.md) ran the same GHOST program bytes recorded on mainnet.
+It accepted a buy order funded with 0.4 test SOL, a withdrawal of 0.2 SOL from change,
+and a sell order for three million synthetic tokens. All five tree roots matched the client.
+Altering a proof, repeating a spend or adding a failing instruction to an atomic transaction
+left the protected accounts unchanged. In total, 27 transactions succeeded and 14 failed as expected.
+
+The [Rust engine](SVM_REHEARSAL.md#check-the-same-orders-in-rust) recovered those orders.
+We tested two outcomes separately using disposable keys. Both orders could be refunded in full
+after expiry. In a separate run with assumed pool reserves, both orders could fill before expiry.
+The VM market itself remained unopened. A validator run still needs to connect those steps.
+
+[Compare Rust and JavaScript](../tools/sdk-vectors.md) · [Check governance status](GOVERNANCE.md) · [See the release criteria](AUDIT_SCOPE.md#release-decision)
+
 ## From a buy to a refund
 
 A buyer commits to an order with a price limit, a final slot and a payment address. The settlement
@@ -38,10 +53,9 @@ graduation, a sale, a second buy and an expired order. The refund is **3.6320949
 | [SPR proofs](AUDIT_SCOPE.md#isolated-pool-proofs) | Eight proofs verified across four pool circuits. Sixteen checks rejected changes to proofs or public inputs. The pinned prover logged a gnark version warning. |
 | [Joint proof run](PROOF_CHECKS.md#run-both-proof-systems-together) | The same synthetic transactions passed eight SPR and six GHOST checks, including a full refund. Both exported GHOST keys matched the repository’s deliberately insecure test keys. No production key was used. |
 | [Verifier controls](PROOF_CHECKS.md) | Six Rust and nine Node checks passed using a public arithmetic control and invalid GHOST inputs. The test and deployed keys differ. |
-| [Launchpad snapshot](../launchpad) | 1,359 tests passed and 135 were skipped. This snapshot uses the TypeScript 0.9.0-alpha SDK. The service uses Rust SDK 0.10.0. Wallet compatibility testing for the upgrade remains separate. |
+| [Launchpad snapshot](../launchpad) | 1,362 tests passed and 135 were skipped. This snapshot uses the TypeScript 0.9.0-alpha SDK. The service uses Rust SDK 0.10.0. The 0.10.0-alpha client produced the VM fixtures separately. |
 
-The tests use disposable data. They do not prove that the two proof systems settled a transaction
-together. The earlier [V68A and V70 validator results](STATUS.md) are historical operator reports.
+The tests use disposable data. No validator transaction settled an order with both proof systems in this run. The earlier [V68A and V70 validator results](STATUS.md) are historical operator reports.
 
 ## What is on Solana
 
