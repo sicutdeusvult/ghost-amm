@@ -1,0 +1,194 @@
+"""One disposable ECHO opening. Proofs and validator have separate private networks."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fresh as f
+from fresh import checked, need, plain, read_exact
+
+OPENING = '8ad5276f881a5952f6771bfb9cafb19b38d2e16b96a4ddeb10844fc3ef990921'
+STATEMENT = '822117e327fda5005472365a22b894dff6aec9bf8aff25264a3db67267a29b03'
+POOL = '1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4'
+GHOST = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
+SIZES = dict(host_data=1431, host_accounts=340, transfer=741, nullifiers=64, postroot=32, preroot=32)
+
+
+def prepare(root, stage):
+    audit = f.prepare(root, HERE, stage)
+    tests = stage / 'engine/host/tests'
+    checked(HERE / 'opening.rs', OPENING, tests / 'opening.rs')
+    with (tests / 'fresh.rs').open('ab') as out:
+        out.write(b'\ninclude!("opening.rs");\n')
+    shutil.copyfile(HERE / 'echo.py', stage / 'echo.py')
+    return audit
+
+
+def ledger_files(root, target, assets, binary, ghost):
+    """Use only the public program images, Python modules, fixture and validator."""
+    target.mkdir(mode=0o700)
+    gate = runpy.run_path(str(root / 'tools/v68a_local.py'))
+    shutil.copyfile(plain(binary), target / 'validator')
+    need(gate['digest'](target / 'validator') == gate['AGAVE'], 'Wrong Agave image.')
+    (target / 'validator').chmod(0o500)
+    checked(assets / 'pool.so', POOL, target / 'pool.so')
+    checked(ghost, GHOST, target / 'ghost.so')
+    for name in ('tools/svm/fixtures/creation.json', 'deployments/mainnet/constants.json'):
+        checked(root / name, f.SOURCES[name], target / name)
+    for name in ('validator.py', 'rehearse.py', 'launch.py', 'opening.py'):
+        shutil.copyfile(root / 'tools/svm' / name, target / 'tools/svm' / name)
+    requirements = (root / 'tools/svm/requirements.txt').read_text().splitlines()
+    need(len(requirements) == 3, 'Unexpected dependency set.')
+    for row in requirements:
+        package, pin = row.split(' --hash=sha256:')
+        prefix = package.replace('==', '-').replace('typing-extensions', 'typing_extensions')
+        wheel, = assets.glob(prefix + '-*.whl')
+        copy = target / wheel.name
+        checked(wheel, pin, copy)
+        with zipfile.ZipFile(copy) as archive:
+            archive.extractall(target / 'lib')
+        copy.unlink()
+
+
+def rust_opening(stage, tmp):
+    work = tmp / 'echo'
+    work.mkdir(mode=0o700)
+    env = dict(f.ENV, GHOST_FIXTURE_CREATION=str(stage / 'tools/svm/fixtures/creation.json'),
+               GHOST_FIXTURE_CONSTANTS=str(stage / 'deployments/mainnet/constants.json'),
+               GHOST_SYNTHETIC_TMP=str(work))
+    f.run([stage / 'fresh', '--ignored', '--test-threads=1', '--exact', 'echo_opening'],
+          env, b'test result: ok. 1 passed', 'ECHO Rust opening failed.')
+    expected = read_exact(work / '0/expected.le', 1056)
+    need(hashlib.sha256(expected).hexdigest() == STATEMENT, 'Unrecognized opening statement.')
+    print('ECHO statement, deposit commitments and recovered reserves matched.', flush=True)
+    return expected
+
+
+def prove(control):
+    need({name for _, name in socket.if_nameindex()} == {'lo'} and not Path('/mnt/c').exists(),
+         'Private loopback unavailable.')
+    stage, tmp, out = Path('/stage'), Path('/tmp'), Path('/out')
+    work = tmp / 'echo/0'
+    if control:
+        # CI has no operator projects. The validator must reject an empty application proof.
+        warning = f.generate(rust_opening)
+        expected = read_exact(work / 'expected.le', 1056)
+        need(expected == read_exact(tmp / 'sdk_order_handoff/0/expected.le', 1056),
+             'The two opening statements differ.')
+        wire = bytes(256) + expected
+    else:
+        gate = runpy.run_path(str(stage / 'tools/v68a_local.py'))
+        helper = runpy.run_path(str(stage / 'tools/prover_smoke.py'))
+        audit = runpy.run_path(str(stage / 'spr/check.py'))
+        with gate['active_prover'](stage / 'spr', audit, helper) as warning:
+            expected = rust_opening(stage, tmp)
+        print('Generating the V70 market proof for this opening.', flush=True)
+        vk, wire = f.prove_one(f.xark(stage), stage / 'projects/market', work, 'm', expected)
+        need(vk == read_exact(stage / 'deployments/mainnet/verifier/market.verifying_key.solana.bin', 2624),
+             'Wrong GHOST verifier.')
+    # The witness stays in private tmpfs. The next process never mounts the prover or projects.
+    for name, size in SIZES.items():
+        (out / name).write_bytes(read_exact(work / name, size))
+    (out / 'wire').write_bytes(wire)
+    (out / 'warning').write_bytes(b'1' if warning else b'0')
+
+
+def verdict(report, control):
+    rows = report['transactions']
+    n = 14 if control else 15
+    need(len(rows) == report['finalized'] == n and len({r['signature'] for r in rows}) == n,
+         'Incomplete ECHO receipts.')
+    need([r['code'] for r in rows if r['code'] is not None] == [7003, 1, 1, 7435],
+         'Unexpected ECHO rejections.')
+    rejected = rows[13]
+    need(rejected['label'] == 'Reject empty ECHO proof' and rejected['code'] == 7435,
+         'Missing opening rollback.')
+    if not control:
+        row = rows[-1]
+        need(row['label'] == 'Open ECHO' and row['code'] is None and 100 <= row['slot'] <= 132
+             and 0 < row['units'] <= 500_000, 'Missing finalized ECHO opening.')
+    return dict(validator_executed=True, synthetic=True, finalized=n, empty_proof_rollback=True,
+                market_version=0 if control else 1, opening_accepted=not control,
+                fills_tested=False, release='BLOCKED')
+
+
+def validate(control):
+    sys.path[:0] = ['/runtime/lib', '/runtime/tools/svm']
+    import validator as v
+    v.check_isolation()
+    runtime = Path('/runtime')
+    binary, ghost, pool = (runtime / name for name in ('validator', 'ghost.so', 'pool.so'))
+    v.vm.load(binary, 256_000_000, v.VALIDATOR)
+    images = [(v.vm.GHOST, v.vm.load(ghost, 94840, v.vm.GHOST_SHA)),
+              (v.vm.POOL, v.vm.load(pool, *v.vm.POOL_PROFILES[v.PROFILE]))]
+    handoff = Path('/handoff')
+    warning = read_exact(handoff / 'warning', 1)
+    need(warning in (b'0', b'1'), 'Missing prover warning status.')
+    try:
+        report = v.scenario(binary, ghost, pool, images, ([], []), 'creation',
+                            opening=handoff, control_only=control)
+    except v.vm.CheckFailed as exc:
+        # Limit the error to the validator assertion or instruction error, never logs or proofs.
+        sys.exit('ECHO check stopped. ' + str(exc).split('RPC ')[0][:160])
+    result = verdict(report, control)
+    result['gnark_version_warning'] = warning == b'1'
+    print(json.dumps(result, indent=2))
+
+
+def execute(stage, runtime, control):
+    handoff = stage.parent / 'handoff'
+    handoff.mkdir(mode=0o700)
+    for name in ('echo.py', 'fresh.py'):
+        shutil.copyfile(stage / name, runtime / name)
+    proof = ['--ro-bind', stage, '/stage', '--bind', handoff, '/out']
+    ledger = ['--ro-bind', runtime, '/runtime', '--ro-bind', handoff, '/handoff']
+    for mounts, script, step in [(proof, '/stage/echo.py', 'prove'), (ledger, '/runtime/echo.py', 'validate')]:
+        print('Isolated step', step, flush=True)
+        command = f.BASE + mounts + ['--chdir', '/tmp', '--', '/usr/bin/python3', '-I', '-B', '-u', '-c',
+                                    f"import runpy;runpy.run_path('{script}')['{step}']({control!r})"]
+        proc = subprocess.run(command, env=f.ENV, timeout=900, stdin=subprocess.DEVNULL)
+        need(proc.returncode == 0, 'ECHO stopped during ' + step + '. Release remains blocked.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('assets', 'v70', 'v62a', 'search'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    need(os.geteuid() and os.access('/usr/bin/bwrap', os.X_OK), 'Use unprivileged Linux with Bubblewrap.')
+    os.umask(0o077)
+    root = Path.cwd()
+    bundle, source, assets, search = [plain(p, True) for p in (args.v70, args.v62a, args.assets, args.search)]
+    need(search != Path('/'), 'Choose the directory with the public SPR files.')
+    with tempfile.TemporaryDirectory(dir=Path.home(), prefix='ghost-echo-') as name:
+        session = Path(name)
+        stage, runtime = session / 'stage', session / 'runtime'
+        print('Checking Agave, program images and proving projects.', flush=True)
+        audit = prepare(root, stage)
+        gate = runpy.run_path(str(stage / 'tools/v68a_local.py'))
+        ledger_files(root, runtime, assets, gate['validator_path'](source, None),
+                     bundle / 'engine/sbf/ghost_atomic_cpi_gate.so')
+        f.projects(root, stage, bundle, audit)
+        checked(source / 'tools/xark', f.XARK, stage / 'xark')
+        (stage / 'xark').chmod(0o500)
+        print('Building ECHO test offline.', flush=True)
+        f.compile_host(stage, source.parent / 'cargo/registry', session / 'build')
+        f.stage_spr(stage, search)
+        execute(stage, runtime, False)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as exc:
+        sys.exit('ECHO stopped. ' + type(exc).__name__)

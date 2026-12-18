@@ -224,37 +224,47 @@ def statements(tmp, suite):
     return values
 
 
-def prove(stage, tmp, output):
+def xark(stage):
     tool = stage / 'xark'
     version = run([tool, '--version'], ENV, b'xark 0.3.1 (28ae048f25f6)', 'Xark revision mismatch.')
     need(version.strip() == b'xark 0.3.1 (28ae048f25f6)', 'Xark version mismatch.')
+    return tool
+
+
+def prove_one(tool, project, work, code, expected):
+    inputs = work / 'synthetic.json'
+    proof = work / 'proof'
+    export = work / 'export'
+    need(not proof.exists() and not export.exists(), 'Proof destination already exists.')
+    try:
+        run([tool, 'prove', project, '--proving-key', project / 'pk.bin',
+             '--inputs', plain(inputs), '--out', proof], ENV, b'', 'Xark proving failed.')
+    finally:
+        inputs.unlink(missing_ok=True)
+    statement = read_exact(proof / 'public_inputs.bin', len(expected) + 8)
+    need(statement == (len(expected) // 32).to_bytes(8, 'little') + expected,
+         'Proved inputs differ from the Rust statement.')
+    common = [project, '--verifying-key', project / 'vk.bin', '--proof', proof / 'proof.bin',
+              '--public-inputs', proof / 'public_inputs.bin']
+    run([tool, 'verify', *common], ENV, b'Proof verified', 'Xark verification failed.')
+    run([tool, 'export', *common, '--out', export, '--crate-name', 'ghost-test-verifier'],
+        ENV, b'', 'Xark export failed.')
+    vk = read_exact(export / 'verifying_key.solana.bin', 2624 if code == 'm' else 896)
+    wire = read_exact(export / 'instruction_data.bin', len(expected) + 256)
+    need(wire[256:] == expected, 'Export does not match the Rust statement.')
+    return vk, wire
+
+
+def prove(stage, tmp, output):
+    tool = xark(stage)
     for suite, (order, _) in SUITES.items():
         folder = tmp / suite
         for i, (code, expected) in enumerate(zip(order, statements(tmp, suite))):
             name = 'market' if code == 'm' else 'refund'
             project = stage / 'projects' / name
             work = folder / str(i)
-            inputs = work / 'synthetic.json'
-            proof = work / 'proof'
-            export = work / 'export'
-            need(not proof.exists() and not export.exists(), 'Proof destination already exists.')
             print(f'{suite} {i+1}/{len(order)} proving {name}', flush=True)
-            try:
-                run([tool, 'prove', project, '--proving-key', project / 'pk.bin',
-                     '--inputs', plain(inputs), '--out', proof], ENV, b'', 'Xark proving failed.')
-            finally:
-                inputs.unlink(missing_ok=True)
-            statement = read_exact(proof / 'public_inputs.bin', len(expected) + 8)
-            need(statement == (len(expected) // 32).to_bytes(8, 'little') + expected,
-                 'Proved inputs differ from the Rust statement.')
-            common = [project, '--verifying-key', project / 'vk.bin', '--proof', proof / 'proof.bin',
-                      '--public-inputs', proof / 'public_inputs.bin']
-            run([tool, 'verify', *common], ENV, b'Proof verified', 'Xark verification failed.')
-            run([tool, 'export', *common, '--out', export, '--crate-name', 'ghost-test-verifier'],
-                ENV, b'', 'Xark export failed.')
-            vk = read_exact(export / 'verifying_key.solana.bin', 2624 if code == 'm' else 896)
-            wire = read_exact(export / 'instruction_data.bin', len(expected) + 256)
-            need(wire[256:] == expected, 'Export does not match the Rust statement.')
+            vk, wire = prove_one(tool, project, work, code, expected)
             # Only these fixed public fields leave tmpfs, never an input witness.
             dest = output / f'{suite}-{i}'
             dest.mkdir()
@@ -262,7 +272,7 @@ def prove(stage, tmp, output):
                 (dest / filename).write_bytes(data)
 
 
-def generate():
+def generate(extra=None):
     need({name for _, name in socket.if_nameindex()} == {'lo'} and not Path('/mnt/c').exists(),
          'Private loopback unavailable.')
     stage, tmp = Path('/stage'), Path('/tmp')
@@ -271,6 +281,8 @@ def generate():
     audit = runpy.run_path(str(stage / 'spr/check.py'))
     with gate['active_prover'](stage / 'spr', audit, helper) as warning:
         rust_tests(stage, tmp)
+        if extra:
+            extra(stage, tmp)
     for suite in SUITES:
         statements(tmp, suite)
     return warning

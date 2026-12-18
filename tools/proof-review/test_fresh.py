@@ -1,4 +1,4 @@
-"""Public controls only. No CLI path to operator files, release proofs or a live ledger."""
+"""Public controls only. No operator files, release proofs or mainnet transactions."""
 import os
 from pathlib import Path
 import runpy
@@ -11,6 +11,8 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 f = runpy.run_path(str(HERE / 'fresh.py'))
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import echo
 
 
 class FreshChecks(unittest.TestCase):
@@ -33,6 +35,35 @@ class FreshChecks(unittest.TestCase):
         with patch('subprocess.run') as child, self.assertRaises((OSError, SystemExit)):
             f['projects'](ROOT, stage, self.root, audit)
         child.assert_not_called()
+
+    def test_ledger_verdict(self):
+        rows = [dict(signature=str(i), code=None, label='test') for i in range(14)]
+        for i, code in ((1, 7003), (11, 1), (12, 1), (13, 7435)):
+            rows[i]['code'] = code
+        rows[-1]['label'] = 'Reject empty ECHO proof'
+        report = dict(finalized=14, transactions=rows)
+        self.assertFalse(echo.verdict(report, True)['opening_accepted'])
+        with self.assertRaises(SystemExit):
+            echo.verdict(report, False)
+        rows.append(dict(signature='14', code=None, slot=102, label='Open ECHO', units=300_000))
+        report['finalized'] = 15
+        result = echo.verdict(report, False)
+        self.assertEqual((result['market_version'], result['release']), (1, 'BLOCKED'))
+        for key, value in [('signature', '12'), ('slot', 133), ('code', 7435), ('units', 0)]:
+            with patch.dict(rows[-1], {key: value}), self.assertRaises(SystemExit):
+                echo.verdict(report, False)
+        with patch.dict(rows[13], {'code': None}), self.assertRaises(SystemExit):
+            echo.verdict(report, False)
+
+    def test_echo_public_sources_and_isolation(self):
+        stage = self.root / 'stage'
+        echo.prepare(ROOT, stage)
+        self.assertTrue((stage / 'engine/host/tests/opening.rs').exists())
+        self.assertFalse((stage / 'projects').exists())
+        with patch('socket.if_nameindex', return_value=[(1, 'lo'), (2, 'eth0')]), \
+                patch('subprocess.Popen') as start, self.assertRaisesRegex(SystemExit, 'loopback'):
+            echo.prove(False)
+        start.assert_not_called()
 
     def test_refuse_substitution_and_symlinks(self):
         src = self.root / 'public'
@@ -78,19 +109,19 @@ class FreshChecks(unittest.TestCase):
 
 
 def public_control():
-    """Only build and exercise synthetic SPR scenarios in CI. Never stage Xark or V70."""
+    """Exercise synthetic SPR and local rejection in CI. Never stage Xark or V70."""
     os.umask(0o077)
     temp = Path(os.environ['RUNNER_TEMP'])
     with tempfile.TemporaryDirectory(dir=temp) as td:
         stage = Path(td) / 'stage'
-        f['prepare'](ROOT, HERE, stage)
+        echo.prepare(ROOT, stage)
+        runtime = Path(td) / 'runtime'
+        assets = temp / 'echo-public'
+        echo.ledger_files(ROOT, runtime, assets, temp / 'solana-test-validator', assets / 'ghost.so')
         f['compile_host'](stage, temp / 'fresh-registry/registry', Path(td) / 'build')
         f['stage_spr'](stage, temp / 'spr')
-        cmd = f['BASE'] + ['--ro-bind', stage, '/stage', '--chdir', '/tmp', '--',
-                          '/usr/bin/python3', '-I', '-B', '-u', '-c',
-                          "import runpy;runpy.run_path('/stage/fresh.py')['generate']()"]
-        subprocess.run(cmd, check=True, env=f['ENV'], stdin=subprocess.DEVNULL, timeout=600)
-        print('Three client proofs, 13 new SPR proofs and both Rust statement digests passed.')
+        echo.execute(stage, runtime, True)
+        print('Three client proofs, 13 SPR checks, both statement digests and ECHO rollback passed.')
 
 
 if __name__ == '__main__':

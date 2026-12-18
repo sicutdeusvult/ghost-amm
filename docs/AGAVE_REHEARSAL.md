@@ -50,3 +50,60 @@ python3 -B tools/svm/check_handoff.py --fixtures tools/svm/fixtures/agave --pool
 ## Remaining release work
 
 Run the [offline inventory](RELEASE_INPUTS.md) against the original operator release inputs. Verify the complete setup and public platform identity independently. Complete opening, buy and sell fills, graduation, both fee claims, expiry, full refunds, interrupted delivery, service restart and withdrawal on one continuous validator history with the proposed service and both proof systems. Verify the actual prover and indexer endpoints. Keep [admission closed](AUDIT_SCOPE.md#release-decision) until the external review, operational controls and governance decision are in place.
+
+## ECHO opening with both proofs
+
+The operator reported a successful offline V70 run with 8 fresh market proofs,
+3 fresh refund proofs, 13 new SPR proofs and 3 archived client proofs. Both
+sets of synthetic statements matched. The verifier rejected 11 wrong keys
+and 11 changed transaction hashes. These are separate examples, including
+alternative histories. They do not form a trading ledger.
+
+The [opening rehearsal](../tools/proof-review/echo.py) generates just the
+opening again. The previous proof check discarded the serialized pool transfer.
+Here the Rust service functions scan the two creation deposits, construct the
+spend for **one** tree update with **two** leaves, recover the next reserve
+checkpoint, and serialize a fresh SPR transfer. The GHOST proof must match the
+pinned public statement and export the deployed verification key. The only
+wallets used are synthetic test identities. The validator runs in a separate
+private network with no mount of the source projects, prover or input witnesses.
+
+The [validator client](../tools/svm/opening.py) compares the account order and
+instruction bytes with the Rust host. The initial deposit root, state and
+commitments must match the account on the new ledger. The first opening
+attempt deliberately lacks the GHOST proof. Error 7435 must leave the tree,
+spend records, market and custody unchanged. Public CI ends there, with 14
+finalized receipts and market version zero. It has no V70 proving projects.
+
+Only the operator test then delivers both proofs for the same transfer. Success
+requires 15 finalized receipts, including four expected rejections. It checks
+the transition to version one, the full updated account, four leaves at the
+expected root, both spend records and unchanged public custody. A result of
+`opening_accepted=true` applies only to this synthetic ledger. It cannot
+establish fills, refund execution or production readiness.
+
+### Operator invocation
+
+Use a reviewed Linux checkout with LF line endings, an unprivileged user,
+Python 3.10 or later on Linux x86-64, Bubblewrap, the pinned Agave binary
+and the [same offline inputs as the fresh proof check](PROOF_CHECKS.md#generate-fresh-synthetic-proofs).
+The first command below checks the review inventory. The preparation script
+downloads three pinned Python wheels and reads public finalized program data.
+It needs no operator files. Use a new directory outside the checkout.
+The second script checks the hashes before loading the packages and uses only
+private loopback for proving and ledger execution. Supply absolute paths.
+
+```bash
+set -euo pipefail
+umask 077
+sha256sum --quiet --check docs/review.sha256
+work=$(mktemp -d "$HOME/echo-test.XXXXXXXX")
+bash tools/proof-review/prepare-echo.sh "$work/public"
+/usr/bin/python3 -I -B -u tools/proof-review/echo.py --assets "$work/public" \
+  --v70 "$V70" --v62a "$V62A" --search "$SPR_SEARCH"
+```
+
+The runner removes its private test workspace on exit. The public download
+directory can be reused for a repeat of the same offline snapshot. If the
+deployed bytes change, stop and review the new deployment. Keep the gnark
+compatibility warning, independent review and governance decision open.

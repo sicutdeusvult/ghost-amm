@@ -252,6 +252,8 @@ class Run(vm.Trial):
         if v1:
             if len(instructions) == 2 and instructions[0].data[0] == 4:
                 units = 260_000
+            if len(instructions) == 1 and instructions[0].program_id == vm.GHOST and instructions[0].data[:1] == bytes([24]):
+                units = 500_000
             config = TransactionConfig(compute_unit_limit=units, loaded_accounts_data_size_limit=64 * 1024 * 1024,
                                        priority_fee=units // 1000)
             msg = MessageV1.try_compile(signer.pubkey(), instructions, block, config)
@@ -281,7 +283,9 @@ class Run(vm.Trial):
             super().verify_tree(cursor, count, root)
 
 
-def scenario(binary, ghost, pool, images, fixture, mode):
+def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False):
+    check(mode in ('orders', 'atomic', 'creation') and (opening is None or mode == 'creation'),
+          'Unexpected local scenario')
     orders, roots = fixture
     with tempfile.TemporaryDirectory(prefix='ghost-agave-') as name:
         work = Path(name)
@@ -302,6 +306,9 @@ def scenario(binary, ghost, pool, images, fixture, mode):
             run.initialize()
             if mode == 'creation':
                 launch(run)
+                if opening is not None:
+                    from opening import open_echo
+                    open_echo(run, opening, control_only=control_only)
             elif mode == 'atomic':
                 run.atomic(orders, roots)
             else:
@@ -313,6 +320,8 @@ def scenario(binary, ghost, pool, images, fixture, mode):
             print(mode, result['finalized'], 'finalized', flush=True)
             return dict(mode=mode, **result)
         except Exception:
+            if opening is not None:
+                raise  # Never echo the validator console in the operator rehearsal.
             for path in [work / 'console', ledger / 'validator.log']:
                 if path.is_file():
                     print(path.read_text(errors='replace')[-1600:])
