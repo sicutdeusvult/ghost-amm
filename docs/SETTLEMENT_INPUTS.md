@@ -90,6 +90,8 @@ The report includes byte counts, an exact check for the opening line, metadata c
 
 An empty `rust_errors` list means no numbered Rust diagnostic was recognized. A compiler process can still have failed. Check the per-build `cargo` section for a failed child process, the circuit crate label and any recorded signal, exit status or operating system error numbers. These fields come from that circuit's build log alone. The outer gate's status 1 does not identify a compiler failure's cause. A kill signal alone cannot establish memory exhaustion.
 
+If Rust reports signal 11 while compiling `spr-circuit` for WebAssembly, check `suggested_stack_bytes`. A stack suggestion alone cannot establish the cause of the crash. The runner sets `RUST_MIN_STACK=16777216` (16 MiB) through the disposable Cargo home's `[env]` section because the sealed script starts Xark with a clean environment. This leaves the host configuration and archive unchanged. The setting is fixed independently of log contents. A new run creates a fresh build directory. The offline CI build uses the same configuration and checks both circuit digests. If a repeat crashes, keep both private outputs for comparison before attempting another run.
+
 ### Test simultaneous startup without the private archive
 
 ```bash

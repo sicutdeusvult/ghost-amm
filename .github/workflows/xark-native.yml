@@ -47,7 +47,7 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/circuits.XXXXXXXX")
           fetch=$(mktemp -d "$RUNNER_TEMP/registry.XXXXXXXX")
           mkdir -p "$work/home" "$work/cargo/registry"
-          printf '[net]\noffline = true\n[build]\njobs = 2\n' > "$work/cargo/config.toml"
+          python3 -I -B -c 'import runpy; print(runpy.run_path("tools/v68a_local.py")["CARGO_CONFIG"], end="")' > "$work/cargo/config.toml"
           box=(/usr/bin/env -i PATH="$rust/bin:/tools:/usr/bin:/bin" LANG=C.UTF-8 LC_ALL=C TERM=dumb
                HOME=/work/home RUSTUP_HOME=/rustup RUSTUP_TOOLCHAIN=1.98.1
                /usr/bin/bwrap --unshare-all --die-with-parent --new-session

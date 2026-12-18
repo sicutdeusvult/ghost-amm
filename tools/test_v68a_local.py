@@ -71,7 +71,10 @@ class LocalGateTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--bind") + 1], str(fresh))
         for folder in old:
             self.assertEqual(cmd[cmd.index(str(folder)) - 1], "--ro-bind")
-        self.assertIn("offline = true", (fresh / "cargo/config.toml").read_text())
+        config = (fresh / "cargo/config.toml").read_text()
+        self.assertIn("[net]\noffline = true", config)
+        self.assertIn('[env]\nRUST_MIN_STACK = { value = "16777216", force = true }', config)
+        self.assertFalse((w / "cargo/config.toml").exists())
         self.assertNotIn(str(w / "cargo/credentials.toml"), cmd)
         self.assertEqual(run.call_args.kwargs["env"]["GHOST_TEST_VALIDATOR"], "/spr/solana-test-validator")
 
@@ -183,6 +186,25 @@ class LocalGateTests(unittest.TestCase):
         self.assertEqual(report["refund"]["cargo"], {
             "crate": "other_or_unknown", "exit_status": [101], "child_failed": True, "os_error": [11]})
         self.assertNotIn("secret", json.dumps(report))
+
+    def test_spr_compiler_stack_suggestion_is_only_a_diagnostic(self):
+        e = self.root / "ledger-by-names-v68a.sample/evidence"
+        e.mkdir(parents=True)
+        log = e / "build-circuit.txt"
+        log.write_text("error: rustc interrupted by SIGSEGV, printing backtrace\n"
+                       "help: try setting RUST_MIN_STACK=16777216\n"
+                       "error: could not compile `spr-circuit` (lib)\n"
+                       "process didn't exit successfully: `rustc --crate-name spr_circuit` "
+                       "(signal: 11, SIGSEGV: invalid memory reference)")
+        report = gate.build_report(self.root)
+        self.assertIn("rustc_interrupted", report["signals"])
+        self.assertNotIn("stack_overflow", report["signals"])
+        self.assertEqual(report["market"]["cargo"], {
+            "crate": "spr-circuit", "suggested_stack_bytes": 16777216,
+            "signal": [11], "child_failed": True, "rustc_failed": True})
+        log.write_text("help: try setting RUST_MIN_STACK=999999999\n")
+        self.assertEqual(gate.build_report(self.root)["market"]["cargo"]["suggested_stack_bytes"], 999999999)
+        self.assertNotIn("999999999", gate.CARGO_CONFIG)
 
 
 if __name__ == "__main__":

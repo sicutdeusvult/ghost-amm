@@ -23,6 +23,15 @@ AGAVE = "2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5"
 XARK = "601877774fddc659c403e90fdce3c9d95e793bda41576d64a5df2e8c559751e5"
 GATE = Path("gates/engine/ghost-atomic-cpi-v68a-ledger-by-names.sh")
 TOOLCHAIN = "1.98.1-x86_64-unknown-linux-gnu"
+# The gate starts Xark through env -i. Set the compiler stack in Cargo's
+# disposable home, leaving the gate, operator settings and archive untouched.
+CARGO_CONFIG = """[net]
+offline = true
+[build]
+jobs = 2
+[env]
+RUST_MIN_STACK = { value = "16777216", force = true }
+"""
 PASS = "GHOST V68A THE LEDGER BY NAMES PASSED -- LOCAL VALIDATOR ONLY, SEEDED TEST KEYS."
 MATCH = "GHOST V68A THE LEDGER BY NAMES RECONCILIATION MATCHED -- LOCAL CHECKER ONLY"
 SEEDED = "PASSED_LOCAL_VALIDATOR_SEEDED_KEYS"
@@ -108,7 +117,7 @@ def runtime_mounts(candidate, output, audit, validator):
          "Missing original Cargo registry cache or index.")
     for name in ("cargo/registry", "home", "host/target"):
         (output / name).mkdir(parents=True)
-    (output / "cargo/config.toml").write_text("[net]\noffline = true\n[build]\njobs = 2\n")
+    (output / "cargo/config.toml").write_text(CARGO_CONFIG)
     mounts = ["--bind", str(output), str(w)]
     for p in folders:
         mounts += ["--ro-bind", str(p), str(p)]
@@ -318,6 +327,7 @@ BUILD_ERRORS = {
     "compiler_crash": r"internal compiler error|compiler unexpectedly panicked|rustc-ice|rustc-LLVM ERROR",
     "fatal_signal": r"\bSIG(?:SEGV|BUS|ILL|ABRT|FPE|TRAP|SYS|XCPU|XFSZ)\b|segmentation fault|illegal instruction|bus error",
     "stack_overflow": r"stack overflow|overflowed its stack",
+    "rustc_interrupted": r"rustc interrupted by SIG[A-Z]+",
     "resource_limit": r"resource temporarily unavailable|too many open files|file too large|failed to spawn",
     "io_error": r"input/output error|failed to write|failed to create|failed to read",
     "spawn_failed": r"could not execute process|never executed|failed to execute process",
@@ -343,8 +353,14 @@ def cargo_failure(raw):
     text = raw.decode("utf-8", "replace")
     result = {}
     if "could not compile" in text:
-        result["crate"] = ("circuit" if "could not compile `ghost-amm-note-binding`" in text
-                           else "other_or_unknown")
+        result["crate"] = "other_or_unknown"
+        for crate, label in (("ghost-amm-note-binding", "circuit"), ("spr-circuit", "spr-circuit")):
+            if f"could not compile `{crate}`" in text:
+                result["crate"] = label
+                break
+    suggestion = re.search(r"\bRUST_MIN_STACK=([0-9]{1,10})\b", text)
+    if suggestion:
+        result["suggested_stack_bytes"] = int(suggestion[1])
     for label, pattern in (
         ("signal", r"\bsignal: *([0-9]{1,3})\b"),
         ("exit_status", r"\bexit (?:status|code): *([0-9]{1,3})\b"),
@@ -522,6 +538,7 @@ def main():
             output = Path(tempfile.mkdtemp(prefix="ghost-v68a-", dir=home))
             print("Private output under the Linux home: " + output.name, flush=True)
             mounts = runtime_mounts(candidate, output, audit, validator)
+            print("Temporary offline Cargo configuration ready (RUST_MIN_STACK=16777216).", flush=True)
             print("Candidate inventory, toolchain paths and pinned executables matched.", flush=True)
         helper["stage"](search, stage)
         (stage / "mode").write_text(str(candidate) if candidate else "probe")
