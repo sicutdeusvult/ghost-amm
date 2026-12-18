@@ -1,3 +1,6 @@
+from contextlib import redirect_stdout, redirect_stderr
+import hashlib
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -5,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import prover_smoke as smoke
+import settlement_inputs as audit
 
 
 class SmokeTests(unittest.TestCase):
@@ -33,6 +37,45 @@ class SmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "digest mismatch"):
                 smoke.stage(self.root, self.dest)
             load.assert_not_called()
+
+    def test_bounded_reads_and_length_changes(self):
+        data = b"x" * (smoke.CHUNK * 2 + 5)
+        parts = list(smoke.chunks(io.BytesIO(data), len(data)))
+        self.assertEqual(list(map(len, parts)), [smoke.CHUNK, smoke.CHUNK, 5])
+        self.assertEqual(b"".join(parts), data)
+        for size in (len(data) - 1, len(data) + 1):
+            with self.assertRaises(ValueError):
+                list(smoke.chunks(io.BytesIO(data), size))
+
+    def test_wrong_digest_never_writes_a_copy(self):
+        data = b"fixture" * 200_000
+        src, target = self.root / "prover", self.dest / "prover"
+        src.write_bytes(data)
+        self.assertFalse(smoke.copy_match(vars(audit), src, target, "0" * 64))
+        self.assertFalse(target.exists())
+        self.assertTrue(smoke.copy_match(vars(audit), src, target, hashlib.sha256(data).hexdigest()))
+        self.assertEqual(target.read_bytes(), data)
+
+    def test_progress_does_not_print_search_paths(self):
+        report = io.StringIO()
+        data = b"fixture"
+        (self.root / "spp.so").write_bytes(data)
+        def fake_inventory(_):
+            return dict(vars(audit), POOL=hashlib.sha256(data).hexdigest())
+        with patch("runpy.run_path", side_effect=fake_inventory), \
+                patch("time.monotonic", side_effect=[0, 6, 6]), redirect_stdout(report):
+            with self.assertRaisesRegex(SystemExit, "Missing or mismatched"):
+                smoke.stage(self.root, self.dest)
+        self.assertIn("Directories scanned: 1", report.getvalue())
+        self.assertIn("Verified 1/6 spp.so", report.getvalue())
+        self.assertNotIn(str(self.root), report.getvalue())
+
+    def test_signal_is_reported_as_shell_status(self):
+        err = io.StringIO()
+        with patch("subprocess.run") as run, redirect_stderr(err):
+            run.return_value.returncode = -9
+            self.assertEqual(smoke.sandbox(self.dest), 137)
+        self.assertIn("signal 9", err.getvalue())
 
     def test_exact_preload_count(self):
         line = b"Successfully preloaded all keys \x1b[36mcount=\x1b[0m"

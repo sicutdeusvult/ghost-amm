@@ -19,6 +19,19 @@ CHECKER = "f278576486078d05329f5396fdd4d195150a0326949c0873904dfe4a35ff680d"
 BINARIES = {"prover", "prover-server", "prover-linux-x64-cli-v0.10.0"}
 SKIP = {".git", ".ssh", ".gnupg", ".rustup", "node_modules", "wallets"}
 PRELOAD = "transfer-eddsa-ring:1:2,transfer-ring:1:2,transfer-ring:2:4,transfer-ring:3:4"
+CHUNK = 1024 * 1024
+
+
+def chunks(stream, length):
+    """Bound reads even if the source grows or shrinks while it is being checked."""
+    while length:
+        block = stream.read(min(length, CHUNK))
+        if not block:
+            raise ValueError("Short read")
+        yield block
+        length -= len(block)
+    if stream.read(1):
+        raise ValueError("Source grew")
 
 
 def copy_match(audit, src, target, expected):
@@ -28,11 +41,15 @@ def copy_match(audit, src, target, expected):
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 90_000_000:
             return False
-        data = stream.read(info.st_size + 1)
-    if len(data) != info.st_size or hashlib.sha256(data).hexdigest() != expected:
-        return False
-    with target.open("xb") as out:
-        out.write(data)
+        digest = hashlib.sha256()
+        for block in chunks(stream, info.st_size):
+            digest.update(block)
+        if digest.hexdigest() != expected:
+            return False
+        stream.seek(0)
+        with target.open("xb") as out:
+            for block in chunks(stream, info.st_size):
+                out.write(block)
     return True
 
 
@@ -50,9 +67,15 @@ def stage(search, dest):
     pins = dict(audit["KEYS"], prover=audit["PROVER"])
     pins["spp.so"] = audit["POOL"]
     (dest / "keys").mkdir()
-    for base, dirs, files in os.walk(search, followlinks=False):
+    total = len(pins)
+    print(f"Checker verified. Searching for {total} public files...", flush=True)
+    next_update = time.monotonic() + 5
+    for count, (base, dirs, files) in enumerate(os.walk(search, followlinks=False), 1):
+        if time.monotonic() >= next_update:
+            print(f"Directories scanned: {count}. Verified {total - len(pins)}/{total}.", flush=True)
+            next_update = time.monotonic() + 5
         dirs[:] = [d for d in dirs if d not in SKIP and Path(base) / d != dest]
-        for name in sorted(set(files) & (BINARIES | pins.keys())):
+        for name in sorted((BINARIES | pins.keys()).intersection(files)):
             key = "prover" if name in BINARIES else name
             if key not in pins:
                 continue
@@ -68,6 +91,7 @@ def stage(search, dest):
             if audit["digest"](target) != pins.pop(key):
                 raise SystemExit("Staged copy digest mismatch.")
             target.chmod(0o500 if key == "prover" else 0o400)
+            print(f"Verified {total - len(pins)}/{total} {key}", flush=True)
         if not pins:
             return
     raise SystemExit("Missing or mismatched public files: " + ", ".join(sorted(pins)))
@@ -155,7 +179,11 @@ def sandbox(dest=None):
     cmd += ["--", "/usr/bin/python3", "-I", "-B", "-c",
             "import runpy; runpy.run_path('/test.py')['inside']()"]
     env = dict(PATH="/usr/bin:/bin", HOME="/tmp", GOMAXPROCS="2")
-    return subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, timeout=160).returncode
+    status = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, timeout=160).returncode
+    if status < 0:
+        print(f"Sandbox stopped by signal {-status}.", file=sys.stderr, flush=True)
+        return 128 - status
+    return status
 
 
 def main():
@@ -182,5 +210,10 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except KeyboardInterrupt:
+        print("Check interrupted.", file=sys.stderr)
+        sys.exit(130)
+    except OSError as exc:
+        sys.exit(f"Local check stopped: {type(exc).__name__} (errno {exc.errno})")
+    except (MemoryError, subprocess.TimeoutExpired) as exc:
         sys.exit("Local check stopped: " + type(exc).__name__)
