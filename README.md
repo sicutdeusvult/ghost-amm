@@ -6,7 +6,7 @@ whether each proposed movement of shielded notes follows the market rules.
 
 **18 December 2026 · Pre-release · Independent audit pending**
 
-The program is deployed and its ring is registered. Governance activation is pending. The website
+The program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
 without a wallet. The 36 fills and queued limit order below are simulated.
 
@@ -21,6 +21,8 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Trading and refunds](docs/LOCAL_SETTLEMENT.md) | Native market transitions tested at 2%, 3% and 4%. Expired buy and sell tests recover the original asset. |
 | [Shielded pool](docs/SPR_RESTORE.md) | Eight synthetic pool proofs verified across four SPR circuits, with 16 negative checks. |
 | [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
+| [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
+| [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
 | [Private launch](docs/AUDIT_SCOPE.md) | Blocked pending production proof and validator checks, service readiness, independent review and ring activation. |
 
 Independent project. No affiliation with or endorsement by Helius, Meteora or the Solana Foundation.
@@ -147,6 +149,8 @@ See the [18 December progress report](docs/PROGRESS.md) and [historical validato
 
 For the full set of **local checks**, follow [the settlement guide](docs/LOCAL_SETTLEMENT.md).
 It covers client accounting, service recovery, refund behavior and synthetic pool proofs.
+Compare the [seven Rust instruction vectors](tools/sdk-vectors.md), then run the
+[VM and proof checks](docs/SVM_REHEARSAL.md) on the same encrypted orders.
 
 ### Rehearse a launch offline
 
@@ -175,11 +179,12 @@ From the same directory, run `npm run engine:preflight`. This asks the public So
 genesis hash and one finalized snapshot. To use your own trusted HTTPS provider, set `GHOST_MAINNET_RPC`
 in the environment. The command checks the loader, program data, deployment slot, upgrade authority and
 binary digest against the [mainnet record](deployments/mainnet/README.md). It checks the ring's owner,
-derived address and registration, then reads the pool's permissions for activation and new tokens.
+derived address and registration, then checks the activation authority, pause, authority rail and
+new token permissions against the [governance record](docs/GOVERNANCE.md).
 
 | Exit code | Meaning |
 |---|---|
-| 0 | The release matched, the ring was active, and the pool permitted new tokens at the reported slot. |
+| 0 | The release and governance checks passed at the reported slot. Other launch requirements remain open. |
 | 1 | Verification failed. Check the RPC and review any difference from the recorded deployment. |
 | 2 | The release matched, but the ring or pool settings block a launch. The output lists the reasons. |
 
