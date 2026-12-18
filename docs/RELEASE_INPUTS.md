@@ -27,3 +27,30 @@ python3 -B tools/check_release_inputs.py \
 For market and refund, the checker compares the [recorded single contribution](STATUS.md#the-keys-of-the-two-relations), build sources, circuit digests, setup metadata and files copied into the proving projects. It serializes the pinned public verification keys in [Xark 0.3.1 format](https://github.com/blueshift-gg/xark/blob/28ae048f25f6b48fe47fee8fa91e12429c483107/crates/backend/src/keys.rs) and checks the compressed verification key embedded in each proving key, the recorded delta and vector lengths. It never follows paths listed in a supplied manifest or runs a supplied executable.
 
 Exit **0** means these file checks passed. They cannot establish correctness of the proving-key points or prove that setup randomness was destroyed. Verify the complete contribution chains independently with a trusted Xark build, reproduce valid and rejected proofs and run the [validator lifecycle](SETTLEMENT_INPUTS.md). The [external review](AUDIT_SCOPE.md) still needs to address the single-party setup, identity and custody, recovery, governance and service readiness.
+
+## Which public wallet receives the platform fees?
+
+The [deployment transaction](https://explorer.solana.com/tx/3JuFgWKCagFktXvShQAwcGyZoyvUjkcbsxGDccVpEXVZVepUqb9r13hh2s6pLBdR468WiRH1zAdyr19KwRYsUieh) identifies the payer and upgrade authority. Neither role establishes the fee recipient. The [program](../deployments/mainnet/program/src/lib.rs#L101-L104) stores a shielded owner hash. The build operator's original `GHOST values 1` file contains the corresponding `platform-wallet` (Solana public address) and `platform` (99 public bytes in 198 lowercase hex digits). Use the existing public output of [the original build tool](../gates/tools/ghost-values.sh). Do not send wallet files, signatures, seeds or secret keys.
+
+The [identity check](../launchpad/ops/engine-platform.ts) accepts only a public address and/or the single public `platform` line. The offline comparison reads standard input without making an RPC request. Run from the repository root with the dependencies above. Set `GHOST_VALUES` to the path of the original public file and `PLATFORM_WALLET` to the expected public wallet.
+
+```bash
+cd launchpad
+npm test -- tests/engine-platform.test.ts tests/engine-review.test.ts
+grep '^platform ' "$GHOST_VALUES" | node --import tsx ops/engine-platform.ts --offline
+```
+
+For the online checks use an approved mainnet RPC. That provider will see the requested user record address. The RPC only receives public account queries. Each command reads the program, its loader data, ring, pool configuration and SPR registry record together at one finalized slot. Repeat the check through a second trusted provider and compare recent slots.
+
+```bash
+node --import tsx ops/engine-platform.ts --wallet "$PLATFORM_WALLET"
+grep '^platform ' "$GHOST_VALUES" | node --import tsx ops/engine-platform.ts --compare "$PLATFORM_WALLET"
+```
+
+| Mode | Interpretation |
+| --- | --- |
+| `--offline` | `originalOwnerMatch` compares the original public address to the release owner. It cannot detect a rotated viewing key. |
+| `--wallet` | `registered` and `ownerMatch` describe the registry identity. An absent record leaves the hash comparison unknown. This partial check always exits 2 on a valid read. |
+| `--compare` | Requires both owner hashes and all 99 address bytes to match. A changed viewing key alone can break `fullAddressMatch` while preserving the owner hash. Resolve any discrepancy with the operator before using a recipient. |
+
+Exit 1 indicates an invalid input or failed read. Exit 2 indicates a mismatch or incomplete check. Exit 0 applies only to the selected comparison. The check cannot establish control of the wallet, prove that fees can be recovered, or grant approval. Keep the original values and private review evidence outside Git.

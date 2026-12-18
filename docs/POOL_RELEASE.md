@@ -33,3 +33,16 @@ Run the same order fixture offline against the verified snapshot.
 Both profiles passed 27 transactions and 14 expected rejections each with the reference fixture and again with regenerated orders. Swapping the two images stopped execution before the first transaction. The deployed image contains setup records for all four expected proving-key digests. These records cannot establish remote prover availability or independent setup provenance.
 
 The VM uses synthetic accounts and local governance. It checks deposits, order notes, a SOL withdrawal and rollback. The market remains unopened. This exercise cannot prove settlement, replace the validator lifecycle or authorize launch.
+
+## Helius custom ring compatibility
+
+The [Helius transfer service](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/server/TRANSFER_SERVICE.md#L3-L30) supports routing by proving key. Its download catalog and enabled proof routes can differ. The attested production relay returned 41 default entries on 18 December 2026. That catalog alone cannot establish whether a separate route serves custom rings. No production proof request was made.
+
+[Helius #522](https://github.com/helius-labs/privacy-rings/pull/522) rotated 50 EdDSA keys. Comparing the [upstream lockfile](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/server/prover/provingkeys/proving-keys.lock) with the four [GHOST dependencies](SETTLEMENT_INPUTS.md) and the pool bytes at finalized slot 483,067,379 identified one difference.
+
+| Key | Pool deployment 482,586,541 and restored local files | Upstream at 774de6e1 |
+| --- | --- | --- |
+| `transfer_eddsa_ring_1_2.key` | `be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016` | `6cd9fece05b23e9d1d7d43b552b1e4c26b1c9d48e14cac7629fd32eff39f9712` |
+| `transfer_ring_1_2.key`, `transfer_ring_2_4.key`, `transfer_ring_3_4.key` | Three matching SHA-256 digests | Unchanged |
+
+Before sending any private witness, confirm the intended provider route, the attested image and the exact four verifier-compatible digests for the target pool. Review the upstream fix before using the older circuit. If the pool changes, repeat the finalized binary checks, review the new setup and rerun the validator tests. Keep the two separate GHOST market and refund proving projects in the [application review](RELEASE_INPUTS.md).

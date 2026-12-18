@@ -25,7 +25,7 @@ export const GHOST_RELEASE = Object.freeze({
 // Display only locally defined reasons. RPC errors may include a URL containing a provider key.
 export class PreflightError extends Error {}
 
-function account(raw: unknown, owner: string, executable: boolean, size: number): Buffer {
+export function account(raw: unknown, owner: string, executable: boolean, size: number): Buffer {
   const a = raw as { owner?: unknown; executable?: unknown; data?: unknown } | null;
   if (a?.owner !== owner || a.executable !== executable) throw new PreflightError('Missing account or unexpected owner or executable flag.');
   const d = a.data;
@@ -39,15 +39,21 @@ function account(raw: unknown, owner: string, executable: boolean, size: number)
 
 /** Never use a caller-supplied digest in the live command. The override allows small offline fixtures. */
 export async function inspectEngine(rpc: RpcRead, image: { fileBytes: number; sha256: string } = GHOST_RELEASE) {
+  return (await readEngineSnapshot(rpc, [], image)).report;
+}
+
+/** Related records must be read from the same finalized bank as the program. */
+export async function readEngineSnapshot(rpc: RpcRead, related: readonly string[],
+  image: { fileBytes: number; sha256: string } = GHOST_RELEASE) {
   if (await rpc('getGenesisHash') !== MAINNET_GENESIS_HASH) throw new PreflightError('Expected Solana mainnet-beta.');
   const { program, programData, deploymentSlot, upgradeAuthority, registration } = GHOST_RELEASE;
   const pool = await poolConfigAddress();
   const result = await rpc('getMultipleAccounts', [
-    [program, programData, registration, pool],
+    [program, programData, registration, pool, ...related],
     { encoding: 'base64', commitment: 'finalized', minContextSlot: deploymentSlot },
   ]) as { context?: { slot?: number }; value?: unknown[] } | null;
   const slot = result?.context?.slot;
-  if (!slot || !Number.isSafeInteger(slot) || slot < deploymentSlot || !Array.isArray(result?.value) || result.value.length !== 4) {
+  if (!slot || !Number.isSafeInteger(slot) || slot < deploymentSlot || !Array.isArray(result?.value) || result.value.length !== 4 + related.length) {
     throw new PreflightError('Incomplete or stale snapshot.');
   }
   const [executable, data, ring, config] = result.value;
@@ -75,7 +81,7 @@ export async function inspectEngine(rpc: RpcRead, image: { fileBytes: number; sh
     blockers.push('Pool ring activation authority changed');
   }
   if (!newTokens) blockers.push('New token registration restricted');
-  return {
+  const report = {
     network: 'mainnet-beta', commitment: 'finalized', slot,
     program, programData, deploymentSlot, upgradeAuthority, fileBytes: deployed.file.length, sha256,
     registration, state, activated: entry.activated, paused: entry.paused, authorityRail: entry.authorityRail,
@@ -83,4 +89,5 @@ export async function inspectEngine(rpc: RpcRead, image: { fileBytes: number; sh
     permissionlessRingActivation: protocol.ringActivationIsPermissionless === true, permissionlessNewTokens: newTokens,
     blockers, unchecked: ['service', 'prover', 'indexer', 'independent review'],
   };
+  return { report, related: result.value.slice(4) };
 }
