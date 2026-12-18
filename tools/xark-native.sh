@@ -11,10 +11,10 @@ usage() { fail 'Usage: bash xark-native.sh probe | build NEW_DIRECTORY | verify 
 box=(/usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/bwrap
      --unshare-all --die-with-parent --new-session
      --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib --ro-bind /lib64 /lib64
-     --dev /dev --proc /proc --tmpfs /tmp --chdir /tmp --setenv HOME /tmp)
+     --dev /dev --proc /proc --tmpfs /tmp --setenv HOME /tmp)
 
 probe() {
-  "${box[@]}" -- /bin/sh -ec 'test ! -e /home && test ! -e /mnt/c && test -w /tmp' </dev/null ||
+  "${box[@]}" --chdir /tmp -- /bin/sh -ec 'test ! -e /home && test ! -e /mnt/c && test -w /tmp' </dev/null ||
     fail 'Sandbox unavailable. Use a separate clean Linux host. No isolation settings were changed.'
   echo 'Offline sandbox ready'
 }
@@ -33,7 +33,7 @@ check_sha() {
 
 revision() {
   local rev
-  rev=$("${box[@]}" --ro-bind "$1" /xark -- /xark --version </dev/null 2>/dev/null) ||
+  rev=$("${box[@]}" --chdir /tmp --ro-bind "$1" /xark -- /xark --version </dev/null 2>/dev/null) ||
     fail 'Could not start the verifier in isolation.'
   [[ $rev == 'xark 0.3.1 (28ae048f25f6)' ]] || fail 'Wrong Xark revision.'
   echo "$rev"
@@ -53,7 +53,9 @@ build() {
   cd "$out"
   out=$(pwd -P)
   mkdir work
+  # On Ubuntu cc is a symlink through /etc/alternatives/cc.
   local -a compiler=(--ro-bind "$sysroot" /rust --bind "$out/work" /work
+    --ro-bind-try /etc/alternatives /etc/alternatives
     --setenv PATH /rust/bin:/usr/bin:/bin --setenv CARGO_HOME /work/cargo
     --chdir /work)
   local -a online=(--share-net --ro-bind /etc/ssl/certs /etc/ssl/certs
@@ -106,7 +108,7 @@ verify() {
       files+=(--ro-bind "$dir/$file" "/chain/$file")
     done
     [[ $(<"$dir/contribution_count") == 1 ]] || fail 'Unexpected number of contributions.'
-    "${box[@]}" "${files[@]}" -- /xark ceremony verify --ceremony-dir /chain \
+    "${box[@]}" --chdir /tmp "${files[@]}" -- /xark ceremony verify --ceremony-dir /chain \
       --ptau-file /power.ptau /circuit </dev/null 2>/dev/null |
       grep '^Verified 1 contribution(s);' >/dev/null || fail "$name verification failed"
     echo "$name chain verified"
