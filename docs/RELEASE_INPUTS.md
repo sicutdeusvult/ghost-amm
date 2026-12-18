@@ -45,24 +45,63 @@ For market and refund, the checker compares the [recorded single contribution](S
 
 Exit **0** means these file checks passed. They cannot establish correctness of the proving-key points or prove that setup randomness was destroyed. Verify the complete contribution chains independently with a trusted Xark build, reproduce valid and rejected proofs and run the [validator lifecycle](SETTLEMENT_INPUTS.md). The [external review](AUDIT_SCOPE.md) still needs to address the single-party setup, identity and custody, recovery, governance and service readiness.
 
+### Prepare an independent Xark verifier
+
+The original V70 build used the V62A copy of `tools/xark`. A missing `xark` on your shell's search path says nothing about that copy. Preserve it for the [historical build comparison](SETTLEMENT_INPUTS.md#recover-the-original-prerequisites). Use a separate, reviewed executable for contribution verification.
+
+On a clean Linux build host without wallets or operator data, use a trusted Rust toolchain and a fresh directory outside any other project. The [published CLI source](https://github.com/blueshift-gg/xark/tree/28ae048f25f6b48fe47fee8fa91e12429c483107/crates/cli) declares Rust 1.89 or later. The [local proof tests](PROOF_CHECKS.md#run-both-proof-systems-together) used 1.98.1. These commands check the **source archive** before extraction and use its dependency lockfile. They do not install a global executable.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  build=$(mktemp -d)
+  cd "$build"
+  rustc --version
+  cargo --version
+  curl -q -fsS --max-time 60 -o xark.crate \
+    https://static.crates.io/crates/xark-cli/xark-cli-0.3.1.crate
+  echo 'a2fe8601a8e288f9cafb3318da01efe8d0c37fc5180cb9d765bbbdfde09d24e7  xark.crate' | sha256sum -c -
+  tar -xzf xark.crate
+  cd xark-cli-0.3.1
+  cargo fetch --locked
+  cargo build --release --frozen --bin xark --target-dir "$build/target"
+  tool="$build/target/release/xark"
+  "$tool" --version
+  sha256sum "$tool"
+)
+```
+
+Keep the build record. After reviewing the source, dependencies and build, transfer just the executable to the isolated test host. Set `XARK` to that file's absolute path and `XARK_SHA256` to its **executable** digest retained independently from the approved build. Compilers and build options can change the binary digest. Never substitute the source archive hash or a digest taken from the candidate itself.
+
 ### Verify the two contribution chains separately
 
 After all nine checks pass, keep the same read-only inputs mounted. Use an independently verified [Xark 0.3.1 build](https://github.com/blueshift-gg/xark/tree/28ae048f25f6b48fe47fee8fa91e12429c483107) on an isolated host. Set `XARK` to its absolute path outside the operator bundle. A version string alone cannot establish provenance. Use the same `V70` and `POWER15` paths as above. These commands perform the two verification operations from [the original helper](../gates/tools/ghost-keys.sh#L202-L214) and omit contributor labels and tool output.
 
 ```bash
 (
-  set -eu
-  : "${V70:?}" "${POWER15:?}" "${XARK:?}"
-  test "${XARK#/}" != "$XARK"
-  "$XARK" --version | grep -Eq '^xark 0\.3\.1([[:space:]]|$)'
+  set -euo pipefail
+  : "${V70:?}" "${POWER15:?}" "${XARK:?}" "${XARK_SHA256:?}"
+  [[ "$XARK" == /* && -f "$XARK" && -x "$XARK" && ! -L "$XARK" ]] ||
+    { echo "Use an absolute path to the standalone verifier"; exit 1; }
+  root=$(realpath -e "$V70")
+  tool=$(realpath -e "$XARK")
+  [[ "$tool" != "$root"/* ]] || { echo "Keep the verifier outside V70"; exit 1; }
+  actual=$(sha256sum < "$XARK")
+  [[ "${actual%% *}" == "$XARK_SHA256" ]] || { echo "Executable digest mismatch"; exit 1; }
+  [[ "$("$XARK" --version)" == "xark 0.3.1 (28ae048f25f6)" ]] || { echo "Unexpected verifier revision"; exit 1; }
   for name in refund market; do
+    echo "Checking $name"
     "$XARK" ceremony verify --ceremony-dir "$V70/keys/$name" \
-      --ptau-file "$POWER15" "$V70/keys/circuits/$name" </dev/null >/dev/null 2>&1 ||
+      --ptau-file "$POWER15" "$V70/keys/circuits/$name" </dev/null 2>/dev/null |
+      grep '^Verified 1 contribution(s);' >/dev/null ||
       { echo "$name chain verification failed"; exit 1; }
     echo "$name chain verified"
   done
 )
 ```
+
+This release has one recorded contribution per circuit. The check requires a successful exit and that count for each. If either fails, preserve the original files. Do not initialize a new ceremony, add a contribution or replace a key. The two chains are separate from the [four SPR proving keys](SETTLEMENT_INPUTS.md#recover-the-original-prerequisites).
 
 Preserve the two outcomes alongside the exact tool digest and inventory. The inventory never runs Xark. Its `ceremony_verified` and `validator_executed` fields stay false even after separate checks. No change to a contribution, key, file digest or program is needed to verify the existing chains.
 
