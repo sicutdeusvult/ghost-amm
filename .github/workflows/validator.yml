@@ -37,6 +37,7 @@ jobs:
           set -eu
           w="$RUNNER_TEMP/ghost-check"
           python3 -B tools/test_pool_release.py
+          "$w/venv/bin/python" -B tools/svm/test_validator.py
           for rpc in https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com; do
             export GHOST_RPC_URL="$rpc"
             if python3 -B tools/check_pool_release.py --profile mainnet-482586541 --dump "$w/pool.so"; then break; fi

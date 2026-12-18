@@ -21,6 +21,7 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Trading and refunds](docs/LOCAL_SETTLEMENT.md) | Native market transitions tested at 2%, 3% and 4%. Expired buy and sell tests recover the original asset. |
 | [Shielded pool](docs/SPR_RESTORE.md) | Eight synthetic pool proofs verified across four SPR circuits, with 16 negative checks. |
 | [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
+| [Agave 4.3.2](docs/AGAVE_REHEARSAL.md) | [58 finalized transactions](docs/evidence/agave-50332272511.json) across three isolated ledgers using both deployed binaries. ECHO was created and funded locally. Opening and settlement remain unverified. |
 | [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
 | [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
 | [Private launch](docs/AUDIT_SCOPE.md) | Blocked pending production proof and validator checks, service readiness, independent review and ring activation. |
@@ -146,6 +147,10 @@ See the [18 December progress report](docs/PROGRESS.md) and [historical validato
 | Review | None. No audit, no review by anybody but the writers. |
 
 ## Check it yourself
+
+Start with the [validator receipts and reproduction guide](docs/AGAVE_REHEARSAL.md).
+The [pool comparison](docs/POOL_RELEASE.md) checks the current on-chain bytes. The
+[operator inventory](docs/RELEASE_INPUTS.md) checks the application proving projects offline.
 
 For the full set of **local checks**, follow [the settlement guide](docs/LOCAL_SETTLEMENT.md).
 It covers client accounting, service recovery, refund behavior and synthetic pool proofs.

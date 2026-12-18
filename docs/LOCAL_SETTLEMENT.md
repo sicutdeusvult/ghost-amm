@@ -1,5 +1,7 @@
 # Run the Ghost AMM settlement checks
 
+The [Agave rehearsal](AGAVE_REHEARSAL.md) now covers creation, funding, order notes, rollback and withdrawal against the deployed program pair. The earlier experiments below remain separate.
+
 The client exercise, native engine and pool proofs are separate experiments. A complete validator test
 still has to bind both proofs to the same transaction and reconcile the resulting ledger.
 No funded wallet, validator, public RPC or live order is needed here.
