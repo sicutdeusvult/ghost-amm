@@ -129,6 +129,48 @@ As of 10 December 2026. [docs/STATUS.md](docs/STATUS.md) has the detail and the 
 
 ## Check it yourself
 
+### Rehearse a launch offline
+
+With Node 22.13 or later, from the repository root, run
+
+```bash
+cd launchpad
+npm ci
+npm run engine:rehearse -- HAUNT 300 1.25
+```
+
+The optional arguments are the symbol, fee in basis points (200, 300 or 400) and first purchase in SOL.
+The rehearsal builds eight unsigned instructions for the mint, pool interface, market creation, initial
+deposit and first buy. It uses a test program address and temporary viewing keys to check that the service
+can read both deposit notes and the order. The keys stay in memory and are discarded.
+
+The JSON output models exact fills, including an extra 100 SOL buy if needed to graduate, then a sale of
+half the first purchase. It checks token and SOL conservation after each fill. The example uses a service
+fee floor of 30,000 lamports. Rent, network fees and the initial one-lamport deposit are outside the trade
+accounting. The rehearsal signs and submits nothing. It does not create a mint on a ledger, generate the
+opening proof or run a validator.
+
+### Inspect the deployed private engine
+
+From the same directory, run `npm run engine:preflight`. This asks the public Solana RPC for the mainnet
+genesis hash and one finalized snapshot. To use your own trusted HTTPS provider, set `GHOST_MAINNET_RPC`
+in the environment. The command checks the loader, program data, deployment slot, upgrade authority and
+binary digest against the [mainnet record](deployments/mainnet/README.md). It checks the ring's owner,
+derived address and registration, then reads the pool's permissions for activation and new tokens.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The release matched, the ring was active, and the pool permitted new tokens at the reported slot. |
+| 1 | Verification failed. Check the RPC and review any difference from the recorded deployment. |
+| 2 | The release matched, but the ring or pool settings block a launch. The output lists the reasons. |
+
+At finalized slot 482968509 on 18 December 2026 the recorded binary matched and new token registration
+was open. GHOST still awaited ring activation by governance. Recheck for a current reading. Even a clean
+result says nothing about service availability, prover and indexer support or the independent review
+described in [docs/STATUS.md](docs/STATUS.md).
+
+### Verify the source and test gates
+
 Nothing here asks to be believed. Four things can be checked in a few minutes, and one takes hours.
 
 ```bash
