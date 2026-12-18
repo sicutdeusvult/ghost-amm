@@ -34,6 +34,7 @@ HAVE=$(sha256sum "$C/engine/sbf/ghost_atomic_cpi_gate.so" | cut -c1-64)
 [[ "$HAVE" == "$WANT" ]] || stop "the program file in that folder is not the one recorded for mainnet (it is $HAVE). Nothing was copied."
 grep -Fq '"program":"DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp"' "$C/evidence/constants.json" || stop 'the values in that folder are not those of the program on mainnet. Nothing was copied.'
 D="$R/deployments/mainnet"
+[[ ! -e "$D/program/Cargo.toml" ]] || stop 'this checkout already contains a mainnet build. Export into a clean checkout of engine-v68a-launchpad-v70 instead.'
 # name in the gate's folder -> name here -> the most bytes it may have
 while read -r from to most; do
   [[ -f "$C/$from" && ! -L "$C/$from" ]] || stop "the gate's folder holds no file $from. Nothing more was copied."

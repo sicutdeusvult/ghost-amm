@@ -6,10 +6,9 @@ repository on the strength of what this repository says.
 
 ## To report a weakness
 
-Please do not open a public issue for it. Use this repository's private reporting instead: the **Security**
-tab, then **Report a vulnerability**. Say which file and which revision, what somebody could do, and how to
-see it. Do not put a key, a recovery phrase, a wallet file or the address of a node with a key in it into a
-report: nobody needs one to understand a weakness.
+[Report a vulnerability privately](https://github.com/sicutdeusvult/ghost-amm/security/advisories/new).
+Please keep security reports out of public issues. Include the affected commit or program address, impact
+and a minimal reproduction with synthetic data. Omit keys, recovery phrases, wallet files and private RPC endpoints.
 
 No bounty is promised, and no time by which an answer comes.
 
@@ -28,8 +27,12 @@ No bounty is promised, and no time by which an answer comes.
 
 ## Keys in this repository
 
-There are none. `python3 tools/scan_secrets.py . --allow tools/scan-allow.txt` looks for them, and runs on every
-push.
+The repository includes public verification keys. The [mainnet build](deployments/mainnet/README.md)
+contains the two public keys from the deployed program. Its [security record](deployments/mainnet/metadata/security.json)
+links back to the source. A source match cannot establish that the setup was trustworthy or the program safe.
+
+Keep signing keys, setup secrets and proving material outside the repository.
+The repository runs `python3 tools/scan_secrets.py . --allow tools/scan-allow.txt` on every push.
 
 What a reader will find, and what it is:
 

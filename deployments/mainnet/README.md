@@ -1,84 +1,55 @@
-# What stands on mainnet
+# GHOST mainnet ring
 
-Reported by the operator on 5 December 2026, from their own commands. Do not take it from this file: the
-commands below read the same from the ledger.
+This is the public build for the GHOST program on Solana mainnet-beta. It checks shielded launch, trade, fee and refund transitions inside Solana Privacy Rings. The operator can read orders and market state. Wallet activity at the pool boundary can be public.
 
-| | |
+**Pre-release and unaudited.** The ring was registered and inactive at finalized slot 481393873 on 14 December 2026. A build match establishes which code runs at this address. It says nothing about the soundness of the proof setup, safety of the rules, activation or readiness to trade. The upgrade authority can replace this program.
+
+| Item | Observed value |
 |---|---|
-| Program | `DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp` |
-| Program data | `rDmHkhC7e5rW75fEQVU3iayG2mZBJRHKkSDMKTK563Y` |
-| Deployed in slot | 477906333 |
-| Size | 94,840 bytes |
-| SHA-256 of the program file | `a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee` |
-| May be replaced by | `4SzSXhgfpshaubUusMSNu6ePP7Ysmi9yDyeMN37vjgr7` |
-| Ring registration | `FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ` |
-| Registration transaction | `285tYun3qL66Y1ZSzwGeJAziL2NzwQYZRNKeEk67m6MvxAbhdNX9oAzUzeYMfCybse57RJg7noe61bFd8tMBgTNh` |
-| Ring | registered, not activated |
+| Program | [`DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp`](https://explorer.solana.com/address/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp) |
+| ProgramData | `rDmHkhC7e5rW75fEQVU3iayG2mZBJRHKkSDMKTK563Y` |
+| Deployment slot | 477906333 |
+| File size | 94,840 bytes |
+| Full file SHA-256 | `a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee` |
+| Solana Verify hash after trimming trailing zero bytes | `9924742a072212f68970f6863806c02e03cd4f0b406f5796f623147412623479` |
+| Upgrade authority | `4SzSXhgfpshaubUusMSNu6ePP7Ysmi9yDyeMN37vjgr7` |
+| Ring registration | [`FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ`](https://explorer.solana.com/address/FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ) |
+| Registration transaction | [285tYun3…](https://explorer.solana.com/tx/285tYun3qL66Y1ZSzwGeJAziL2NzwQYZRNKeEk67m6MvxAbhdNX9oAzUzeYMfCybse57RJg7noe61bFd8tMBgTNh) |
+| Public verification | [Check the live verifier](https://verify.osec.io/status/DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp) |
 
-## Read it from the ledger
+For the operator, [publish and check the IDL, security information and verification record](PUBLISH.md).
 
-With the Solana tools of release 4.3.2 and a node of mainnet:
+## Reproduce the program
 
-```bash
-P=DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp
-
-# Who may replace the program, the slot it was last deployed in, its length.
-solana program show "$P" --url mainnet-beta
-
-# The program file as the ledger holds it, and its digest.
-solana program dump "$P" ghost.so --url mainnet-beta
-sha256sum ghost.so        # a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee
-
-# The account of the ring's registration: it belongs to the pool's program and names this program.
-solana account FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ --url mainnet-beta
-```
-
-A digest that is another one means the program was replaced since this file was written. The wallet named above
-may do that at any time.
-
-The launchpad reads the same three things with its own node and says them on its pages:
+From the repository root, use Python 3 and the Solana build tools from Agave 4.3.2 or 4.3.0 on Linux x86-64. The build downloads platform tools and locked dependencies on first use. These commands do not deploy, sign or need a wallet. Set `GHOST_RPC_URL` to a trusted HTTPS mainnet RPC if necessary.
 
 ```bash
-cd launchpad && npm ci
-HELIUS_API_KEY=... npm run engine:ring DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp
+python3 tools/check_mainnet.py
+(cd deployments/mainnet/program && cargo-build-sbf --arch v3 --tools-version v1.54 -- --locked)
+python3 tools/check_mainnet.py --local deployments/mainnet/program/target/deploy/ghost_ring_mainnet.so
 ```
 
-## What the program on mainnet is built from
+The check reads all three accounts together at finalized commitment and compares the complete program file. Stop if the deployment slot, loader, authority or digest changes. Use [the trust model](../../docs/TRUST.md) to understand the limits of this check.
 
-The source in [`engine/program`](../../engine/program) is the test build. The program on mainnet is that source
-with these lines changed, and no others:
+## How these sources were reconstructed
 
-- the guard that makes the test build refuse to compile is gone;
-- `ID` is the program's own address;
-- `RING_FIELD` is the field of its own ring;
-- `PLATFORM` is the shielded address of the platform's wallet;
-- the check of the setup accepts keys from a setup made in parts, and no seeded key;
-- the first line and two comments say so.
+The [V70 gate](../../gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh) transforms the pinned test source into the program for this address. The original operator's build directory was unavailable. The two public verifying keys came from the SHA-256-pinned ELF at file offsets 1432 and 4056. The 32-byte constants in [constants.json](constants.json) are the program ID, ring field and platform owner hash. The four successive little-endian 64-bit loads for each start at file offsets `0xc8b8` (stride +32), `0x7c08` (stride −24) and `0x7d00` (stride −24), respectively. Each pair of 32-bit immediates is at offsets +4 and +12 within a load.
 
-In `engine/verifier`, the kind of setup is `single-party`, and the two key files are those of the operator's
-setup.
+The operator described a single-party setup. A byte comparison cannot establish how the keys were generated or whether setup secrets were destroyed. No wallet, private proving material or executable is needed in Git. [The test crate](../../engine/program) remains guarded and uses seeded keys. Its sources stay pinned to the original gates.
 
-One crate of the pool's SDK is built with one of its files changed, so that the program can be built in the
-newest format of program files. The launchpad's gate writes that change out as a diff.
+The mainnet crate uses a distinct library name, `ghost_ring_mainnet`, so a verifier searching the entire repository cannot pick the test crate. The manifest selects platform tools v1.54 and the 4.3.0 verifier image. Both the original V70 manifest with Agave 4.3.2 and this verification manifest with Agave 4.3.0 produced the complete file above. The only SDK source change is [the V70 static syscall patch](spr-hasher.diff) to Apache-2.0 spr-hasher 0.8.0.
 
-The launchpad's gates make this build, hold the result against the test build section by section, and rehearse
-its deployment on a local validator. `docs/notes/launchpad/V64-YOUR-PROGRAM.md` describes every step. The gate
-V70 built the program again on the operator's machine on 10 December 2026, from the same keys folder and the
-same two values, and got the digest above.
-
-## The public inputs of that build
-
-They are not secret: the two values, the verifying keys and the changed source are all in the program file that
-anybody can read off the ledger. They are in this folder if the operator has put them here:
+To reconstruct the inputs in a fresh directory, run the following from the repository root before building. Python 3.12 or later is recommended. The generator verifies source, gate fragments, constants, crate archive and verifying key digests. The directory comparisons exclude local build output.
 
 ```bash
-bash tools/export-deployment.sh /path/to/the/folder/the/gate/V70/left  .
+set -eu
+work=$(mktemp -d)
+python3 tools/check_mainnet.py --dump "$work/mainnet.so"
+curl -fsSL https://static.crates.io/crates/spr-hasher/spr-hasher-0.8.0.crate -o "$work/sdk.crate"
+python3 tools/rebuild_mainnet.py --program "$work/mainnet.so" --crate "$work/sdk.crate" --out "$work/source"
+for f in program verifier vendor constants.json spr-hasher.diff program.sha256; do
+  diff -r -x target "$work/source/$f" "deployments/mainnet/$f"
+done
 ```
 
-That copies, from the folder the launchpad's gate left on the operator's machine, the source of the program as
-built, the verifier with its two key files, the two values, the list of the parts of the keys, and the diff of
-the one changed file of the SDK. It refuses to copy anything if the program file in that folder is not the one
-whose digest stands above. It copies no proving key, no wallet and no program file.
-
-If this folder holds nothing but this file, that has not been done yet, and the source of the mainnet build is
-what the list above says it is and no more.
+The legacy export tool targets an empty deployment directory and refuses to replace this build.

@@ -1,0 +1,22 @@
+[package]
+name = "ghost-atomic-cpi-gate"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[lib]
+name = "ghost_ring_mainnet"
+crate-type = ["cdylib", "lib"]
+[features]
+local-insecure-test-only = []
+[dependencies]
+solana-program = "=3.0.0"
+ghost-state-verifier = { path = "../verifier" }
+spr-interface = { version = "=0.10.0", default-features = false }
+[patch.crates-io]
+spr-hasher = { path = "../vendor/spr-hasher" }
+
+[package.metadata.solana]
+tools-version = "v1.54"
+
+[workspace.metadata.cli]
+solana = "4.3.0"

@@ -1,0 +1,44 @@
+[package]
+name = "spr-hasher"
+version = "0.8.0"
+description = "Trait for generic usage of hash functions on Solana"
+readme = "README.md"
+repository.workspace = true
+license.workspace = true
+edition = "2021"
+
+publish = ["crates-io"]
+
+[features]
+default = ["std"]
+alloc = []
+std = ["alloc"]
+
+
+[dependencies]
+thiserror = { workspace = true }
+num-bigint = { workspace = true }
+
+solana-program-error = { workspace = true }
+
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+light-poseidon = { workspace = true }
+ark-bn254 = { workspace = true }
+sha2 = { version = "0.10" }
+sha3 = { version = "0.10" }
+ark-ff = { workspace = true }
+
+[lints.rust.unexpected_cfgs]
+level = "allow"
+check-cfg = [
+    'cfg(target_os, values("solana"))',
+    'cfg(feature, values("frozen-abi", "no-entrypoint"))',
+]
+
+[dev-dependencies]
+rand = { workspace = true }
+num-bigint = { workspace = true, features = ["rand"] }
+solana-pubkey = { workspace = true }
+hex = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
