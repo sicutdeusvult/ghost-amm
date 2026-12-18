@@ -38,6 +38,8 @@
     "engine:constants": "tsx ops/ghost-engine.ts constants",
     "engine:preflight": "node --import tsx ops/engine-review.ts preflight",
     "engine:rehearse": "node --import tsx ops/engine-review.ts rehearse",
+    "engine:lifecycle": "node --import tsx ops/engine-lifecycle.ts",
+    "engine:service-check": "node --import tsx ops/engine-local-service.ts",
     "engine:ring": "tsx --env-file-if-exists=.env ops/ghost-engine.ts ring",
     "engine:register": "tsx --env-file-if-exists=.env ops/ghost-engine.ts register",
     "markets:check": "node ops/check-native-markets.mjs",
