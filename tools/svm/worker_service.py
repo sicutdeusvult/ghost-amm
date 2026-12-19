@@ -1,0 +1,146 @@
+"""Public CI only. Recover two pending ECHO orders across real worker restarts."""
+from contextlib import contextmanager
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import tempfile
+
+from solders.pubkey import Pubkey
+
+import rehearse as vm
+from launch import instruction
+from rehearse import check
+
+
+@contextmanager
+def worker(root, doc, first):
+    # No automatic work loop, no circuit tool, no remote endpoints. The only
+    # transactions in this test come from the validator fixture's creator.
+    from validator import PORT
+    args = ['/runtime/ghost-service', root / 'identity', doc['platform'], root / 'no-xark',
+            root / 'market', root / 'state', '30000', f'http://127.0.0.1:{PORT}',
+            str(first), '10', '127.0.0.1:0', '0', '1', '0', '-', root / 'refund', 'names']
+    env = dict(HOME=str(root), NO_PROXY='127.0.0.1,localhost', RUST_MIN_STACK='16777216',
+               ZOLANA_PROVER_URL='http://127.0.0.1:3001')
+    with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        try:
+            readable, _, _ = select.select([proc.stdout], [], [], 40)
+            check(readable, 'Worker startup timed out')
+            line = os.read(proc.stdout.fileno(), 1024).decode('ascii')
+            ready = re.fullmatch(r'READY door=127\.0\.0\.1:(\d{1,5}) wallet=([0-9a-f]{64}) address=([0-9a-f]{198})\n', line)
+            check(ready and proc.poll() is None, 'Worker did not start')
+            check(ready[2] == doc['worker_wallet'] and ready[3] == doc['worker_address'],
+                  'Unexpected worker identity')
+            yield int(ready[1])
+            check(proc.poll() is None, 'Worker stopped unexpectedly')
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+def ask(port, path, body=None):
+    check(path in ('/status', '/register', '/opening'), 'Unexpected worker request')
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=40)
+    try:
+        if body is None:
+            connection.request('GET', path)
+        else:
+            connection.request('POST', path, json.dumps(body), {'Content-Type': 'application/json'})
+        response = connection.getresponse()
+        data = response.read(4097)
+        check(response.status == 200 and len(data) <= 4096, 'Unexpected worker HTTP response')
+        answer = json.loads(data)
+        check(isinstance(answer, dict), 'Unexpected worker JSON')
+        return answer
+    except (OSError, ValueError, http.client.HTTPException):
+        raise vm.CheckFailed('Worker request failed at ' + path) from None
+    finally:
+        connection.close()
+
+
+def status(port, orders, addresses):
+    answer = ask(port, '/status')
+    expected = dict(markets=1, open=0, orders=orders, leaves=orders + 2, addresses=addresses,
+                    asked=0, unread=0, set_aside=0, pool_proofs=0, wallet=0)
+    check(answer.get('said') == 'STATUS', 'Expected worker status')
+    for field, value in expected.items():
+        check(answer.get(field) == str(value), 'Unexpected worker status field ' + field)
+    check(int(answer['read']) > 0, 'Worker did not read any instructions')
+    return answer
+
+
+def place(run, doc, n):
+    amount = (400_000_000, 100_000_000)[n-1]
+    ix = instruction(doc['buy' + str(n)])
+    expected = [vm.rw(vm.TREE), vm.sign(vm.USER), vm.ro(vm.RING), vm.ro(vm.POOL), vm.ro(vm.SYSTEM), vm.rw(vm.CUSTODY)]
+    check(ix.program_id == vm.GHOST and ix.accounts == expected and len(ix.data) == 317
+          and ix.data[:6] == bytes([2, 18, 1, 0, 1, 0]) and ix.data[70:78] == vm.le(amount)
+          and ix.data[78:110] != bytes(32) and ix.data[159:161] == vm.le(156, 2),
+          'Unexpected worker order instruction')
+    balance = run.vm.get_balance
+    before, held = balance(vm.USER), balance(vm.CUSTODY)
+    row = run.send(f'Worker buy {n}', vm.BUDGET, ix, evidence=(vm.POOL_CALL,))
+    check(balance(vm.USER) + amount + row.fee() == before and balance(vm.CUSTODY) == held + amount,
+          'Worker buy deposit accounting mismatch')
+    vm.Trial.verify_tree(run, n+1, n+2, bytes.fromhex(doc['root' + str(n)]))
+
+
+def exercise(run, doc):
+    from validator import check_isolation
+    check_isolation()
+    check(run.vm.verified and run.vm.receipts and not Path('/mnt/c').exists(), 'Expected isolated worker ledger')
+    try:
+        with tempfile.TemporaryDirectory(dir='/tmp', prefix='worker-') as name:
+            root = Path(name)
+            with os.fdopen(os.open(root / 'identity', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as stream:
+                stream.write(bytes([83] * 32).hex())
+            for folder in ('market', 'refund'):
+                (root / folder).mkdir(mode=0o700)
+            record = root / 'state/record.bin'
+            mint = Pubkey.create_with_seed(vm.USER, '44' * 16, vm.TOKEN)
+            market, _ = Pubkey.find_program_address([b'ghost-v49-market', bytes(mint)], vm.GHOST)
+            vault = vm.pool_pda(b'spl_asset_vault', bytes(mint))
+            protected = {k: run.vm.get_account(k) for k in (market, mint, vault, vm.RING)}
+            first = run.vm.receipts[0].slot
+            prior, good = None, None
+            for n in range(3):
+                with worker(root, doc, first) as port:
+                    if n == 0:
+                        status(port, 0, 1)
+                        for _ in range(2):
+                            answer = ask(port, '/register', {'address': doc['worker_address']})
+                            check(answer == {'said': 'REGISTERED', 'orders_read': '0'}, 'Worker registration failed')
+                        status(port, 0, 2)
+                    else:
+                        # Check exact recovery before the first request can advance the record.
+                        check(record.read_bytes() == good, 'Worker failed to recover the complete record prefix')
+                        check(status(port, n, 3) == prior, 'Worker restart changed pending order state')
+                    answer = ask(port, '/opening', {'market': bytes(mint).hex()})
+                    check(answer.get('said') == 'NOT-READY' and 'instructions' not in answer
+                          and answer.get('why', '').startswith('the_circuit_tool_did_not_start'),
+                          'Worker did not reach the deliberately unavailable proving step')
+                    check(not any((root / 'state').rglob('*.json')), 'Opening witness left behind')
+                    if n < 2:
+                        place(run, doc, n+1)
+                        prior = status(port, n+1, 3)
+                        check(status(port, n+1, 3) == prior, 'Worker counted an order twice')
+                    check(all(run.vm.get_account(k) == v for k, v in protected.items()),
+                          'Worker changed ECHO, token custody or ring state')
+                good = record.read_bytes()
+                check(len(good) > 45, 'Empty worker record')
+                if n == 0:
+                    with record.open('ab') as stream:
+                        stream.write(bytes([9, 0, 0]))
+                print(f'Worker pass {n+1} completed with {min(2, n+1)} pending orders.', flush=True)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        raise vm.CheckFailed('Isolated worker exercise failed') from None

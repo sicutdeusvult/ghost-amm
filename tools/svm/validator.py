@@ -336,7 +336,7 @@ def startup_diagnostics(work, status, *, launch_errno=None):
 
 def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False,
              work_root=None):
-    check(mode in ('orders', 'atomic', 'creation', 'startup') and (opening is None or mode == 'creation'),
+    check(mode in ('orders', 'atomic', 'creation', 'startup', 'worker') and (opening is None or mode == 'creation'),
           'Unexpected local scenario')
     orders, roots = fixture
     with tempfile.TemporaryDirectory(prefix='ghost-agave-', dir=work_root) as name:
@@ -366,7 +366,12 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                             slots_advanced=True, transactions_sent=0, release='BLOCKED')
             run = Run(node, orders)
             run.initialize()
-            if mode == 'creation':
+            if mode == 'worker':
+                from worker_service import exercise
+                fixture = json.loads(vm.load(Path('/tmp/worker-fixture.json'), 16384, None))
+                launch(run, worker_deposit=fixture['deposit'])
+                exercise(run, fixture)
+            elif mode == 'creation':
                 launch(run)
                 if opening is not None:
                     from opening import open_echo
@@ -387,7 +392,7 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                 if not isinstance(exc, vm.CheckFailed):
                     raise vm.CheckFailed('Validator startup or process check failed') from None
                 raise
-            if opening is not None:
+            if opening is not None or mode == 'worker':
                 raise  # Never echo the validator console in the operator rehearsal.
             for path in [work / 'console', ledger / 'validator.log']:
                 if path.is_file():

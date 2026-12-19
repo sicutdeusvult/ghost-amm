@@ -15,6 +15,7 @@ f = runpy.run_path(str(HERE / 'fresh.py'))
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import echo
+import worker_control
 
 
 class FreshChecks(unittest.TestCase):
@@ -117,6 +118,34 @@ class FreshChecks(unittest.TestCase):
                 self.assertEqual([x.args[3] for x in prover.call_args_list], list('mmmr'))
                 echo.check_statements(third, False, digest)
                 self.assertFalse(list(third.rglob('synthetic.json')))
+
+    def test_worker_separate_build_and_rejection(self):
+        stage = self.root / 'worker'
+        worker_control.stage_sources(ROOT, stage)
+        self.assertTrue((stage / 'engine/host/src/bin/ghost-service.rs').is_file())
+        self.assertTrue((stage / 'engine/host/tests/worker_fixture.rs').is_file())
+        self.assertFalse((stage / 'projects').exists())
+        for item in ('xark', 'projects'):
+            (stage / item).mkdir()
+            with patch('subprocess.run') as child, self.assertRaises(SystemExit):
+                worker_control.exercise_ci(ROOT, stage, self.root, self.root, self.root)
+            child.assert_not_called()
+            (stage / item).rmdir()
+
+    def test_worker_needs_both_distinct_order_receipts(self):
+        rows = [dict(signature=str(i), label='setup', code=None, slot=70+i, units=19000) for i in range(15)]
+        for i, code in ((1, 7003), (10, 1), (12, 1)):
+            rows[i]['code'] = code
+        rows[13]['label'], rows[14]['label'] = 'Worker buy 1', 'Worker buy 2'
+        report = dict(mode='worker', transactions=rows, finalized=len(rows))
+        value = worker_control.verdict(report)
+        self.assertEqual((value['pending_orders'], value['fills'], value['release']), (2, 0, 'BLOCKED'))
+        for key, wrong in [('label', 'Worker buy 1'), ('slot', 83), ('signature', '13'),
+                           ('code', 1), ('units', 0), ('units', 200001)]:
+            with patch.dict(rows[14], {key: wrong}), self.assertRaises(SystemExit):
+                worker_control.verdict(report)
+        with patch.dict(report, {'finalized': 14}), self.assertRaises(SystemExit):
+            worker_control.verdict(report)
 
     def test_echo_public_sources_and_isolation(self):
         stage = self.root / 'stage'
@@ -313,6 +342,8 @@ def public_control():
         echo.check_harness(stage / 'fresh')
         f['stage_spr'](stage, temp / 'spr')
         echo.execute(stage, runtime, True)
+        print('Checking pending orders with a new Agave ledger and two worker restarts.', flush=True)
+        worker_control.exercise_ci(ROOT, stage, runtime, temp / 'fresh-registry/registry', Path(td) / 'build')
         dest = temp / 'echo-artifact'
         dest.mkdir(mode=0o700)
         (stage / 'fresh').rename(dest / 'fresh')

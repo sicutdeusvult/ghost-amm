@@ -146,7 +146,7 @@ def cargo_progress(log, build, packages, started):
                 log_markers=[label for label, pattern in markers.items() if re.search(pattern, data)])
 
 
-def compile_host(stage, registry, build):
+def compile_host(stage, registry, build, *, worker_control=False):
     source = stage / 'engine/host/src/core.rs'
     raw = source.read_bytes()
     marker = b'const RING:[u8;32]=[84;32];'
@@ -159,7 +159,7 @@ def compile_host(stage, registry, build):
         version = run(BASE + ['--ro-bind', rust, '/rust', '--', '/rust/bin/' + binary, '--version'],
                       ENV, (binary + ' 1.98.1 ').encode(), 'Expected Rust 1.98.1.')
         need(version.startswith((binary + ' 1.98.1 ').encode()), 'Unexpected Rust version.')
-    (build / 'cargo/registry').mkdir(parents=True)
+    (build / 'cargo/registry').mkdir(parents=True, exist_ok=worker_control)
     mounts = ['--ro-bind', rust, '/rust', '--ro-bind', stage / 'engine', '/engine',
               '--bind', build, '/build']
     for name in ('index', 'cache'):
@@ -168,8 +168,11 @@ def compile_host(stage, registry, build):
                CARGO_TARGET_DIR='/build/target', CARGO_NET_OFFLINE='true', CARGO_INCREMENTAL='0',
                CARGO_PROFILE_RELEASE_OPT_LEVEL='0', CARGO_PROFILE_RELEASE_DEBUG='0',
                CARGO_PROFILE_RELEASE_STRIP='debuginfo')
+    targets = ('worker_fixture',) if worker_control else ('fresh', 'sdk_proofs')
     cmd = BASE + mounts + ['--chdir', '/engine/host', '--', 'cargo', 'test', '--frozen',
-                           '--release', '--no-run', '--jobs', '2', '--test', 'fresh', '--test', 'sdk_proofs']
+                           '--release', '--no-run', '--jobs', '2']
+    for name in targets:
+        cmd += ['--test', name]
     lock = (stage / 'engine/host/Cargo.lock').read_bytes()
     packages = set(re.findall(rb'(?m)^name = "([A-Za-z0-9_-]+)"$', lock))
     started = time.monotonic()
@@ -192,12 +195,16 @@ def compile_host(stage, registry, build):
         finally:
             if proc.poll() is None:
                 proc.kill()
-    for name in ('fresh', 'sdk_proofs'):
+    for name in targets:
         matches = [p for p in (build / 'target/release/deps').glob(name + '-*')
                    if p.is_file() and os.access(p, os.X_OK)]
         need(len(matches) == 1, 'Missing test executable.')
         shutil.copyfile(plain(matches[0]), stage / name)
         (stage / name).chmod(0o500)
+    if worker_control:
+        # Cargo builds the package binary alongside its integration tests.
+        shutil.copyfile(plain(build / 'target/release/ghost-service'), stage / 'ghost-service')
+        (stage / 'ghost-service').chmod(0o500)
 
 
 # Ordered Rust public statements from separate deterministic synthetic runs.
