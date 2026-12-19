@@ -2,10 +2,20 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**V70 rehearsal for 0944461.** The [operator report](evidence/worker-0944461-v70.json)
+matches all 23 expected summary fields and the [published hashes](evidence/worker-0944461.json).
+The local validator finalized 25 synthetic transactions, including three
+expected rejections. The worker recovered the original sell without sending
+another transaction. Independent ledger review remains open.
+
+**Staging.** The [Render monitor](../deployments/settlement/README.md) passed
+exclusive locking and scratch I/O. The production guard rejected its managed
+subdirectory. Settlement stays disconnected.
+
 **Worker candidate and live terminal.** The [Recovery tab](https://privacycash.fun/ghost-amm#recovery)
 compares the operator's interrupted sell with a separate withheld deposit control.
 The [new worker](../ops/settlement/CANDIDATE.md) authenticates its local API and
-records the signed transaction's digest before submitting. In the [candidate job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616),
+records the signed transaction's digest before submitting. In the [candidate job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50487188843/job/155781678699),
 the first deposit survived a lost confirmation. The second reached finality with matching
 bytes. A third was withheld until its blockhash expired. All 15 submitted transactions
 finalized, including three expected rejections. This job exercised no V70 fills.

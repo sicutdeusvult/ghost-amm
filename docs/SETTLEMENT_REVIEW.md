@@ -8,6 +8,11 @@ order entry.
 
 ## Candidate and scope
 
+- The [0944461 operator report](evidence/worker-0944461-v70.json) matches all
+  23 expected summary fields and the [candidate artifact hashes](evidence/worker-0944461.json).
+  Independently verify the 25 transaction receipts, including the original
+  interrupted sell, and match the six settlement proofs to the ledger.
+  The public 15-transaction deposit control covers a separate scenario.
 - Review the [isolated worker candidate](../ops/settlement/CANDIDATE.md), including
   its staged source replacements. Compare the archived build and candidate
   separately. Test loss of the sender, local volume and confirmation at each

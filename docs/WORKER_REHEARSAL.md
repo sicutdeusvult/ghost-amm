@@ -5,9 +5,18 @@
 access the original V70 proving projects. A successful public job and an
 operator run answer different questions.
 
+## Candidate 0944461
+
+The [operator's V70 report](evidence/worker-0944461-v70.json) records a
+successful local rehearsal with the [candidate binaries](evidence/worker-0944461.json).
+All 23 summary fields match the interruption test, including six settlement
+proofs and zero new submissions on recovery. The [candidate notes](../ops/settlement/CANDIDATE.md#result-for-0944461)
+distinguish this report from the public deposit control. Independent ledger
+replay remains pending.
+
 The [second operator run](INTERRUPTION.md) stopped the worker during the
 sell and recovered the original transaction without a retry. The
-[new summary](evidence/worker-6b5be48.json) preserves the accounting below.
+[earlier summary](evidence/worker-6b5be48.json) preserves the accounting below.
 See the [independent review packet](SETTLEMENT_REVIEW.md) for production
 requirements.
 

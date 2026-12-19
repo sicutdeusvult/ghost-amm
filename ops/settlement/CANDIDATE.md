@@ -11,8 +11,9 @@ requires an independently trusted checkpoint, the writer locks and a complete
 four-file service record. It restores to quarantine only.
 
 Staging now uses [scoped witness files](host/witness.rs) and syncs the
-interrupted sell archive before releasing the test hold. The updated build passed the synthetic
-worker tests. It still needs a fresh V70 rehearsal. The earlier
+interrupted sell archive before releasing the test hold. The operator reported
+a successful isolated V70 rehearsal for [0944461](#result-for-0944461). Independent
+review and replay remain open. The earlier
 [634f3b0 results](../../docs/evidence/worker-634f3b0.json) apply to that build alone.
 
 ## What runs
@@ -28,14 +29,29 @@ worker tests. It still needs a fresh V70 rehearsal. The earlier
 
 The public validator job tests a synthetic deposit interrupted after submission, an uninterrupted deposit through byte-checked finality, and a third submission withheld until expiry. It checks the Rust sender's pending record both before handoff and after process death. It also exercises the authenticated listener, state recovery and an independent in-memory model. The public validator does not execute V70 settlements.
 
-The [operator report](../../docs/INTERRUPTION.md) covers the earlier build. Reproduce the full sell and refund sequence with the exact candidate binaries on an isolated ledger before attributing the result to this code. Only the disposable harness can clear its test hold after comparing the finalized sell and checking balances, notes and proofs.
+The [earlier interruption run](../../docs/INTERRUPTION.md) provides the baseline for the candidate comparison. Only the disposable harness can clear its test hold after comparing the finalized sell and checking balances, notes and proofs.
 
 The [storage probe](README.md) and [pilot limits](LIMITS.md) are separate supervisor components. They do not enforce a production cap in this build. The next review must cover durable restore, live admission, signer custody, a supported prover for all four keys, exact-build validator evidence and independent sign-off. See [the review scope](../../docs/SETTLEMENT_REVIEW.md).
 
 
 ## Result for 0944461
 
-The public validator recorded 15 finalized transactions and two worker restarts.
+The [V70 operator report](../../docs/evidence/worker-0944461-v70.json) records
+25 finalized synthetic transactions, including three expected rejections.
+The operator reported six settlement proofs, two fills, graduation, two
+worker restarts and a refund of 100,000,000 test lamports. After sell
+confirmation was interrupted, the worker matched the original sell to its
+saved intent and submitted nothing on restart. The two duplicate fee claims
+produced no additional payments.
+
+All 23 summary fields match the [checker](v70_result.py). The manifest,
+archive and binary digests match the candidate record. The summary contains
+no receipts or signed attestation. Independent reviewers still need to
+replay the ledger. The [reproduction guide](V70_RESULT.md) explains the
+limits of this evidence.
+
+The separate [public deposit control](../../docs/evidence/worker-0944461.json)
+recorded 15 finalized transactions and two worker restarts.
 It recovered a torn journal, reconciled an interrupted deposit and confirmed
 that a withheld deposit expired without changing its accounts. Two orders
 remained pending. There were zero settlement proofs and zero fills. The gnark

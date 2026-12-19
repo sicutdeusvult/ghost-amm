@@ -72,6 +72,16 @@ class Results(unittest.TestCase):
             self.assertEqual(v.EXPECTED[key], value)
             self.assertIs(type(value), type(v.EXPECTED[key]))
 
+    def test_published_operator_summary_matches_candidate(self):
+        # Compare the public projection only. This cannot attest to the underlying ledger.
+        report = (ROOT / 'docs/evidence/worker-0944461-v70.json').read_text()
+        v.exact(report, dict(schema=1, evidence='operator_report', source=CONTROL['source'],
+                             sha256=CONTROL['sha256'], independently_verified=False, release='BLOCKED',
+                             supplied_archive_sha256=CONTROL['sha256']['ghost-worker-linux-x86_64.zip'],
+                             summary=v.EXPECTED))
+        self.assertEqual(CONTROL['workerControl']['finalized'], 15)
+        self.assertEqual(CONTROL['workerControl']['settlement_proofs'], 0)
+
     def test_gnark_shape_matches_pinned_diagnostic(self):
         expected = v.gnark_report()
         for name, row in expected['keys'].items():

@@ -3,7 +3,9 @@
 The [validator](v70_result.py) runs offline on the operator's machine. It recognizes
 the [0944461 candidate](../../docs/evidence/worker-0944461.json) only. It does
 not execute the archive. The included tests generate **simulated transcripts**.
-There is no claim of a new V70 run in this document.
+The [operator report](../../docs/evidence/worker-0944461-v70.json) records
+the 25-transaction result for the original candidate. It contains no
+`harness` field, so it does not establish that the updated WSL launcher ran.
 
 ## Collect and check on the original machine
 

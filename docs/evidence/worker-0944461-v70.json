@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "evidence": "operator_report",
+  "source": "0944461f86e727a3647919d13a6946512548d1f8",
+  "sha256": {
+    "docs/review.sha256": "0554807a92e842bbd0c1ca4c2625b20b11d24c25b7bca2e723304c1cec629269",
+    "ghost-worker-linux-x86_64.zip": "e74a2db490b206f2f3bc87a3cd32bddd622fa7d343819b2cf5f0c892550930ea",
+    "ghost-service": "8128a2bc4a3755a66b48684178e0f396568559e89aba37b03db0ff58ce6f638d",
+    "worker_fixture": "0b08c2c39e61b8e1b9cde11f92687c6937ca1dd08bb056d0386a2b89e937c314"
+  },
+  "supplied_archive_sha256": "e74a2db490b206f2f3bc87a3cd32bddd622fa7d343819b2cf5f0c892550930ea",
+  "summary": {
+    "synthetic": true,
+    "validator_executed": true,
+    "finalized": 25,
+    "expected_rejections": 3,
+    "settlement_proofs": 6,
+    "release": "BLOCKED",
+    "worker_restarts": 2,
+    "sell_confirmation_interrupted": true,
+    "original_sell_reconciled": true,
+    "sell_intent_matched": true,
+    "restart_submissions": 0,
+    "worker_transactions": 5,
+    "market_version": 5,
+    "graduated": true,
+    "fills": 2,
+    "creator_fee_lamports": 1341348333,
+    "platform_fee_lamports": 3129812778,
+    "seller_exit_lamports": 27995459653,
+    "creator_exit_lamports": 670674166,
+    "duplicate_claims_rejected": 2,
+    "refunded_lamports": 100000000,
+    "leaves": 24,
+    "gnark_version_warning": true
+  },
+  "independently_verified": false,
+  "release": "BLOCKED"
+}
