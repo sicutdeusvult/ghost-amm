@@ -2,6 +2,19 @@
 
 **Isolated ledgers only.** This candidate refuses mainnet genesis and sends only to a numeric loopback URL. Leave funded order entry closed. A governance change cannot enable this build.
 
+## Pre-activation checks
+
+The [observer](OBSERVER.md) compares finalized program images, ring and pool
+policy on two public providers. Its [monitor](monitor/README.md) runs without
+a wallet and cannot activate settlement. The [encrypted restore drill](RESTORE.md)
+requires an independently trusted checkpoint, the writer locks and a complete
+four-file service record. It restores to quarantine only.
+
+Staging now uses [scoped witness files](host/witness.rs) and syncs the
+interrupted sell archive before releasing the test hold. Both changes require
+a new candidate binary and fresh V70 rehearsal. The archived results below
+still refer to the specific version named in each record.
+
 ## What runs
 
 [Staging](../../tools/proof-review/worker_control.py) verifies the archived host, copies the replacement [service](host/service.rs) and [listener](host/door.rs), and replaces the old RPC sender with [delivery.rs](host/delivery.rs). It also clears the proof subprocess environment and removes the input after the proving command returns. This keeps the original build reproducible. Compiling the archived host directly does not exercise these changes.

@@ -142,7 +142,9 @@ def _checked(mount, volume_id, minimum_bytes, mode):
         if mode == "initial":
             require(not names, "initial_state_exists")
         else:
-            require({"record.bin", "journal.tsv"} <= names <= STATE, "restore_inventory")
+            # A restored worker compares both snapshots against its replay.
+            # An empty snapshot is valid, a missing snapshot is not.
+            require(names == STATE, "restore_inventory")
             for name in names:
                 fd = local(work, name)
                 if name in ("record.bin", "journal.tsv"):

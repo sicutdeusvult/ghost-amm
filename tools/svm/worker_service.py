@@ -1,5 +1,6 @@
 """Worker transport for the isolated ECHO validator and its public CI control."""
 from contextlib import contextmanager
+import fcntl
 import http.client
 from hashlib import sha256
 import json
@@ -7,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import select
+import stat
 import subprocess
 import tempfile
 import time
@@ -56,6 +58,36 @@ def verify_pending(directory, genesis, name, raw, height=None):
           and (height is None or pending['last_valid_block_height'] == height),
           'Submitted bytes do not match durable sender intent')
     return pending
+
+
+def archive_reconciled(directory, expected, wire_digest):
+    """Disposable sell test only, called after the independent finalized-ledger checks."""
+    check(re.fullmatch('[0-9a-f]{64}', wire_digest) and 0 < len(expected) <= 2048,
+          'Invalid sale archive inputs')
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        pending = 'pending.json'
+        src = os.open(pending, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        try:
+            meta = os.fstat(src)
+            check(stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1
+                  and stat.S_IMODE(meta.st_mode) == 0o600 and meta.st_uid == os.geteuid()
+                  and meta.st_size == len(expected) and os.read(src, 2049) == expected
+                  and json.loads(expected)['wire_sha256'] == wire_digest,
+                  'Pending sell record changed')
+            archive = 'finalized-' + wire_digest + '.json'
+            os.link(pending, archive, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            check(os.path.samestat(meta, os.stat(archive, dir_fd=fd, follow_symlinks=False)),
+                  'Unexpected sell archive')
+            # Any failure aborts the rehearsal before a new worker starts.
+            os.fsync(fd)
+            os.unlink(pending, dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            os.close(src)
+    finally:
+        os.close(fd)
 
 
 @contextmanager

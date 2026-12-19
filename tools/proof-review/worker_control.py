@@ -26,6 +26,7 @@ HOST = {
 
 
 OVERLAY = {
+    'witness.rs': '54d7784fe8fe2aa54d1fbd035c20026cd047645e15e834dd45abdfe045e76fe6',
     'door.rs': '1ad326d5f8b44a1a4fb6f1a2fb431c7391671df9b04e3473e95220ebb7001bf5',
     'service.rs': '25eecc1fe2871e6b01d6b8113f9aeb48bf937d8bc2e7f251904bebfdc5629078',
     'delivery.rs': '2ad49a036d2f32c3c1843b43d0f221feb21c6098974702fa6c4e05c45210641f',
@@ -59,14 +60,12 @@ def stage_sources(root, dest):
     node.write_text(raw)
     core = src / 'core.rs'
     raw = core.read_text()
-    # Remove private inputs immediately on return from prove, even if export fails.
-    proof = raw.index('    if let Err(why)=run(&["prove"')
-    export = raw.index('    run(&["export"', proof)
-    end = raw.index('    // The witness holds every private', export)
-    after = raw.index('    let wire=fs::read(export', end)
-    raw = (raw[:proof] + '    let result=run(&["prove".as_ref(),"--inputs".as_ref(),json.as_os_str(),"--out".as_ref(),proofs.as_os_str()]);\n'
-           + '    if let Err(err)=fs::remove_file(&json) { assert!(result.is_err() && err.kind()==std::io::ErrorKind::NotFound, "witness removal failed"); } result?;\n' + raw[export:end] + raw[after:])
-    raw = raw.replace('std::process::Command::new(xark).args(args)', 'std::process::Command::new(xark).env_clear().env("PATH","/usr/bin:/bin").env("HOME","/tmp").args(args)')
+    # Stage the scoped, exclusive witness writer without changing the historical gate.
+    start = raw.index('/// One application proof, made by the sealed circuit tool')
+    end = raw.index('// ---', start)
+    need(raw.count('fn application_proof(') == 1 and 'fn application_proof(' in raw[start:end],
+         'Unexpected historical proof driver.')
+    raw = raw[:start] + 'include!("witness.rs");\n\n' + raw[end:]
     core.write_text(raw)
     f.checked(HERE / 'worker_fixture.rs', 'daa11064319ab1e7d3558d9876accbda18eb640c1e6286a92eef0522a6901fa9',
               dest / 'engine/host/tests/worker_fixture.rs')
@@ -193,7 +192,8 @@ def inside():
     try:
         with gate['active_prover'](Path('/spr'), audit, helper) as warning:
             if mode == 'worker':
-                for suite, count in [('control_tests::', 4), ('durable_storage::', 6), ('delivery_tests::', 2)]:
+                for suite, count in [('control_tests::', 4), ('durable_storage::', 6), ('delivery_tests::', 2),
+                                     ('witness_tests::', 4)]:
                     check = subprocess.run([runtime / 'worker_fixture', suite, '--test-threads=1'],
                                            env=dict(env, HOME='/tmp', TMPDIR='/tmp'),
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

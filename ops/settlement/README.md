@@ -81,9 +81,10 @@ after a remount and on a separate restored copy before approving storage.
 5. After independent reconciliation, provision an approved restore copy
    on a fenced volume with a fresh identifier. Repeat the probe using
    `--mode restore`. There is no automatic marker reset. Restore mode
-   requires nonempty `record.bin` and `journal.tsv`, accepts
-   `addresses.txt` and `claims.txt` where present, and refuses extra
-   files. All must be regular service-owned 0600 files with one link.
+   requires exactly four files. Both `record.bin` and `journal.tsv` must
+   be nonempty. The worker checks `addresses.txt` and `claims.txt`
+   against replay, so both snapshots must exist even when empty.
+   All must be regular service-owned 0600 files with one link.
    Compare all four with the approved backup inventory and verify their
    contents separately. The guard checks shape only.
 

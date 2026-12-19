@@ -1,5 +1,7 @@
 """Offline checks for the Agave fixture, safety boundaries and receipt verification."""
 import json
+import fcntl
+import os
 from hashlib import sha256
 from pathlib import Path
 import tempfile
@@ -9,6 +11,62 @@ from unittest.mock import Mock, patch
 import validator as v
 
 vm = v.vm
+
+
+class ReconciledArchive(unittest.TestCase):
+    def setUp(self):
+        from worker_service import archive_reconciled
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.directory = Path(folder.name)
+        self.pending = self.directory / 'pending.json'
+        self.digest = sha256(b'synthetic sale').hexdigest()
+        self.archive = self.directory / ('finalized-' + self.digest + '.json')
+        self.original = json.dumps(dict(wire_sha256=self.digest)).encode()
+        self.pending.write_bytes(self.original)
+        self.pending.chmod(0o600)
+        self.complete = lambda: archive_reconciled(self.directory, self.original, self.digest)
+
+    def test_archive_synced_before_removing_hold(self):
+        events = []
+        sync = os.fsync
+        def watch(fd):
+            events.append((self.pending.exists(), self.archive.exists()))
+            sync(fd)
+        with patch.object(os, 'fsync', side_effect=watch):
+            self.complete()
+        self.assertEqual(events, [(True, True), (False, True)])
+        self.assertEqual(self.archive.read_bytes(), self.original)
+
+    def test_failed_first_sync_keeps_both_and_refuses_retry(self):
+        with patch.object(os, 'fsync', side_effect=OSError), self.assertRaises(OSError):
+            self.complete()
+        self.assertTrue(self.pending.samefile(self.archive))
+        with self.assertRaises(vm.CheckFailed):
+            self.complete()
+
+    def test_reject_changed_record_or_archive_collision(self):
+        self.pending.write_bytes(self.original + b' ')
+        with self.assertRaises(vm.CheckFailed):
+            self.complete()
+        self.assertFalse(self.archive.exists())
+        self.pending.write_bytes(self.original)
+        self.archive.write_bytes(b'prior')
+        with self.assertRaises(FileExistsError):
+            self.complete()
+        self.assertEqual(self.pending.read_bytes(), self.original)
+        self.assertEqual(self.archive.read_bytes(), b'prior')
+
+    def test_writer_holds_the_delivery_directory(self):
+        fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                self.complete()
+        finally:
+            os.close(fd)
+        self.assertTrue(self.pending.exists())
+        self.assertFalse(self.archive.exists())
 
 
 class ConfirmationLoss(unittest.TestCase):

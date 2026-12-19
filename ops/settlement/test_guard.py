@@ -109,6 +109,33 @@ class GuardTests(VolumeFixture, unittest.TestCase):
         with self.assertRaisesRegex(guard.Hold, "restore_inventory"), guard.reserve_writer(*restore):
             self.fail()
 
+    def test_restore_requires_both_snapshots_even_when_empty(self):
+        self.isolated()
+        restore = (*self.args[:3], "restore")
+        for name in ("record.bin", "journal.tsv"):
+            path = self.work / name
+            path.write_bytes(b"synthetic shape check only")
+            path.chmod(0o600)
+        for names in [(), ("addresses.txt",), ("claims.txt",)]:
+            with self.subTest(present=names):
+                for name in names:
+                    (self.work / name).touch(mode=0o600)
+                with self.assertRaisesRegex(guard.Hold, "restore_inventory"), guard.reserve_writer(*restore):
+                    self.fail()
+                self.assertFalse((self.base / guard.PENDING).exists())
+                for name in names:
+                    (self.work / name).unlink()
+        for name in ("addresses.txt", "claims.txt"):
+            (self.work / name).touch(mode=0o600)
+        with guard._checked(*restore):
+            pass
+        for name in ("record.bin", "journal.tsv"):
+            path = self.work / name
+            path.write_bytes(b"")
+            with self.assertRaisesRegex(guard.Hold, "empty_state"), guard.reserve_writer(*restore):
+                self.fail()
+            path.write_bytes(b"synthetic shape check only")
+
     def test_child_keeps_lock_then_crash_still_blocks_retry(self):
         self.isolated()
         with guard.reserve_writer(*self.args) as lock:
