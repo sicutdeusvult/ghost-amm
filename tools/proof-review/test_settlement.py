@@ -94,7 +94,7 @@ class SettlementTests(unittest.TestCase):
         result = worker.settled(report)
         self.assertEqual((result['release'], result['settlement_proofs']), ('BLOCKED', 6))
         for field in summary:
-            with patch.dict(summary, {field:0}), self.assertRaises(SystemExit):
+            with patch.dict(summary, {field: int(not summary[field])}), self.assertRaises(SystemExit):
                 worker.settled(report)
         for field, value in [('signature','21'), ('label','skip'), ('code',1), ('units',0), ('slot',85)]:
             with patch.dict(rows[-1], {field:value}), self.assertRaises(SystemExit):

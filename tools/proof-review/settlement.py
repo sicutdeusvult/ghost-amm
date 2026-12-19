@@ -70,8 +70,10 @@ def install(archive, pins, target):
 
 
 def modules(root, runtime):
-    for name in ('worker_service.py', 'settle.py'):
+    for name in ('worker_service.py', 'settle.py', 'lost_confirmation.py'):
         shutil.copyfile(root / 'tools/svm' / name, runtime / 'tools/svm' / name)
+    for name in ('guard.py', 'intent.py'):
+        shutil.copyfile(root / 'ops/settlement' / name, runtime / 'tools/svm' / name)
     for name in ('worker_control.py', 'worker_xark.py'):
         shutil.copyfile(HERE / name, runtime / name)
     (runtime / 'worker_xark.py').chmod(0o500)

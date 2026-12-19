@@ -36,7 +36,7 @@ def stage_sources(root, dest):
     for name, digest in HOST.items():
         relative = Path('engine/host/src') / name
         f.checked(root / relative, digest, dest / relative)
-    f.checked(HERE / 'worker_fixture.rs', '7e19c7fd71047dc40c7df704e14521221a2c98c8649632d2655dd655289dfd2e',
+    f.checked(HERE / 'worker_fixture.rs', '0ef32b6ef83a677f19ec7f2ec7de5b6eaaad38af05defe0fb8850714a93f667d',
               dest / 'engine/host/tests/worker_fixture.rs')
     tests = dest / 'engine/host/tests'
     for name, digest in FLOW.items():
@@ -82,14 +82,15 @@ def verdict(report):
          and rows[12]['slot'] < rows[13]['slot'] < rows[14]['slot'],
          'Pending worker order receipts missing or out of sequence.')
     return dict(synthetic=True, finalized=15, worker_restarts=2, pending_orders=2,
-                unread_orders=0, torn_tail_recovered=True, settlement_proofs=0,
+                unread_orders=0, torn_tail_recovered=True, deposit_sender_interrupted=True, settlement_proofs=0,
                 fills=0, release='BLOCKED')
 
 
 LABELS = ['Fund worker', 'Worker opening', 'Buy deposit', 'Worker buy fill', 'Sell order',
           'Worker sell fill', 'Worker creator claim', 'Worker platform claim',
           'Seller SOL withdrawal', 'Creator SOL withdrawal', 'Expired deposit', 'Worker refund']
-EXPECTED = dict(worker_restarts=1, worker_transactions=5, market_version=5, graduated=True, fills=2,
+EXPECTED = dict(worker_restarts=2, sell_confirmation_interrupted=True, original_sell_reconciled=True,
+                sell_intent_matched=True, restart_submissions=0, worker_transactions=5, market_version=5, graduated=True, fills=2,
                 creator_fee_lamports=1341348333, platform_fee_lamports=3129812778,
                 seller_exit_lamports=27995459653, creator_exit_lamports=670674166,
                 duplicate_claims_rejected=2, refunded_lamports=100000000, leaves=24)
@@ -103,7 +104,8 @@ def settled(report):
          and [r['label'] for r in rows[13:]] == LABELS
          and all(r['code'] is None and 0 < r['units'] <= 500_000 for r in rows[13:])
          and all(left['slot'] < right['slot'] for left, right in zip(rows[12:], rows[13:]))
-         and report['settlement'] == EXPECTED, 'Unexpected finalized settlement receipts or accounting.')
+         and report['settlement'] == EXPECTED
+         and all(type(report['settlement'][k]) is type(v) for k, v in EXPECTED.items()), 'Unexpected finalized settlement receipts or accounting.')
     return dict(synthetic=True, validator_executed=True, finalized=25, expected_rejections=3,
                 settlement_proofs=6, release='BLOCKED', **report['settlement'])
 

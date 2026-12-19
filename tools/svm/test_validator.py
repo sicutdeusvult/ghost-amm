@@ -11,6 +11,63 @@ import validator as v
 vm = v.vm
 
 
+class ConfirmationLoss(unittest.TestCase):
+    def setUp(self):
+        from lost_confirmation import Cut
+        self.raw = bytes([129, 1, 0]) + bytes(200)
+        self.name = '1' * 64
+        self.ledger = Mock(verified=True)
+        self.ledger.rpc.return_value = self.name
+        self.validate = Mock()
+        self.cut = Cut(self.ledger, self.validate)
+        self.child = Mock(returncode=-9)
+        self.child.poll.return_value = None
+        self.child.wait.return_value = -9
+        self.cut.attach(self.child)
+        self.args = [v.b64(self.raw), dict(encoding='base64', preflightCommitment='confirmed', maxRetries=0)]
+
+    def test_ack_and_first_matching_poll_only(self):
+        self.assertEqual(self.cut.request('sendTransaction', self.args), self.name)
+        self.child.kill.assert_not_called()
+        self.validate.assert_called_once_with(self.raw, self.name)
+        self.cut.request('getSignatureStatuses', [[self.name]])
+        self.child.kill.assert_called_once()
+        self.ledger.rpc.assert_called_once_with('sendTransaction', self.args)
+        self.cut.reconcile(self.name, self.raw)
+        for key, wire in [(self.name, b'other'), ('other', self.raw)]:
+            with self.assertRaises(vm.CheckFailed):
+                self.cut.reconcile(key, wire)
+
+    def test_no_submission_or_wrong_ack(self):
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('getSignatureStatuses', [[self.name]])
+        self.ledger.rpc.return_value = 'wrong'
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', self.args)
+        self.assertIsNone(self.cut.signature)
+        self.child.kill.assert_not_called()
+
+    def test_never_forward_retries_or_unrelated_status(self):
+        self.cut.request('sendTransaction', self.args)
+        for method, params in [('sendTransaction', self.args), ('getSlot', []),
+                               ('getSignatureStatuses', [['unrelated']])]:
+            with self.assertRaises(vm.CheckFailed):
+                self.cut.request(method, params)
+        self.ledger.rpc.assert_called_once()
+        self.child.kill.assert_not_called()
+
+    def test_unknown_ledger_and_bad_wire(self):
+        from lost_confirmation import Cut
+        with self.assertRaises(vm.CheckFailed):
+            Cut(Mock(verified=False), self.validate)
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', [v.b64(b'wrong'), self.args[1]])
+        self.validate.side_effect = vm.CheckFailed('wrong transaction')
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', self.args)
+        self.ledger.rpc.assert_not_called()
+
+
 class ReplayTest(unittest.TestCase):
     def test_startup_redacts_timestamped_log_and_console(self):
         with tempfile.TemporaryDirectory() as name:

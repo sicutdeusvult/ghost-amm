@@ -1,5 +1,6 @@
 """One isolated ECHO market driven by the actual service and disposable signers."""
 from base64 import b64decode
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import rehearse as vm
 from rehearse import check, le, ro, rw, sign
 import validator as v
 from worker_service import ask, worker
+from lost_confirmation import interrupt
 
 BUY = 100_000_000_000
 EXPIRED = 100_000_000
@@ -201,6 +203,12 @@ def delivery(port, node, payer, known, label, version, ledger):
                           'too_little', 'no_address', 'nothing_owed', 'kept_back'):
             reason = 'unknown'
         raise vm.CheckFailed(label + ' failed (' + reason + ')')
+    return collect(node, payer, known, label, version, ledger, match[1])
+
+
+def collect(node, payer, known, label, version, ledger, proof, cut=None):
+    """Read the validator independently of the worker connection."""
+    refund = ledger == 'refund'
     found = v.wait_for(lambda: signatures(node, payer) - known, label + ' signature')
     check(len(found) == 1, 'Expected one new worker signature')
     name = found.pop()
@@ -208,6 +216,8 @@ def delivery(port, node, payer, known, label, version, ledger):
                                                               'maxSupportedTransactionVersion': 1}]), label)
     raw = b64decode(tx['transaction'][0], validate=True)
     ix = signed_instruction(raw, name, payer)
+    if cut is not None:
+        cut.reconcile(name, raw)
     if refund:
         evidence = ('GHOST_V49_REFUND_PROOF_ACCEPTED', vm.POOL_CALL, 'GHOST_V49_REFUND_SETTLED')
     else:
@@ -222,7 +232,7 @@ def delivery(port, node, payer, known, label, version, ledger):
     node.errors[name] = None
     known.add(name)
     print(row.slot, label, 'ok', len(raw), 'bytes', row.units, 'CU', flush=True)
-    return row, ix, match[1]
+    return row, ix, proof
 
 
 def exercise(run, doc):
@@ -364,15 +374,86 @@ def lifecycle(run, doc, root):
     saved = snapshot()
     with record.open('ab') as stream:
         stream.write(bytes([9, 0, 0]))
-    with worker(root, doc, first, settle=True) as port:
+
+    # Only the one-shot intent codec and synced file writes are exercised
+    # here. The private test directory is NOT a qualified persistent mount.
+    import guard
+    import intent
+    volume = os.urandom(16).hex()
+
+    def sale_intent(raw, name):
+        sale = signed_instruction(raw, name, payer)
+        return intent.Intent(bytes(v.Hash.from_string(node.genesis)).hex(), bytes(vm.GHOST).hex(),
+                             bytes(MARKET).hex(), bytes(Signature.from_string(name)).hex(),
+                             sha256(raw).hexdigest(), int.from_bytes(sale.data[34:42], 'little'),
+                             int.from_bytes(sale.data[42:50], 'little'))
+
+    def validate_sale(raw, name):
+        ix = signed_instruction(raw, name, payer)
+        check_door(ix, payer, 3, 1)
+        check(name not in known, 'Repeated worker signature before interruption')
+        item = sale_intent(raw, name)
+        fd = os.open(root, guard.DIR)
+        try:
+            guard.write_synced(fd, guard.PENDING, guard.BARRIER)
+            guard.write_synced(fd, intent.FILE, intent.encode(item, volume))
+            check(intent.read(fd, volume) == item, 'Missing durable sell intent')
+        finally:
+            os.close(fd)
+
+    with interrupt(node, validate_sale) as cut, worker(root, doc, first, settle=True, cut=cut) as port:
         check(record.read_bytes() == prefix and status(port, state) == dict(prior, pool_proofs='0'),
               'Worker failed to recover settled orders from truncated tail')
         check(ask(port, '/work', {}) == {'said': 'WORKED', 'turn': 'idle'}
               and saved == snapshot() and signatures(node, payer) == known,
               'Worker replayed a completed settlement')
         print('Recovered completed buy, reserves and fee ledgers without a new transaction.', flush=True)
-        wallet_step(port, state, 'Sell order', 2, buy_fees)
-        settle(port, 'Worker sell fill', 3, fees)
+        ordered = wallet_step(port, state, 'Sell order', 2, buy_fees)
+        before, funds, custody = at(MARKET), balance(payer), balance(vm.CUSTODY)
+        prefix = record.read_bytes()
+        print('Interrupting sell after send acknowledgement, before confirmation reply.', flush=True)
+        try:
+            ask(port, '/work', {})
+        except vm.CheckFailed:
+            cut.verify()
+        else:
+            raise vm.CheckFailed('Sell completed without the planned interruption')
+
+    # The worker is dead. Do not retry. Reconcile one new signature, exact
+    # bytes, state transition, three spends, and both fee ledgers first.
+    check(record.read_bytes() == prefix, 'Unconfirmed sell already recorded by worker')
+    fd = os.open(root, guard.DIR)
+    try:
+        stored = intent.read(fd, volume)
+    finally:
+        os.close(fd)
+    check(stored == sale_intent(cut.wire, cut.signature), 'Sell intent changed after interruption')
+    name, = re.findall(r'handed_in=(fill-[0-9]+-v2-s[0-9]+)', (root / 'state/journal.tsv').read_text())
+    row, ix, proof = collect(node, payer, known, 'Worker sell fill', 3, '', name, cut)
+    check(name == f"fill-{ordered['leaves']-1}-v2-s{int.from_bytes(ix.data[34:42], 'little')}",
+          'Wrong sell proof identity')
+    check(row.digest == stored.wire_sha256 and stored.first_slot <= row.slot <= stored.last_slot,
+          'Observed sell does not match pending intent')
+    transition(root, proof, before, at(MARKET), ix.data, 3, row.slot)
+    check(balance(payer) + row.fee() + TREE_FEE == funds and balance(vm.CUSTODY) == custody,
+          'Interrupted sell balance mismatch')
+    state = append(row, ix, 3, fees)
+    saved = snapshot()
+    # Do not let the next worker begin while the interrupted sell is only confirmed.
+    v.wait_for(lambda: node.rpc('getSlot', [{'commitment': 'finalized'}]) >= row.slot, 'sell finality', 90)
+    finalized = node.rpc('getTransaction', [row.signature, {'commitment': 'finalized', 'encoding': 'base64',
+                                                            'maxSupportedTransactionVersion': 1}])
+    check(finalized and finalized['slot'] == row.slot and finalized['meta']['err'] is None,
+          'Interrupted sell did not finalize')
+    cut.reconcile(row.signature, b64decode(finalized['transaction'][0], validate=True))
+    with worker(root, doc, first, settle=True) as port:
+        check(status(port, state)['pool_proofs'] == '0' and record.read_bytes().startswith(prefix),
+              'Restart failed to read confirmed sell')
+        check(ask(port, '/work', {}) == {'said': 'WORKED', 'turn': 'idle'}
+              and status(port, state)['pool_proofs'] == '0'
+              and saved == snapshot() and signatures(node, payer) == known,
+              'Worker replayed interrupted settlement')
+        print('Original sell signature and payout reconciled. Restart submitted nothing.', flush=True)
         settle(port, 'Worker creator claim', 4, (0, fees[1]), 'creator')
         state = settle(port, 'Worker platform claim', 5, (0, 0), 'platform')
         saved = snapshot()
@@ -401,12 +482,13 @@ def lifecycle(run, doc, root):
               and at(MARKET) == before and balance(payer) + row.fee() + TREE_FEE == funds
               and balance(vm.CUSTODY) == custody, 'Refund changed reserve or custody state')
         state = append(row, ix, 5, (0, 0))
-        check(state['next'] == 'done' and state['leaves'] == 24 and status(port, state)['pool_proofs'] == '4'
+        check(state['next'] == 'done' and state['leaves'] == 24 and status(port, state)['pool_proofs'] == '3'
               and balance(vm.CUSTODY) == baseline + BUY + EXPIRED - sum(withdrawals)
               and balance(DEST) == sum(withdrawals) and signatures(node, payer) == known
               and len(known) == 6 and len(spends_seen) == 16 and all(at(k) == a for k, a in spends_seen.items()),
               'Incomplete ECHO settlement or unexpected balances')
-    return dict(worker_restarts=1, worker_transactions=len(known)-1, market_version=state['version'],
+    return dict(worker_restarts=2, sell_confirmation_interrupted=True, original_sell_reconciled=True,
+                sell_intent_matched=True, restart_submissions=0, worker_transactions=len(known)-1, market_version=state['version'],
                 graduated=state['phase'] == 1, fills=2, creator_fee_lamports=fees[0],
                 platform_fee_lamports=fees[1], seller_exit_lamports=withdrawals[0],
                 creator_exit_lamports=withdrawals[1], duplicate_claims_rejected=2, refunded_lamports=EXPIRED, leaves=state['leaves'])

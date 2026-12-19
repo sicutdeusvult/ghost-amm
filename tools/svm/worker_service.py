@@ -12,12 +12,13 @@ import tempfile
 from solders.pubkey import Pubkey
 
 import rehearse as vm
+from lost_confirmation import interrupt
 from launch import instruction
 from rehearse import check
 
 
 @contextmanager
-def worker(root, doc, first, *, settle=False):
+def worker(root, doc, first, *, settle=False, cut=None):
     # No automatic work loop or remote endpoints. Public CI always uses the
     # deliberately missing circuit tool and can never select the V70 keys.
     from validator import PORT, check_isolation
@@ -29,14 +30,17 @@ def worker(root, doc, first, *, settle=False):
         tool = Path('/runtime/worker_xark.py')
         check(re.fullmatch('[a-fA-F0-9]{198}', platform) and os.access(tool, os.X_OK)
               and root.parent == Path('/tmp'), 'Expected staged worker projects')
+    rpc = PORT if cut is None else cut.port
     args = ['/runtime/ghost-service', root / 'identity', platform, tool,
-            projects / 'market', root / 'state', '30000', f'http://127.0.0.1:{PORT}',
+            projects / 'market', root / 'state', '30000', f'http://127.0.0.1:{rpc}',
             str(first), '10', '127.0.0.1:0', '0', '1', '0', '-', projects / 'refund', 'names']
     env = dict(HOME=str(root), NO_PROXY='127.0.0.1,localhost', RUST_MIN_STACK='16777216',
                ZOLANA_PROVER_URL='http://127.0.0.1:3001')
     with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         try:
+            if cut is not None:
+                cut.attach(proc)
             readable, _, _ = select.select([proc.stdout], [], [], 40)
             check(readable, 'Worker startup timed out')
             line = os.read(proc.stdout.fileno(), 1024).decode('ascii')
@@ -45,7 +49,10 @@ def worker(root, doc, first, *, settle=False):
             check(ready[2] == doc['worker_wallet'] and ready[3] == doc['worker_address'],
                   'Unexpected worker identity')
             yield int(ready[1])
-            check(proc.poll() is None, 'Worker stopped unexpectedly')
+            if cut is None:
+                check(proc.poll() is None, 'Worker stopped unexpectedly')
+            else:
+                cut.verify()
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -87,6 +94,43 @@ def status(port, orders, addresses):
     return answer
 
 
+def interrupted_deposit(run, ix):
+    """Public test of the actual Rust RPC sender, with a synthetic depositor."""
+    import validator as v
+    node = run.vm
+    config = v.TransactionConfig(compute_unit_limit=200_000, priority_fee=200,
+                                 loaded_accounts_data_size_limit=64 * 1024 * 1024)
+    block = v.wait_for(node.fresh_hash, 'fresh deposit blockhash')
+    msg = v.MessageV1.try_compile(vm.USER, [ix], block, config)
+    tx = v.VersionedTransaction(msg, [run.payer])
+    name, raw = str(tx.signatures[0]), bytes(tx)
+
+    def validate(received, signature):
+        check((received, signature) == (raw, name), 'Unexpected public deposit')
+
+    with interrupt(node, validate) as cut:
+        env = dict(HOME='/tmp', GHOST_TEST_RPC_PORT=str(cut.port))
+        with subprocess.Popen(['/runtime/worker_fixture', '--ignored', '--exact',
+                               'lost_confirmation_sender'], stdin=subprocess.PIPE, env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+            try:
+                cut.attach(proc)
+                proc.communicate(raw, timeout=30)
+                cut.verify()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        landed = v.wait_for(lambda: node.rpc('getTransaction', [name, {**v.CONFIRMED,
+                            'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]), 'interrupted deposit')
+        cut.reconcile(name, raw)
+        row = v.receipt(landed, 'Worker buy 1', raw, name, None, (vm.POOL_CALL,))
+        node.receipts.append(row)
+        node.errors[name] = None
+        print('Interrupted Rust sender at first poll. Original deposit recovered.', flush=True)
+        return row
+
+
 def place(run, doc, n):
     amount = (400_000_000, 100_000_000)[n-1]
     ix = instruction(doc['buy' + str(n)])
@@ -97,7 +141,8 @@ def place(run, doc, n):
           'Unexpected worker order instruction')
     balance = run.vm.get_balance
     before, held = balance(vm.USER), balance(vm.CUSTODY)
-    row = run.send(f'Worker buy {n}', vm.BUDGET, ix, evidence=(vm.POOL_CALL,))
+    row = interrupted_deposit(run, ix) if n == 1 else run.send(
+        f'Worker buy {n}', vm.BUDGET, ix, evidence=(vm.POOL_CALL,))
     check(balance(vm.USER) + amount + row.fee() == before and balance(vm.CUSTODY) == held + amount,
           'Worker buy deposit accounting mismatch')
     vm.Trial.verify_tree(run, n+1, n+2, bytes.fromhex(doc['root' + str(n)]))

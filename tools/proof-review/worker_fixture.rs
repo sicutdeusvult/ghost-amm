@@ -160,3 +160,19 @@ fn worker_fixture() {
     assert!(!dest.exists());
     fs::write(dest, serde_json::to_vec(&output).unwrap()).unwrap();
 }
+
+// Public control only. The validator harness supplies the signed synthetic
+// deposit. Use the same Node methods and first status poll as ghost-service.
+// A return from look means the interruption did not happen where expected.
+#[test]
+#[ignore]
+fn lost_confirmation_sender() {
+    let port: u16 = std::env::var("GHOST_TEST_RPC_PORT").unwrap().parse().unwrap();
+    let mut node = Node::new(&format!("http://127.0.0.1:{port}"), 0);
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut raw).unwrap();
+    assert!((190..=4096).contains(&raw.len()));
+    let mut flight = node.hand_in(&raw).expect("synthetic transaction handoff");
+    let _ = node.look(&mut flight, |_| None);
+    panic!("worker received a confirmation response");
+}
