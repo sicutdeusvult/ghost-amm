@@ -160,3 +160,41 @@ matching serialization result is limited to these four exact files. It
 establishes neither proof generation on the hosted route nor provider
 support. Retain the warning and require independent verification of fresh
 proofs and the production image before accepting orders.
+
+## Fresh proofs under both pinned readers
+
+The [19 December 2026 run](evidence/gnark-proofs-2026-12-19.json) used
+the actual four public key files from the pool profile and synthetic
+assignments from the upstream Helius test helpers. Each proof was verified
+on its producing version. For every shared shape the other version also
+decoded and verified the serialized proof.
+
+| Shape | Producers | Local verifications | Other version | Alternate statements rejected |
+| --- | --- | ---: | ---: | ---: |
+| transfer_ring_1_2 | 0.16.3 and 0.16.4 | 2 | 2 | 4 |
+| transfer_ring_2_4 | 0.16.3 and 0.16.4 | 2 | 2 | 4 |
+| transfer_ring_3_4 | 0.16.3 and 0.16.4 | 2 | 2 | 4 |
+| transfer_eddsa_ring_1_2 | 0.16.4 | 1 | 0 | 1 |
+
+All seven proofs and six cross-version checks passed. Three serialization
+warnings occurred on the newer reader. The test requires them to remain
+visible. It never feeds the newer anonymous key to the older library.
+
+Use the same restored public key directory and Go 1.27.3 as above. The
+[script](../ops/settlement/interop/proofs/check.sh) fetches the two pinned
+Helius source trees and Go dependencies. A separate process builds eight
+synthetic inputs with deterministic test randomness. The prover processes
+use ordinary randomness, read only the expected key and fixture digests
+and exchange proofs in a temporary directory. Only the counts, key hashes
+and library versions are published.
+
+```bash
+set -euo pipefail
+python3 -I -B ops/settlement/interop/proofs/test_check.py
+bash ops/settlement/interop/proofs/check.sh "$SPR_DIR/keys" |
+  diff -u docs/evidence/gnark-proofs-2026-12-19.json -
+```
+
+This checks library interoperability for those files and statements.
+It does not establish support by a hosted service, an attested deployment
+or acceptance by the live pool. See the [provider checks](PROVIDER_REVIEW.md).

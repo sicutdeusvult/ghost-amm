@@ -1,0 +1,81 @@
+{
+  "observed_date": "2026-12-19",
+  "method": "GET",
+  "scope": "Attestation and catalog only",
+  "catalogs": [
+    {
+      "attested": true,
+      "requests": [
+        {
+          "label": "signed_policy",
+          "status": 200
+        },
+        {
+          "label": "attestation",
+          "status": 200
+        },
+        {
+          "label": "encrypted_catalog",
+          "status": 200
+        },
+        {
+          "label": "encrypted_catalog",
+          "status": 200
+        }
+      ],
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.9.0-alpha",
+      "wire": "v1",
+      "platform": "aws-nitro",
+      "pcr0": "5d5b9e4c051c99c21c2553419850c36ea2c1889cc406fe5d92f264a2a89b3b65f9cc57df82c47db8d143db74df0cff98",
+      "catalog_size": 136,
+      "catalog_matches": {
+        "transfer_eddsa_ring_1_2.key": true,
+        "transfer_ring_1_2.key": true,
+        "transfer_ring_2_4.key": true,
+        "transfer_ring_3_4.key": true
+      },
+      "runtime": "default_key_loaded",
+      "runtime_custom_matches": 0
+    },
+    {
+      "attested": true,
+      "requests": [
+        {
+          "label": "signed_policy",
+          "status": 200
+        },
+        {
+          "label": "attestation",
+          "status": 200
+        },
+        {
+          "label": "encrypted_catalog",
+          "status": 200
+        },
+        {
+          "label": "encrypted_catalog",
+          "status": 200
+        }
+      ],
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.10.0-alpha",
+      "wire": "v2",
+      "platform": "aws-nitro",
+      "pcr0": "49ff983826e530f84e32e3388d9ff8edd87651456f652f404f11117e0f142fadf03da6e03dd182a678c4f4a5b625d47a",
+      "catalog_size": 41,
+      "catalog_matches": {
+        "transfer_eddsa_ring_1_2.key": false,
+        "transfer_ring_1_2.key": false,
+        "transfer_ring_2_4.key": false,
+        "transfer_ring_3_4.key": false
+      },
+      "failed_step": "runtime",
+      "runtime": "runtime_missing"
+    }
+  ],
+  "hosted_proofs_sent": 0,
+  "release": "BLOCKED"
+}

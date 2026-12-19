@@ -52,6 +52,15 @@ Exit 0 means the observation completed, 2 means the SDK declined a runtime
 set and 1 means an incomplete check. None of these results demonstrates
 custom proof delivery.
 
+## Latest comparison on 19 December
+
+A [repeat attested check](evidence/2026-12-19-hosted-catalogs.json) returned
+the same two catalog results. The [local proof comparison](GNARK.md#fresh-proofs-under-both-pinned-readers)
+passed seven fresh proofs and six cross-version verifications with the
+four exact key files. Production still requires the provider's attested
+custom route, its supported reader and synthetic proofs generated through
+that route. No user witness or test proof was sent to a provider.
+
 ## Hosted support and the local build
 
 The [Rust provider limitations](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/docs/prover-server.md#L507-L510) exclude the two ring families used by Ghost. The [served key list](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/prover-server/src/proving/keys.rs#L21-L25) differs from the download catalog.

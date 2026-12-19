@@ -99,6 +99,10 @@ expect_exit() {
     [[ ! -e $base/reconcile.pending ]] || fail 'Unexpected reconciliation marker.'
 }
 
+/usr/bin/python3 -I -B "$here/test_qualify_volume.py"
+/usr/bin/python3 -I -B "$here/qualify_volume.py" "${args[@]}"
+echo 'Independent lock contention and sync/rename/readback after child exit passed on disposable ext4.'
+
 start_monitor initial
 rc=0
 /usr/bin/python3 -I -B "$here/guard.py" "${args[@]}" --mode initial >"$tmp/contender" 2>/dev/null || rc=$?
@@ -114,6 +118,66 @@ printf 'synthetic journal\n' >"$work/journal.tsv"
 : >"$work/claims.txt"
 cp -- "$work/record.bin" "$mnt/replacement"
 sync -f "$mnt"
+# Remount only this job's disposable image. This is a clean detach, not a power failure.
+inventory() {
+    sha256sum -- "$base/volume-id" "$work/"{record.bin,journal.tsv,addresses.txt,claims.txt}
+}
+before=$(inventory)
+sudo -n /usr/bin/umount -- "$mnt"
+! mountpoint -q -- "$mnt" || fail 'Scratch image did not detach.'
+sudo -n /usr/bin/mount -t ext4 -o loop,nosuid,nodev,noexec,rw -- "$disk" "$mnt"
+mountpoint -q -- "$mnt" && [[ -O $mnt && $(inventory) == "$before" ]] ||
+    fail 'Scratch image readback failed after remount.'
+echo 'Volume identity and four synthetic state files matched after clean remount.'
+
+# Restrict allocation to this fresh 64 MiB image. Keep the pressure file
+# outside the monitored tree so a layout change cannot mask a capacity error.
+start_monitor restore
+/usr/bin/python3 -I -B - "$mnt" <<'PY'
+import errno, os, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+cap = 64 * 1024 * 1024
+if not root.is_mount() or root.stat().st_dev == root.parent.stat().st_dev:
+    raise SystemExit("Missing disposable mount.")
+with (root / "pressure").open("xb", buffering=0) as f:
+    stat = os.fstatvfs(f.fileno())
+    if stat.f_blocks * stat.f_frsize > cap or os.fstat(f.fileno()).st_dev != root.stat().st_dev:
+        raise SystemExit("Unexpected scratch filesystem.")
+    step = 256 * 1024
+    for offset in range(0, cap, step):
+        try:
+            os.posix_fallocate(f.fileno(), offset, step)
+        except OSError as exc:
+            if exc.errno != errno.ENOSPC:
+                raise
+            break
+    else:
+        raise SystemExit("Expected ENOSPC on the disposable image.")
+    os.fsync(f.fileno())
+    if os.fstatvfs(f.fileno()).f_bavail * stat.f_frsize >= 1048576:
+        raise SystemExit("Disk pressure did not cross the guard floor.")
+PY
+expect_exit 2 free_space
+rc=0
+/usr/bin/python3 -I -B "$here/guard.py" "${args[@]}" --mode restore >"$tmp/contender" 2>/dev/null || rc=$?
+[[ $rc == 1 ]] && grep -Fq '"result": "free_space"' "$tmp/contender" ||
+    fail 'A new storage probe did not refuse low free space.'
+: >"$tmp/report"
+/usr/bin/python3 -I -B "$here/storage_monitor.py" "${args[@]}" --mode restore --interval 1 \
+    >"$tmp/report" 2>/dev/null &
+pid=$!
+expect_exit 2 free_space
+if grep -Fq storage_monitor_ready "$tmp/report"; then
+    fail 'Monitor reported readiness on a full disk.'
+fi
+rm -- "$mnt/pressure"
+sync -f "$mnt"
+[[ $(inventory) == "$before" && ! -e $base/reconcile.pending ]] ||
+    fail 'Unexpected change to state after storage pressure.'
+echo 'ENOSPC stopped the monitor and blocked a new probe. Synthetic inventory matched after cleanup.'
+
 start_monitor restore
 # Replace a synthetic record with identical bytes on another inode.
 mv -T -- "$mnt/replacement" "$work/record.bin"
