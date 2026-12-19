@@ -77,6 +77,23 @@ class Preflight(unittest.TestCase):
             p.run(self.mount, Tick())
         self.observe.assert_not_called()
 
+    def test_only_fixed_diagnostics(self):
+        for exc, reason in [(p.guard.Hold("unsafe_mount_owner"), "unsafe_mount_owner"),
+                            (p.guard.Hold("private path"), "check_failed"),
+                            (OSError(13, "private path"), "EACCES"),
+                            (ValueError("private path"), "check_failed")]:
+            with patch.object(p, "run", side_effect=exc), patch.object(p, "MOUNT", self.mount), \
+                    patch.object(p.signal, "signal"), patch.object(p.os, "umask"), \
+                    patch.object(p.sys, "argv", ["preflight"]), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(p.main(), 2)
+            self.assertNotIn(str(self.mount), out.getvalue())
+            self.assertNotIn("private", out.getvalue())
+            row = json.loads(out.getvalue())
+            self.assertEqual(row["reason"], reason)
+            self.assertFalse(row["disk_probe_passed"] or row["worker_started"] or row["release_authorized"])
+            self.assertFalse(row["exact_mount"])
+            self.assertEqual(row["release"], "BLOCKED")
+
 
 if __name__ == "__main__":
     unittest.main()

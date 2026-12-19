@@ -1,5 +1,6 @@
 """Render preflight for a separate, disposable disk. No settlement entry point."""
 from contextlib import contextmanager
+import errno
 import fcntl
 import json
 import os
@@ -16,6 +17,36 @@ import observer
 MOUNT = Path("/var/data/ghost-test")
 MIN_FREE = 256 * 1024**2
 INTERVAL = 300
+REASONS = frozenset({
+    "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
+    "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
+    "unprivileged_mount_required", "short_write", "readback", "no_arguments_allowed",
+})
+
+
+def describe_failure(exc, mount):
+    """Bounded facts only. Never log system messages, paths, mount rows or filenames."""
+    reason = "check_failed"
+    if isinstance(exc, guard.Hold) and str(exc) in REASONS:
+        reason = str(exc)
+    elif isinstance(exc, OSError):
+        reason = errno.errorcode.get(exc.errno, "io_error")
+    facts = dict(reason=reason, unprivileged=bool(os.geteuid()))
+    try:
+        info = mount.lstat()
+        facts.update(owner_matches=info.st_uid == os.geteuid(), owner_root=info.st_uid == 0,
+                     mode=format(info.st_mode & 0o7777, "04o"), distinct_device=info.st_dev != os.stat("/").st_dev)
+        rows = (line.split() for line in Path("/proc/self/mountinfo").read_bytes().splitlines())
+        matches = [r for r in rows if r[4] == os.fsencode(mount)]
+        facts["exact_mount"] = len(matches) == 1
+        if len(matches) == 1:
+            row, = matches
+            fs = row[row.index(b"-") + 1]
+            facts.update(root_mount=row[3] == b"/", writable=b"rw" in row[5].split(b","),
+                         filesystem=fs.decode() if fs in (b"ext4", b"xfs", b"btrfs", b"tmpfs") else "other")
+    except (OSError, ValueError, IndexError):
+        pass
+    return facts
 
 
 def validate(fd, mount):
@@ -86,8 +117,8 @@ def main():
     try:
         guard.require(len(sys.argv) == 1, "no_arguments_allowed")
         run(MOUNT, stop)
-    except Exception:
-        emit("failed")
+    except Exception as exc:
+        emit("failed", disk_probe_passed=False, **describe_failure(exc, MOUNT))
         return 2
     emit("stopped")
     return 0
