@@ -343,7 +343,8 @@ def public_control():
         f['stage_spr'](stage, temp / 'spr')
         echo.execute(stage, runtime, True)
         print('Checking pending orders with a new Agave ledger and two worker restarts.', flush=True)
-        worker_control.exercise_ci(ROOT, stage, runtime, temp / 'fresh-registry/registry', Path(td) / 'build')
+        pins = worker_control.exercise_ci(ROOT, stage, runtime, temp / 'fresh-registry/registry', Path(td) / 'build')
+        worker_control.publish_ci(runtime, temp / 'worker-artifact', pins)
         dest = temp / 'echo-artifact'
         dest.mkdir(mode=0o700)
         (stage / 'fresh').rename(dest / 'fresh')

@@ -1,4 +1,5 @@
 """Run a synthetic worker with isolated CI and operator entry points."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -50,19 +51,25 @@ def exercise_ci(root, stage, runtime, registry, build):
     src = stage.parent / 'worker-build'
     stage_sources(root, src)
     f.compile_host(src, registry, build, worker_control=True)
-    for name in ('ghost-service', 'worker_fixture'):
-        shutil.copy(f.plain(src / name), runtime / name)
-    shutil.copyfile(HERE / 'worker_control.py', runtime / 'worker_control.py')
-    shutil.copyfile(root / 'tools/svm/worker_service.py', runtime / 'tools/svm/worker_service.py')
-    with tempfile.TemporaryDirectory(dir=stage.parent, prefix='worker-ledger-') as work:
-        cmd = f.BASE + ['--ro-bind', runtime, '/runtime', '--bind', work, '/work',
-                        '--ro-bind', stage / 'spr', '/spr',
-                        '--ro-bind', stage / 'tools/v68a_local.py', '/gate.py',
-                        '--ro-bind', stage / 'tools/prover_smoke.py', '/helper.py',
-                        '--chdir', '/tmp', '--', '/usr/bin/python3', '-I', '-B', '-u',
-                        '/runtime/worker_control.py']
-        result = subprocess.run(cmd, env=f.ENV, stdin=subprocess.DEVNULL, timeout=360)
-        need(result.returncode == 0, 'Worker restart check failed. Release remains blocked.')
+    import settlement as s
+    s.modules(root, runtime)
+    pins = tuple(hashlib.sha256((src / name).read_bytes()).hexdigest() for name in s.BINARIES)
+    archive = src / 'test.zip'
+    with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED) as z:
+        for name in s.BINARIES:
+            z.write(f.plain(src / name), name)
+    s.install(archive, pins, runtime)
+    s.launch(stage, runtime, operator=False)
+    return pins
+
+
+def publish_ci(runtime, output, pins):
+    from settlement import BINARIES
+    output.mkdir(mode=0o700)
+    for name, pin in zip(BINARIES, pins, strict=True):
+        shutil.copyfile(f.plain(runtime / name), output / name)
+        need(hashlib.sha256((output / name).read_bytes()).hexdigest() == pin, 'Worker executable changed.')
+        print(name.upper().replace('-', '_') + '_SHA256=' + pin, flush=True)
 
 
 def verdict(report):
@@ -77,6 +84,28 @@ def verdict(report):
     return dict(synthetic=True, finalized=15, worker_restarts=2, pending_orders=2,
                 unread_orders=0, torn_tail_recovered=True, settlement_proofs=0,
                 fills=0, release='BLOCKED')
+
+
+LABELS = ['Fund worker', 'Worker opening', 'Buy deposit', 'Worker buy fill', 'Sell order',
+          'Worker sell fill', 'Worker creator claim', 'Worker platform claim',
+          'Seller SOL withdrawal', 'Creator SOL withdrawal']
+EXPECTED = dict(worker_restarts=1, worker_transactions=4, market_version=5, graduated=True, fills=2,
+                creator_fee_lamports=1341348333, platform_fee_lamports=3129812778,
+                seller_exit_lamports=27995459653, creator_exit_lamports=670674166,
+                duplicate_claims_rejected=2, leaves=22)
+
+
+def settled(report):
+    rows = report['transactions']
+    need(report['mode'] == 'settle' and report['finalized'] == len(rows) == 23
+         and len({r['signature'] for r in rows}) == 23
+         and [r['code'] for r in rows[:13] if r['code'] is not None] == [7003, 1, 1]
+         and [r['label'] for r in rows[13:]] == LABELS
+         and all(r['code'] is None and 0 < r['units'] <= 500_000 for r in rows[13:])
+         and all(left['slot'] < right['slot'] for left, right in zip(rows[12:], rows[13:]))
+         and report['settlement'] == EXPECTED, 'Unexpected finalized settlement receipts or accounting.')
+    return dict(synthetic=True, validator_executed=True, finalized=23, expected_rejections=3,
+                settlement_proofs=5, release='BLOCKED', **report['settlement'])
 
 
 def model(runtime, env):
@@ -96,7 +125,14 @@ def inside():
     runtime = Path('/runtime')
     sys.path[:0] = ['/runtime/lib', '/runtime/tools/svm']
     import validator as v
+    import settle
     v.check_isolation()
+    need(sys.argv[1:] in (['worker'], ['settle']), 'Choose the isolated worker mode.')
+    mode = sys.argv[1]
+    need(Path('/release').exists() == (mode == 'settle'), 'Unexpected worker mounts.')
+    settle.self_test()
+    if mode == 'settle':
+        f.xark(Path('/release'))
     binary, ghost, pool = (runtime / name for name in ('validator', 'ghost.so', 'pool.so'))
     v.vm.load(binary, 256_000_000, v.VALIDATOR)
     images = [(v.vm.GHOST, v.vm.load(ghost, 94840, v.vm.GHOST_SHA)),
@@ -116,11 +152,15 @@ def inside():
     audit = runpy.run_path('/spr/check.py')
     try:
         with gate['active_prover'](Path('/spr'), audit, helper) as warning:
-            model(runtime, env)
-            report = v.scenario(binary, ghost, pool, images, ([], []), 'worker', work_root=work)
+            if mode == 'worker':
+                model(runtime, env)
+            else:
+                print('Starting synthetic ECHO settlement. Release remains blocked.', flush=True)
+            report = v.scenario(binary, ghost, pool, images, ([], []), mode, work_root=work)
     except v.vm.CheckFailed as exc:
         sys.exit('Worker check stopped. ' + str(exc).split('RPC ')[0][:160])
-    print(json.dumps(dict(verdict(report), gnark_version_warning=bool(warning))), flush=True)
+    result = verdict(report) if mode == 'worker' else settled(report)
+    print(json.dumps(dict(result, gnark_version_warning=bool(warning)), indent=2), flush=True)
 
 
 if __name__ == '__main__':

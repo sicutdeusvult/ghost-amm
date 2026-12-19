@@ -1,4 +1,4 @@
-"""Public CI only. Recover two pending ECHO orders across real worker restarts."""
+"""Worker transport for the isolated ECHO validator and its public CI control."""
 from contextlib import contextmanager
 import http.client
 import json
@@ -17,13 +17,21 @@ from rehearse import check
 
 
 @contextmanager
-def worker(root, doc, first):
-    # No automatic work loop, no circuit tool, no remote endpoints. The only
-    # transactions in this test come from the validator fixture's creator.
-    from validator import PORT
-    args = ['/runtime/ghost-service', root / 'identity', doc['platform'], root / 'no-xark',
-            root / 'market', root / 'state', '30000', f'http://127.0.0.1:{PORT}',
-            str(first), '10', '127.0.0.1:0', '0', '1', '0', '-', root / 'refund', 'names']
+def worker(root, doc, first, *, settle=False):
+    # No automatic work loop or remote endpoints. Public CI always uses the
+    # deliberately missing circuit tool and can never select the V70 keys.
+    from validator import PORT, check_isolation
+    check_isolation()
+    platform, tool, projects = doc['platform'], root / 'no-xark', root
+    if settle:
+        projects = Path('/release/projects')
+        platform = Path('/release/platform').read_text('ascii').strip()
+        tool = Path('/runtime/worker_xark.py')
+        check(re.fullmatch('[a-fA-F0-9]{198}', platform) and os.access(tool, os.X_OK)
+              and root.parent == Path('/tmp'), 'Expected staged worker projects')
+    args = ['/runtime/ghost-service', root / 'identity', platform, tool,
+            projects / 'market', root / 'state', '30000', f'http://127.0.0.1:{PORT}',
+            str(first), '10', '127.0.0.1:0', '0', '1', '0', '-', projects / 'refund', 'names']
     env = dict(HOME=str(root), NO_PROXY='127.0.0.1,localhost', RUST_MIN_STACK='16777216',
                ZOLANA_PROVER_URL='http://127.0.0.1:3001')
     with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
@@ -49,16 +57,16 @@ def worker(root, doc, first):
 
 
 def ask(port, path, body=None):
-    check(path in ('/status', '/register', '/opening'), 'Unexpected worker request')
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=40)
+    check(path in ('/status', '/register', '/opening', '/claim', '/work'), 'Unexpected worker request')
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
     try:
         if body is None:
             connection.request('GET', path)
         else:
             connection.request('POST', path, json.dumps(body), {'Content-Type': 'application/json'})
         response = connection.getresponse()
-        data = response.read(4097)
-        check(response.status == 200 and len(data) <= 4096, 'Unexpected worker HTTP response')
+        data = response.read(16385)
+        check(response.status == 200 and len(data) <= 16384, 'Unexpected worker HTTP response')
         answer = json.loads(data)
         check(isinstance(answer, dict), 'Unexpected worker JSON')
         return answer

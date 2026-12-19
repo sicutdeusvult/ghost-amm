@@ -336,8 +336,10 @@ def startup_diagnostics(work, status, *, launch_errno=None):
 
 def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False,
              work_root=None):
-    check(mode in ('orders', 'atomic', 'creation', 'startup', 'worker') and (opening is None or mode == 'creation'),
+    check(mode in ('orders', 'atomic', 'creation', 'startup', 'worker', 'settle') and (opening is None or mode == 'creation'),
           'Unexpected local scenario')
+    if mode == 'settle':
+        check_isolation()
     orders, roots = fixture
     with tempfile.TemporaryDirectory(prefix='ghost-agave-', dir=work_root) as name:
         work = Path(name)
@@ -347,7 +349,9 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
         command = [binary, '--ledger', ledger, '--quiet', '--bind-address', '127.0.0.1', '--rpc-port', str(PORT),
                    '--gossip-port', '20344', '--dynamic-port-range', '20400-20600', '--faucet-port', '19954',
                    '--faucet-per-request-sol-cap', '0', '--faucet-per-time-sol-cap', '0',
-                   '--mint', str(vm.USER), '--warp-slot', '64', '--ticks-per-slot', '64',
+                   # The service must prove and deliver within 32 slots. Slow
+                   # only this disposable clock, preserving the on-chain limit.
+                   '--mint', str(vm.USER), '--warp-slot', '64', '--ticks-per-slot', '256' if mode == 'settle' else '64',
                    '--bpf-program', str(vm.GHOST), ghost, '--bpf-program', str(vm.POOL), pool,
                    '--account-dir', work / 'accounts']
         try:
@@ -366,7 +370,12 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                             slots_advanced=True, transactions_sent=0, release='BLOCKED')
             run = Run(node, orders)
             run.initialize()
-            if mode == 'worker':
+            extra = {}
+            if mode == 'settle':
+                from settle import exercise
+                fixture = json.loads(vm.load(Path('/tmp/worker-fixture.json'), 16384, None))
+                extra['settlement'] = exercise(run, fixture)
+            elif mode == 'worker':
                 from worker_service import exercise
                 fixture = json.loads(vm.load(Path('/tmp/worker-fixture.json'), 16384, None))
                 launch(run, worker_deposit=fixture['deposit'])
@@ -385,14 +394,14 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                 check(node.get_account(vm.MARKET) == created, 'Unopened market changed')
             result = node.finalize()
             print(mode, result['finalized'], 'finalized', flush=True)
-            return dict(mode=mode, **result)
+            return dict(mode=mode, **result, **extra)
         except Exception as exc:
             if node is None or mode == 'startup' or proc.poll() is not None:
                 print(json.dumps(startup_diagnostics(work, proc.poll())), flush=True)
                 if not isinstance(exc, vm.CheckFailed):
                     raise vm.CheckFailed('Validator startup or process check failed') from None
                 raise
-            if opening is not None or mode == 'worker':
+            if opening is not None or mode in ('worker', 'settle'):
                 raise  # Never echo the validator console in the operator rehearsal.
             for path in [work / 'console', ledger / 'validator.log']:
                 if path.is_file():

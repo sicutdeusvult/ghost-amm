@@ -1,0 +1,105 @@
+"""Small public tests. No operator data, external tools or chain required."""
+from hashlib import sha256
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import settlement as s
+import worker_control as worker
+
+
+class SettlementTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.archive = self.root / 'worker.zip'
+        self.payload = [b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00' + bytes([i]) for i in range(2)]
+        self.pins = [sha256(data).hexdigest() for data in self.payload]
+
+    def write(self, names):
+        with zipfile.ZipFile(self.archive, 'w') as archive:
+            for i, name in enumerate(names):
+                archive.writestr(name, self.payload[i % 2])
+
+    def test_require_complete_pair_before_installation(self):
+        self.write(s.BINARIES)
+        for pins in (self.pins[::-1], [self.pins[0], '0'*64], self.pins[:1], ['0'*64]*2):
+            with self.assertRaises(SystemExit):
+                s.install(self.archive, pins, self.root)
+            self.assertFalse(any((self.root / n).exists() for n in s.BINARIES))
+        s.install(self.archive, self.pins, self.root)
+        for n, data in zip(s.BINARIES, self.payload):
+            self.assertEqual((self.root / n).read_bytes(), data)
+            self.assertEqual((self.root / n).stat().st_mode & 0o777, 0o500)
+
+    def test_archive_shape_and_type(self):
+        for names in [s.BINARIES[:1], ('../ghost-service', 'worker_fixture'), (*s.BINARIES, 'extra')]:
+            self.write(names)
+            with self.assertRaises(SystemExit):
+                s.install(self.archive, self.pins, self.root)
+        self.payload[1] = b'not executable'
+        self.write(s.BINARIES)
+        with self.assertRaises(SystemExit):
+            s.install(self.archive, [sha256(p).hexdigest() for p in self.payload], self.root)
+
+    def test_only_public_values(self):
+        p = self.root / 'public'
+        header = ('GHOST values 1\nprogram ' + s.PROGRAM + '\nplatform ' + 'a'*198
+                  + '\nplatform-wallet ' + 'b'*44 + '\n').encode()
+        def checked(data):
+            return data + b'check ' + sha256(data).hexdigest().encode() + b'\n'
+        for data in [b'[]', header, checked(header) + b'extra\n', checked(header.replace(b'aaa', b'zzz')),
+                     checked(header.replace(s.PROGRAM.encode(), b'wrong')), checked(header).replace(b'bbb', b'ccc')]:
+            p.write_bytes(data)
+            with self.assertRaises(SystemExit):
+                s.stage_platform(p, self.root)
+            self.assertFalse((self.root / 'platform').exists())
+        p.write_bytes(checked(header))
+        s.stage_platform(p, self.root)
+        self.assertEqual((self.root / 'platform').read_bytes(), b'a'*198)
+        self.assertEqual((self.root / 'platform-wallet').read_bytes(), b'b'*44)
+
+    def test_operator_mounts(self):
+        for key in ('projects', 'xark', 'platform', 'platform-wallet'):
+            stage = self.root / key
+            stage.mkdir()
+            (stage / key).touch()
+            with patch('subprocess.run') as child, self.assertRaises(SystemExit):
+                s.launch(stage, self.root / 'runtime', operator=False)
+            child.assert_not_called()
+        with patch('subprocess.run') as child:
+            child.return_value.returncode = 0
+            s.launch(stage, self.root / 'runtime', operator=True)
+            cmd = child.call_args.args[0]
+            self.assertIn('--unshare-all', cmd)
+            self.assertEqual([cmd[i+2] for i,x in enumerate(cmd) if x=='--bind'], ['/work'])
+            self.assertNotIn(stage, cmd)
+            self.assertEqual(cmd[-1], 'settle')
+            for n in ('projects', 'xark', 'platform', 'platform-wallet', 'deployments/mainnet/verifier'):
+                i = cmd.index('/release/' + n)
+                self.assertEqual(cmd[i-2:i], ['--ro-bind', stage / n])
+
+    def test_settlement_needs_complete_receipts_and_expected_totals(self):
+        rows = [dict(signature=str(i), label=n, code=None, units=5000, slot=i+64)
+                for i,n in enumerate(['init']*13 + worker.LABELS)]
+        for i, rc in ((1,7003), (10,1), (12,1)):
+            rows[i]['code'] = rc
+        summary = dict(worker.EXPECTED)
+        report = dict(mode='settle', finalized=len(rows), transactions=rows, settlement=summary)
+        result = worker.settled(report)
+        self.assertEqual((result['release'], result['settlement_proofs']), ('BLOCKED', 5))
+        for field in summary:
+            with patch.dict(summary, {field:0}), self.assertRaises(SystemExit):
+                worker.settled(report)
+        for field, value in [('signature','21'), ('label','skip'), ('code',1), ('units',0), ('slot',85)]:
+            with patch.dict(rows[-1], {field:value}), self.assertRaises(SystemExit):
+                worker.settled(report)
+
+
+if __name__ == '__main__':
+    unittest.main()
