@@ -96,6 +96,10 @@ class Preflight(unittest.TestCase):
             self.assertEqual(row["release"], "BLOCKED")
 
     def test_staging_result_is_not_a_dedicated_mount(self):
+        # This fixture represents a fresh, unrelated service even when Render
+        # runs the build inside the selected service's environment.
+        patch.dict(os.environ, {"RENDER_SERVICE_ID": "fixture-unrelated"}).start()
+        self.assertFalse(p.selected())
         self.verify.side_effect = p.guard.Hold("dedicated_mount_required")
         self.observe.return_value = dict(healthy=True, state="pending", checked_at=int(time.time()),
                                          release="BLOCKED", release_authorized=False)
@@ -115,11 +119,21 @@ class Preflight(unittest.TestCase):
                 p.run(self.mount, Tick())
         data = json.loads(out.getvalue())
         self.assertEqual(data["preflight"], "managed_io_passed")
+        self.assertNotIn("marker_sha256", data)
         self.assertEqual(data["dedicated_guard"], "rejected")
         self.assertTrue(data["managed_io_passed"] and data["exclusive_lock"])
         self.assertFalse(data["production_storage_qualified"] or data["disk_probe_passed"]
                          or data["release_authorized"] or data["worker_started"])
         self.assertEqual(data["release"], "BLOCKED")
+
+    def test_selection_requires_exact_service_identity(self):
+        with patch.object(p, "STAGING_SERVICE", p.hashlib.sha256(b"fixture-selected").hexdigest()), \
+                patch.dict(os.environ, {"RENDER_SERVICE_ID": "fixture-selected"}):
+            self.assertTrue(p.selected())
+            os.environ["RENDER_SERVICE_ID"] += "-copy"
+            self.assertFalse(p.selected())
+            del os.environ["RENDER_SERVICE_ID"]
+            self.assertFalse(p.selected())
 
     def test_managed_mount_is_exact_and_never_relaxes_other_failures(self):
         mount = p.MOUNT
