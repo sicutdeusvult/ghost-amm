@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "validator_executed": true,
+  "finalized": 25,
+  "expected_rejections": 3,
+  "settlement_proofs": 6,
+  "release": "BLOCKED",
+  "worker_restarts": 1,
+  "worker_transactions": 5,
+  "market_version": 5,
+  "graduated": true,
+  "fills": 2,
+  "creator_fee_lamports": 1341348333,
+  "platform_fee_lamports": 3129812778,
+  "seller_exit_lamports": 27995459653,
+  "creator_exit_lamports": 670674166,
+  "duplicate_claims_rejected": 2,
+  "refunded_lamports": 100000000,
+  "leaves": 24,
+  "gnark_version_warning": true
+}

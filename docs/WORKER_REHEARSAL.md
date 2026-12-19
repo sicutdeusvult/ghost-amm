@@ -5,6 +5,63 @@
 access the original V70 proving projects. A successful public job and an
 operator run answer different questions.
 
+## Operator result on 19 December 2026
+
+**Passed on one isolated validator.** The operator reported exit code 0 for
+[77e5878](https://github.com/sicutdeusvult/ghost-amm/tree/77e58788d97b584f9f5de08824ec2d53511a5727).
+The [summary](evidence/worker-77e5878.json) matches all 19 expected fields,
+including the gnark warning and `release: BLOCKED`. It records the result
+reported by the operator. Independent reviewers still need to reproduce
+the test. No raw ledger, proof inputs or wallet records are included.
+
+| Observation | Result |
+| --- | --- |
+| Finality | 25 transactions, including 22 accepted and 3 expected setup rejections |
+| Settlement | 6 application proofs and 5 worker-signed transactions. The creator submitted the opening. |
+| Market | One buy, graduation, one sell, two claims, version 5 and 24 leaves |
+| Recovery | One restart after the confirmed buy. The service repaired an incomplete record without repeating the fill. |
+| Claims | Creator and platform payments checked. Two repeated requests produced no new payouts. |
+| Exits | Two partial SOL withdrawals, from the seller and creator. The platform check ended at the shielded commitment. |
+| Expiry | The worker returned all 100,000,000 test lamports to a shielded note. Market version stayed at 5. |
+
+### Accounting in synthetic lamports
+
+The buy and sell generated 4,471,161,111 in combined fees. The creator share
+rounds down separately on each trade. Both payments together account for
+every fee lamport. The partial withdrawals below spend part of the payouts.
+
+| Recipient | Payout | Withdrawn | Remaining in the payout note or its change |
+| --- | ---: | ---: | ---: |
+| Seller | 55,990,919,307 | 27,995,459,653 | 27,995,459,654 |
+| Creator | 1,341,348,333 | 670,674,166 | 670,674,167 |
+| Platform | 3,129,812,778 | 0 | 3,129,812,778 |
+
+The 100,000,000,000 buy deposit reconciles to 8,683,893,541 buyer change,
+30,854,026,041 remaining quote reserves, the seller payout and both fees.
+The expired order was a separate deposit. Network and tree fees were paid
+separately. The [ledger checks](../tools/svm/settle.py) also require 16
+distinct spend records. The final JSON contains the summary only.
+
+### Reproduction details
+
+The [public build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50461055860/job/155700505233)
+provided the two Linux executables. The validator used the
+[mainnet-482586541 pool snapshot](POOL_RELEASE.md) and a fresh local genesis.
+The separate historical `spp.so` belongs to the SPR inventory. The public
+build did not have the operator's V70 inputs.
+
+| Input | SHA-256 |
+| --- | --- |
+| Review manifest for 77e5878 | `2ed240223de48e5b0b0043730fd4bc95d95528de18e300e10a7c30768b88e66b` |
+| [CI archive](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50461055860/artifacts/17298169548) | `67de2fa20c53bfc3fd30e43113e6a95b8f01f7460ce51bb883145fff2e3a9224` |
+| ghost-service | `80ff20c72ef0be07dc84f8c7d5f7a947e24d48d53f6fd7138c7ae75263a4afd9` |
+| worker_fixture | `476f3682aa6e55898d73c93d76d67b2c803e040448954f71745f84bc6c877717` |
+
+The run covers recovery **after confirmation**. A process loss between
+submission and confirmation remains a separate [recovery drill](AUDIT_SCOPE.md#recovery-drills).
+The [gnark report](GNARK.md) identifies the affected keys and the remaining
+compatibility question.
+
 ## What runs where
 
 | Test | What it checks | What remains outside the test |
@@ -22,7 +79,8 @@ delivered these transactions with the original projects.
 [Public run 50460767055](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50460767055/job/155699587779)
 passed the native model including the refund, the separate worker process test,
 the ECHO rollback test and all four key diagnostics. The service checkpoint
-reader test was added subsequently. The operator rehearsal is pending.
+reader test was added subsequently. The [subsequent build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50461055860/job/155700505233)
+passed the checkpoint reader test and supplied the operator's test binaries.
 
 ## Expected ledger
 
@@ -76,18 +134,26 @@ fresh checkout of the exact source reviewed for the build.
 3. Set the paths and hashes in the command below. The preparation step
    fetches public wheels and finalized program snapshots using read-only
    RPC. It stops if either program has changed. Only the pinned inputs
-   are staged for the local test.
+   are staged for the local test. Restrict discovery to a dedicated directory
+   with the six verified public files. A previous broad directory search
+   stopped before the worker started. The command below uses the pinned
+   [SPR restore tool](../tools/restore_spr.py) to populate a new directory.
 
 ```bash
+(
 set -euo pipefail
 umask 077
+ulimit -c 0
 work=$(mktemp -d "$HOME/worker-public.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
 bash tools/proof-review/prepare-echo.sh "$work/public"
+/usr/bin/python3 -E -s -S -B -u tools/restore_spr.py --fetch "$work/spr"
 /usr/bin/python3 -I -B -u tools/proof-review/settlement.py \
   --assets "$work/public" --v70 "$V70" --v62a "$V62A" \
-  --values "$GHOST_PUBLIC_VALUES" --search "$SPR_SEARCH" \
+  --values "$GHOST_PUBLIC_VALUES" --search "$work/spr" \
   --worker-zip "$ARCHIVE" --service-sha256 "$GHOST_SERVICE_SHA256" \
   --fixture-sha256 "$WORKER_FIXTURE_SHA256"
+)
 ```
 
 [The adapter](../tools/proof-review/worker_xark.py) passes the staged

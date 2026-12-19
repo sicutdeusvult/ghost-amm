@@ -1,6 +1,6 @@
 # GHOST settlement review packet
 
-**Decision on 18 December 2026 — hold funded launches and orders.** This is a review plan. Independent reviewers have yet to certify the implementation or reproduce a complete settlement run with the intended production components.
+**Decision on 19 December 2026 — hold funded launches and orders.** This is a review plan. Independent reviewers have yet to certify the implementation or reproduce a complete settlement run with the intended production components.
 
 The review covers private GHOST markets on Solana Privacy Rings. The older public market program and Meteora pools have separate settlement paths. Record the exact candidate commit for each run.
 
@@ -13,6 +13,13 @@ The review covers private GHOST markets on Solana Privacy Rings. The older publi
 ## Validator evidence and limitations
 
 Read the [Agave record](AGAVE_REHEARSAL.md) and [58 synthetic receipts](evidence/agave-50332272511.json). Verify the [pool image](POOL_RELEASE.md) separately from the historical gate. The three ledgers demonstrate order placement, a SOL withdrawal, rollback and market creation with the deployed programs. No opening, fill, fee claim or refund was accepted on those ledgers. Require the [operator file checks](RELEASE_INPUTS.md), an independently verified setup and one uninterrupted market lifecycle with the exact service before release.
+
+The [19 December operator run](WORKER_REHEARSAL.md) adds a separate synthetic ledger with
+a confirmed buy, restart, sell, both claims, two partial withdrawals and a full refund.
+The [reported summary](evidence/worker-77e5878.json) records 25 finalized transactions.
+It contains no transaction receipts. Reproduce the result independently and reconcile
+the state before and after a loss of confirmation. The operator tested restart after
+confirmation only. Review [the three gnark warnings](GNARK.md) before selecting a prover.
 
 ## Order verification added on 18 December
 

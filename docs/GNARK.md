@@ -86,6 +86,25 @@ the EdDSA constraints and rotated their proving and verifying keys. The
 covers a gnark-crypto update. The [ceremony catalog](https://github.com/helius-labs/spr-ceremony/blob/ee3c1deed92f29cb50f68b302305e7aca3201abd/catalog.go)
 places both ring families on a separate track.
 
+## What the V70 worker run adds
+
+The [19 December operator summary](evidence/worker-77e5878.json) reports
+`gnark_version_warning: true` alongside a completed local market.
+The [same build's public job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50461055860/job/155700505233)
+reproduced the three version pairs above. The operator summary itself has
+only a single warning flag. The [worker run](WORKER_REHEARSAL.md) exercised
+all four transfer shapes against the [pinned pool image](POOL_RELEASE.md).
+This establishes a working synthetic example for those inputs. It does
+not certify general compatibility or a hosted endpoint.
+
+For a production compatibility decision, request the supported prover
+build and the four SHA-256 values for pool profile `mainnet-482586541`.
+Ask specifically whether that build supports the three 0.16.3 objects
+with the 0.16.4 reader, and which anonymous verifier the service targets.
+Compare the reply against the [pinned inventory](../tools/settlement_inputs.py),
+the [pool setup records](../tools/check_pool_release.py) and the prover's
+advertised hashes. Recheck the pool deployment first if the profile changes.
+
 ## Production decision
 
 Keep the historical pins for reproducing the deployed image. Do not mix in

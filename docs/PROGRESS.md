@@ -1,4 +1,4 @@
-# Ghost AMM · 18 December 2026
+# Ghost AMM · 19 December 2026
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
@@ -19,7 +19,19 @@ keeps launches and orders closed pending independent review.
 
 [![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
-## Settlement on a local validator
+## ECHO traded through the settlement worker
+
+On 19 December the operator reported **25 finalized transactions on one isolated validator**.
+The [V70 worker](WORKER_REHEARSAL.md) handled a buy that graduated ECHO, restarted after
+confirmation and filled a sell. The creator and platform claimed their fees. Repeated claims
+produced no additional payments. The seller and creator withdrew part of their payouts.
+An expired order returned 0.1 test SOL as a shielded note.
+
+The [operator summary](evidence/worker-77e5878.json) includes three expected rejections.
+The service used synthetic identities and local governance. The [gnark warning](GNARK.md)
+remains open. Production trading remains closed.
+
+## Earlier settlement on a local validator
 
 On 18 December the operator reported a fresh [V68A run](SETTLEMENT_INPUTS.md#run-the-historical-settlement-test-in-isolation)
 on three synthetic markets. **All 87 transactions finalized.** The validator accepted 65 and
@@ -27,9 +39,8 @@ rejected 22 as expected. Eight orders came from shielded notes and ten from publ
 Thirteen orders filled and five were refunded. The runner verified 31 application proofs
 and reconciled the ledger without a retry.
 
-The run used revision 7 and deliberately insecure seeded keys. The gnark version warning remains
-open. We still need a continuous rehearsal with the proposed service, deployed program images
-and release proofs. Private trading remains closed.
+The run used revision 7 and deliberately insecure seeded keys. The V70 worker run
+above used the original proving projects on a separate ledger.
 
 ## Archived proofs and fresh tests
 
@@ -40,7 +51,7 @@ The seeded opening control passed only under its test key. The V68A archive sepa
 every changed public input was rejected. The replay checked saved statements. It could not
 reconstruct the intended actions or confirm what the validator accepted.
 
-The [next check](PROOF_CHECKS.md#generate-fresh-synthetic-proofs) builds the statements from
+The [fresh proof check](PROOF_CHECKS.md#generate-fresh-synthetic-proofs) builds the statements from
 synthetic transactions, generates new SPR and GHOST proofs and checks their shared transaction
 hashes. Only an operator with the original proving projects can run the release-key portion.
 
@@ -63,7 +74,7 @@ left the protected accounts unchanged. In total, 27 transactions succeeded and 1
 The [Rust engine](SVM_REHEARSAL.md#check-the-same-orders-in-rust) recovered those orders.
 We tested two outcomes separately using disposable keys. Both orders could be refunded in full
 after expiry. In a separate run with assumed pool reserves, both orders could fill before expiry.
-The VM market itself remained unopened. A validator run still needs to connect those steps.
+The VM market itself remained unopened. The V70 worker run used a separate market and ledger.
 
 [Compare Rust and JavaScript](../tools/sdk-vectors.md) · [Check governance status](GOVERNANCE.md) · [See the release criteria](AUDIT_SCOPE.md#release-decision)
 
@@ -145,7 +156,7 @@ for the code and reproducible checks behind the service.
 
 ## Before the first private market
 
-1. Recover the [original validator inputs](SETTLEMENT_INPUTS.md) or establish and independently review a new baseline. Run the exact client and service together with both proofs and a ledger reconciliation.
+1. Independently reproduce the [worker rehearsal](WORKER_REHEARSAL.md) with the proposed release client, supported prover and service. Test recovery between submission and confirmation.
 2. Finish SDK compatibility work, especially incomplete history, wallet recovery and prevention of duplicate spends. Review proof setup and upgrade control independently.
 3. Validate a durable, isolated service, its signer, indexer, prover and restart policy. Recheck governance activation and all [release criteria](AUDIT_SCOPE.md) before any capped pilot.
 

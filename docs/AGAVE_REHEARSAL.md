@@ -1,5 +1,12 @@
 # GHOST on isolated Agave ledgers
 
+**19 December 2026 · The V70 worker completed a synthetic market.**
+The [operator summary](evidence/worker-77e5878.json) records 25 finalized transactions
+on a separate local ledger. Three setup attempts failed as expected. The
+[worker rehearsal](WORKER_REHEARSAL.md) covers graduation, two fills, recovery
+after a confirmed buy, both fee claims, two partial SOL withdrawals and the
+expired order refund. The market reached version 5. Production remains **BLOCKED**.
+
 **19 December 2026 · The operator reported a successful synthetic round trip.**
 The [round-trip build](https://github.com/sicutdeusvult/ghost-amm/tree/0cc445a020e601f069cd9827f2322c3715e36560/tools/proof-review)
 finalized 22 transactions on one isolated Agave ledger. The opening and both fills
@@ -79,14 +86,14 @@ repeated status reads must leave the counts stable.
 The worker lacks an application prover by design in this public test. Opening
 must reach the unavailable tool, return no instruction and leave no witness file.
 The operator round trip above exercises fills through a separate proof harness.
-The [V70 worker rehearsal](WORKER_REHEARSAL.md) covers the next operator run,
+The [V70 worker rehearsal](WORKER_REHEARSAL.md) covers the completed operator run,
 including a restart after a confirmed buy, graduation, both fee ledgers,
 SOL exits and an expired order. The [gnark report](GNARK.md)
 tracks the three affected keys separately.
 
 ## Remaining release work
 
-Run the [offline inventory](RELEASE_INPUTS.md) against the original operator release inputs. Verify the complete setup and public platform identity independently. Complete opening, buy and sell fills, graduation, both fee claims, expiry, full refunds, interrupted delivery, service restart and withdrawal on one continuous validator history with the proposed service and both proof systems. Verify the actual prover and indexer endpoints. Keep [admission closed](AUDIT_SCOPE.md#release-decision) until the external review, operational controls and governance decision are in place.
+Run the [offline inventory](RELEASE_INPUTS.md) against the original operator release inputs. Verify the complete setup and public platform identity independently. Independently reproduce the worker run with the proposed release components. Also interrupt delivery after submission and before confirmation, reconcile the signature and verify that recovery cannot deliver a second payment. Verify the actual prover and indexer endpoints. Keep [admission closed](AUDIT_SCOPE.md#release-decision) until the external review, operational controls and governance decision are in place.
 
 ## ECHO on a single ledger
 
