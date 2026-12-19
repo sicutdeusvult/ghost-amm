@@ -9,12 +9,7 @@ on:
       - tools/settlement_inputs.py
       - tools/v68a_local.py
       - tools/test_v68a_local.py
-      - tools/proof-review/fresh.py
-      - tools/proof-review/fresh.rs
-      - tools/proof-review/test_fresh.py
-      - tools/proof-review/echo.py
-      - tools/proof-review/opening.rs
-      - tools/proof-review/prepare-echo.sh
+      - tools/proof-review/**
       - tools/svm/**
       - engine/host/tests/support/pool.rs
 permissions:
@@ -39,10 +34,14 @@ jobs:
           python3 -B tools/test_prover_smoke.py
           python3 -B tools/test_v68a_local.py
           python3 -I -B tools/proof-review/test_fresh.py
+          python3 -I -B tools/proof-review/test_worker_xark.py
+          python3 -I -B tools/proof-review/gnark_tests.py
       - name: Restore only the six public files with pinned hashes
         run: python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
       - name: Start offline and check preload, readiness and four hashes
         run: python3 -I -B tools/prover_smoke.py --search "$RUNNER_TEMP/spr"
+      - name: Attribute serialization warnings to individually pinned SPR keys
+        run: python3 -I -B tools/proof-review/gnark.py --search "$RUNNER_TEMP/spr"
       - name: Verify the public Agave 4.3.2 release
         working-directory: ${{ runner.temp }}
         run: |
