@@ -3,11 +3,20 @@
 package shared_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"fmt"
 	"math/big"
 	"testing"
 	"testing/cryptotest"
 
+	"github.com/consensys/gnark-crypto/ecc"
+	"github.com/consensys/gnark/frontend"
+	defaultring "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/default"
+	"github.com/helius-labs/zolana/prover/server/prover-test/spp/spptest"
+	transfer "github.com/helius-labs/zolana/prover/server/prover/transfer_eddsa"
 	custom "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/custom"
 	"github.com/helius-labs/zolana/prover/server/prover-test/aeglosfixture"
 	"github.com/helius-labs/zolana/prover/server/prover-test/spp/protocol"
@@ -22,7 +31,19 @@ func TestGhostSyntheticInputs(t *testing.T) {
 			rebuildAfterOwnerChange(t, a)
 			c := asCustomRingConfidentialEddsa(a).(*custom.CustomRingConfidentialEddsaCircuit)
 			c.Shape = a.Shape
-			aeglosfixture.Write(t, fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs), i, c)
+			name := fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs)
+			loopback := i == 0 && os.Getenv("GHOST_LOOPBACK") == "1"
+			if loopback {
+				p := requestParameters(asDefaultRingConfidentialEddsa(a).(*defaultring.DefaultRingConfidentialEddsaCircuit))
+				p.Variant = transfer.RingVariant
+				p.RingProgramID = spptest.AsBigInt(a.RingProgramID)
+				p.PublishedOutputOwnerPkHashes = spptest.ToBigInts(a.PublishedOutputOwnerPkHashes())
+				writeGhostRequest(t, name, p)
+			}
+			aeglosfixture.Write(t, name, i, c)
+			if loopback {
+				checkGhostRequest(t, name, new(transfer.TransferParameters))
+			}
 			if shape.NInputs == 1 {
 				a := buildCircuitAssignment(t, shape)
 				a.BlindingSeed = big.NewInt(800 + int64(i))
@@ -31,8 +52,51 @@ func TestGhostSyntheticInputs(t *testing.T) {
 				rewriteInputAsHiddenOwner(t, a, 0, owner)
 				anon := asCustomRingAnonymousEddsa(a, authorizeEddsa(t, a, owner, owner))
 				anon.Shape = a.Shape
-				aeglosfixture.Write(t, "transfer_eddsa_ring_1_2.key", i, anon)
+				const anonymous = "transfer_eddsa_ring_1_2.key"
+				if loopback {
+					writeGhostRequest(t, anonymous, eddsaRequestParameters(anon))
+				}
+				aeglosfixture.Write(t, anonymous, i, anon)
+				if loopback {
+					checkGhostRequest(t, anonymous, new(transfer.AnonymousEddsaTransferParameters))
+				}
 			}
 		}
+	}
+}
+
+// Capture via the upstream codecs before aeglosfixture.Write runs the solver.
+// The solver can replace native values in shared slices with field elements.
+func writeGhostRequest(t *testing.T, name string, params any) {
+	t.Helper()
+	data, err := json.Marshal(params)
+	path := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name+".request")
+	if err != nil || os.WriteFile(path, data, 0600) != nil {
+		t.Fatal("request encoding failed", name)
+	}
+}
+
+// Require the synthetic HTTP input to match the separately pinned binary fixture.
+func checkGhostRequest(t *testing.T, name string, decoded interface {
+	CreateWitness() (frontend.Circuit, error)
+}) {
+	t.Helper()
+	base := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name)
+	data, err := os.ReadFile(base+".request")
+	if err != nil || json.Unmarshal(data, decoded) != nil {
+		t.Fatal("request codec", name)
+	}
+	assignment, err := decoded.CreateWitness()
+	if err != nil {
+		t.Fatal("request assignment", name)
+	}
+	full, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())
+	if err != nil {
+		t.Fatal("request witness", name)
+	}
+	var buf bytes.Buffer
+	want, err := os.ReadFile(base + ".0.witness")
+	if _, writeErr := full.WriteTo(&buf); err != nil || writeErr != nil || !bytes.Equal(buf.Bytes(), want) {
+		t.Fatal("request changed synthetic witness", name)
 	}
 }

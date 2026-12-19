@@ -40,16 +40,15 @@ review. This check never qualifies a managed subdirectory for settlement.
 ## Multi-file recovery rehearsal
 
 The selected service checks the original pinned marker before touching the
-checkpoint. The enrollment build (`EXPECTED_CHECKPOINT = None`) can create a
-missing checkpoint at startup only. It writes a fresh test identifier, framed
-record, journal, claims, synthetic addresses, delivery result and halted limits.
-It syncs all entries in a private directory and publishes the directory using
-Linux `RENAME_NOREPLACE`. No entry in the original marker is changed.
+checkpoint. [The enrollment build](https://github.com/sicutdeusvult/ghost-amm/commit/e2ffc474a3e20dc20bda1e1b029523f73e068773)
+published a seven-file synthetic checkpoint at 20:12 UTC on 19 December.
+It synced a test identifier, framed record, journal, claims, synthetic
+addresses, delivery result and halted limits. Linux `RENAME_NOREPLACE`
+published the directory without replacing existing entries.
 
-Record `checkpoint_sha256` from the deployment with `checkpoint_origin=created`.
-Pin that digest in `EXPECTED_CHECKPOINT` in the next build. On a distinct
-deployment require the same marker and checkpoint digests, `checkpoint_files=7`,
-`checkpoint_origin=reopened` and `checkpoint_pinned=true`. Each probe reopens
+Both digests are now pinned. A cold start must report
+`checkpoint_files=7`, `checkpoint_origin=reopened`,
+`checkpoint_pinned=true` and `receipt_pinned=true`. Each probe reopens
 all files and checks their contents, permissions, mount and inventory. A missing
 or changed file stops the process. An interrupted staging directory also stops
 the next startup. A new enrollment cannot establish continuity.

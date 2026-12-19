@@ -36,9 +36,10 @@ done
 ## Qualify the candidate
 
 1. Fence all other writers and check the two blank devices against inventory.
-   The [initializer](PREPARE_STORAGE.md) creates the private layout once on
-   each preformatted mount. Use distinct volume IDs. Any existing state
-   requires investigation.
+   The [paired initializer](PREPARE_STORAGE.md#check-both-mounts-together)
+   checks both mounts together. Add `--prepare` to create both layouts
+   in one invocation. The default check creates no files. Preserve any
+   existing or incomplete layout for investigation.
 2. Follow [the boot test](HOST_VOLUME.md) with a receipt on separate
    persistent storage. Record its digest outside the host before shutdown.
    Verify after restart and retain the result. Repeat for the other disk.

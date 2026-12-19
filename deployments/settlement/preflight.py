@@ -29,8 +29,8 @@ MARKER = ".ghost-synthetic-v1"
 # Disposable service receipt recorded at 2026-12-19T18:27:28Z on f546d38.
 EXPECTED_RECEIPT = "1f42a314d4cc8e7e03d6d03bbc52a531cd765e866a797165755c4deb64e5ec4d"
 CHECKPOINT = ".ghost-synthetic-ledger-v1"
-# Enrollment build only. Pin the observed checkpoint_sha256 on the next deployment.
-EXPECTED_CHECKPOINT = None
+# Synthetic checkpoint created at 2026-12-19T20:12:18Z on e2ffc47.
+EXPECTED_CHECKPOINT = "742ca21b7c18340f4046f66076e0bfaf9b3439d8495145952d2b5ba04f089591"
 REASONS = frozenset({
     "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
     "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
