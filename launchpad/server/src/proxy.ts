@@ -13,6 +13,9 @@
 
 import type { Request, Response, Router } from 'express';
 import express from 'express';
+import { sendRelayOutput } from './relay-output.js';
+import { SprBudget } from './spr-budget.js';
+import { SprPolls, sprTarget } from './spr-routes.js';
 import { SprAdmission } from './spr-admission.js';
 import { RpcBudget } from './rpc-budget.js';
 import { ProofBudget, proofEnvelope } from './proof-budget.js';
@@ -96,32 +99,6 @@ function isRingsRegistryScan(filters: readonly unknown[]): boolean {
   return sized && typed;
 }
 
-const HOP_BY_HOP = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-  'host',
-  'content-length',
-  'cookie',
-  'x-proof-ticket',
-  'x-http-method-override',
-  'x-method-override',
-  'authorization',
-  'origin',
-  'referer',
-  'accept-encoding',
-  'x-forwarded-for',
-  'x-forwarded-host',
-  'x-forwarded-proto',
-  'x-real-ip',
-  'cf-connecting-ip',
-]);
-
 const UPSTREAM_TIMEOUT_MS = 60_000;
 
 /** Why a JSON-RPC call is not relayed, or null when it is. */
@@ -171,9 +148,18 @@ export function countScans(calls: readonly unknown[]): number {
 
 function forwardHeaders(request: Request): Headers {
   const headers = new Headers();
-  for (const [name, value] of Object.entries(request.headers)) {
-    if (value === undefined || HOP_BY_HOP.has(name.toLowerCase())) continue;
-    headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+  if (request.path.startsWith('/helius/v1/spr/')) {
+    if (request.method === 'POST' && !request.path.startsWith('/helius/v1/spr/prove/')) {
+      headers.set('content-type', 'application/json');
+      return headers;
+    }
+    for (const name of ['spr-tee', 'spr-tee-enc', 'spr-tee-ciphertext', 'x-async', 'x-sync']) {
+      const value = request.get(name);
+      if (value !== undefined) headers.set(name, value);
+    }
+    if (request.method === 'POST') headers.set('content-type', 'application/octet-stream');
+  } else if (request.method === 'POST') {
+    headers.set('content-type', 'application/json');
   }
   return headers;
 }
@@ -216,17 +202,7 @@ async function relay(upstream: string, request: Request, response: Response, bod
       signal: controller.signal,
     });
     const bytes = await boundedReply(result);
-    response.status(result.status);
-    result.headers.forEach((value, name) => {
-      const lower = name.toLowerCase();
-      if (HOP_BY_HOP.has(lower) || lower === 'content-encoding' || lower === 'set-cookie' || lower.startsWith('access-control-')) return;
-      response.setHeader(name, value);
-    });
-    response.setHeader('cache-control', 'no-store');
-    response.end(bytes);
-    // Outer delivery only. The SDK alone can authenticate the encrypted inner result.
-    return (result.status === 200 || result.status === 202) &&
-      result.headers.get('spr-tee') === request.get('spr-tee') && bytes.length >= 30;
+    return sendRelayOutput(request, response, result, bytes);
   } catch {
     if (!response.destroyed) sendError(response, 502, 'UPSTREAM', 'The RPC provider did not answer. Try again.');
     return false;
@@ -261,6 +237,8 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   // Solana JSON-RPC.
   const rpcBudget = new RpcBudget();
   const sprAdmission = new SprAdmission();
+  const sprBudget = new SprBudget();
+  const polls = new SprPolls();
   let activeRpc = 0;
   let activeScans = 0;
   router.post('/helius', express.json({ limit: '256kb', type: () => true }), async (request, response) => {
@@ -310,25 +288,31 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   router.all('/helius/v1/spr{/*rest}', async (request, response) => {
     if (!sprUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The Rings endpoint is not configured on this server.');
     if (!limiter.take(`spr:${clientIp(request)}`, 400, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
-    if (!['GET', 'POST', 'HEAD'].includes(request.method)) return sendError(response, 405, 'METHOD', 'Unsupported method.');
-    const rest = request.path.slice('/helius/v1/spr'.length);
-    if (rest.includes('..') || rest.includes('//') || !/^[A-Za-z0-9/_.\-]*$/.test(rest)) {
-      return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
+    if (!['GET', 'POST'].includes(request.method)) return sendError(response, 405, 'METHOD', 'Unsupported method.');
+    const target = sprTarget(request);
+    if (!target) {
+      if (!request.complete) response.setHeader('connection', 'close');
+      return sendError(response, 404, 'SPR_PATH', 'Unknown Rings operation.');
     }
-    if (rest.split('/').includes('.')) return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
+    const rest = target.path;
+    const ip = clientIp(request);
+    const wire = request.get('spr-tee') ?? '';
+    if (target.param?.[0] === 'jobId' && !polls.allowed(ip, wire, rest)) {
+      return sendError(response, 403, 'SPR_POLL', 'No active proof delivery.');
+    }
     return sprAdmission.handle(request, response, rest, budget, async (body, proof) => {
       if (proof && (!body || !proofEnvelope(request, rest, body) || !budget.valid(request, rest, body))) {
         return sendError(response, 403, 'PROOF_TICKET', 'A fresh permit and an encrypted proof request are required.');
       }
       const upstream = new URL(sprUrl);
       upstream.pathname = `${upstream.pathname.replace(/\/+$/, '')}${rest}`;
-      for (const [key, value] of Object.entries(request.query)) {
-        if (key.toLowerCase() === 'api-key' || typeof value !== 'string') continue;
-        upstream.searchParams.set(key, value);
-      }
+      if (target.param) upstream.searchParams.set(...target.param);
       if (!(await confirmedMainnet(response)) || response.destroyed) return;
+      const spend = sprBudget.take(ip, rest, body);
+      if (spend.status === 'invalid') return sendError(response, 400, 'SPR_PARAMS', 'Check the Rings request parameters.');
+      if (spend.status !== 'ok') return sendError(response, 429, 'SPR_BUDGET', 'Rings capacity unavailable. Please try later.');
       if (!proof) {
-        await relay(upstream.toString(), request, response, body);
+        await relay(upstream.toString(), request, response, spend.body);
         return;
       }
       const finish = budget.dispatch(request, rest, body!);
@@ -338,7 +322,8 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
       if (typeof finish !== 'function') return sendError(response, 429, 'RATE_LIMITED', 'Proof capacity unavailable. Try again later.');
       let delivered = false;
       try {
-        delivered = await relay(upstream.toString(), request, response, body);
+        delivered = await relay(upstream.toString(), request, response, spend.body);
+        if (delivered && request.get('x-async') === 'true') polls.remember(ip, wire, rest);
       } finally {
         finish(delivered);
       }

@@ -48,6 +48,10 @@ mint.addEventListener('input', () => {
 });
 /** True while this page is sending something for the wallet in use: the wallet is not to be changed under it. */
 let working = false;
+// A wallet change supersedes outstanding ledger and purchase callbacks. Order renders also
+// have their own sequence because more than one can start during the same wallet session.
+let walletRevision = 0;
+let ordersRevision = 0;
 
 const NO_WALLET = 'Unlock or connect a wallet first: the button at the top of the page.';
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -69,9 +73,11 @@ async function unlocked() {
 const fates = new Map<string, string>();
 
 /** The orders the unlocked wallet made in this browser, each with what became of it where the ledger was looked at. */
-async function paintOrders(): Promise<void> {
+async function paintOrders(locked = false): Promise<void> {
+  const request = ++ordersRevision;
+  const session = locked ? null : await getSession().catch(() => null);
+  if (request !== ordersRevision) return;
   const list = byId('engine-orders');
-  const session = await getSession().catch(() => null);
   const orders = session ? keptOrders(localStorage, session.address) : [];
   list.replaceChildren(
     ...orders.map((order) => {
@@ -200,6 +206,7 @@ orderForm.addEventListener('submit', (event) => {
   event.preventDefault();
   void (async () => {
     if (working) return;
+    const session = walletRevision;
     const displayed = estimated;
     if (!displayed || displayed.mint !== shown || shown !== mint.value.trim() || side.value !== 'buy' || typed(amount.value, 9) !== displayed.amount) {
       setText('engine-order-state', 'Estimate a purchase first.');
@@ -213,11 +220,13 @@ orderForm.addEventListener('submit', (event) => {
       const tolerance = Number(toleranceInput.value);
       const approved = reviewOrder(market, 'buy', displayed.amount, displayed.estimate, displayed.slot, tolerance, goodFor);
       const wallet = await unlocked();
+      if (session !== walletRevision) return;
       if (!wallet) {
         setText('engine-order-state', NO_WALLET);
         return;
       }
       const config = await site.config();
+      if (session !== walletRevision) return;
       if (estimated !== displayed || tolerance !== Number(toleranceInput.value) || goodFor !== BigInt(durationInput.value)) {
         setText('engine-order-state', 'The form changed. Review your order again.');
         return;
@@ -236,6 +245,7 @@ orderForm.addEventListener('submit', (event) => {
         'Valid through slot ' + approved.lastSlot,
         'A changed quote requires a new review. Continue to signing?',
       ].join('\n'));
+      if (session !== walletRevision) return;
       if (!confirmed) {
         setText('engine-order-state', 'Cancelled. Nothing was signed.');
         return;
@@ -254,14 +264,16 @@ orderForm.addEventListener('submit', (event) => {
         blinding: hex(done.blinding),
         madeAt: Date.now(),
       });
+      // A sent order still belongs in the original wallet's recovery record.
+      if (session !== walletRevision) return;
       setText('engine-order-state', `Your order is on the ledger. It is filled at the market's true price if that is at most ${limitOfOneToken(done.terms.limit)} SOL a token, within ${goodForWords(goodFor)} (by slot ${done.terms.lastSlot}). What it buys is paid to your shielded address.`);
       orderForm.hidden = true;
       estimated = null;
       await paintOrders();
     } catch (error) {
-      setText('engine-order-state', whyNot(error));
+      if (session === walletRevision) setText('engine-order-state', whyNot(error));
     } finally {
-      orderButton.disabled = false;
+      if (session === walletRevision) orderButton.disabled = false;
       working = false;
     }
   })();
@@ -357,33 +369,42 @@ byId<HTMLFormElement>('engine-paid-form').addEventListener('submit', (event) => 
       setText('engine-paid-state', 'Show a market first.');
       return;
     }
-    const wallet = await unlocked();
-    if (!wallet) {
-      setText('engine-paid-state', NO_WALLET);
-      return;
-    }
+    if (working) return;
+    const session = walletRevision;
     const market = shown;
+    const current = () => session === walletRevision && market === shown;
     paidButton.disabled = true;
     working = true;
     byId('engine-paid-facts').hidden = true;
     byId('engine-paid-notes').replaceChildren();
     setText('engine-paid-state', 'Reading this market\'s newest transactions from the ledger…');
     try {
+      const wallet = await unlocked();
+      if (!current()) return;
+      if (!wallet) {
+        setText('engine-paid-state', NO_WALLET);
+        return;
+      }
       // Nothing is sent and nothing is signed: the ledger is read, and the wallet's viewing key is tried on what it holds.
       const ledger = remembering(engineLedger());
       const config = await site.config();
+      if (!current()) return;
       const got = await paid(wallet, ledger, config, address(market), { pages: PAID_PAGES });
+      if (!current()) return;
       // What became of the orders this browser kept for this market: each is looked for among the same transactions,
       // by the tags the service publishes what it pays that order under. Nothing more is asked of the ledger.
       const mine = keptOrders(localStorage, wallet.address).filter((order) => order.mint === market);
       if (mine.length > 0) {
         const at = await marketAddress(config.program, address(market), config.service.viewingPublicKey.toBytes());
+        if (!current()) return;
         const kept = mine.map((order) => keptTerms(order, config.program, at, wallet.shielded));
         const told = kept.flatMap((one) => (one === null ? [] : [one]));
         const became = await whatBecame(ledger, config, address(market), told, { pages: PAID_PAGES });
+        if (!current()) return;
         let next = 0;
         mine.forEach((order, i) => fates.set(order.signature, fateWords(kept[i] === null ? null : became.fates[next++] ?? null, became.more)));
         await paintOrders();
+        if (!current()) return;
       }
       setText('engine-paid-tokens', `${units(got.tokens, TOKEN_DECIMALS)} tokens`);
       setText('engine-paid-sol', `${units(got.lamports, 9)} SOL`);
@@ -398,9 +419,9 @@ byId<HTMLFormElement>('engine-paid-form').addEventListener('submit', (event) => 
       byId('engine-paid-facts').hidden = false;
       setText('engine-paid-state', paidWords(got));
     } catch (error) {
-      setText('engine-paid-state', whyNot(error));
+      if (current()) setText('engine-paid-state', whyNot(error));
     } finally {
-      paidButton.disabled = false;
+      if (current()) paidButton.disabled = false;
       working = false;
     }
   })();
@@ -409,18 +430,27 @@ byId<HTMLFormElement>('engine-paid-form').addEventListener('submit', (event) => 
 /** What was read for one wallet is not another's: it is taken away when the wallet changes. */
 function forgetPaid(): void {
   byId('engine-paid-facts').hidden = true;
+  setText('engine-paid-tokens', '—');
+  setText('engine-paid-sol', '—');
+  setText('engine-paid-read', '—');
   byId('engine-paid-notes').replaceChildren();
   setText('engine-paid-state', 'For the market shown above.');
 }
 
-// The header's wallet panel asks before it changes the wallet under this page, and tells it afterwards: what is kept
-// here is kept for each wallet by itself, and an estimate was made for nobody in particular.
+// Remove all details synchronously, before looking up the replacement wallet.
 watchWallet({
   busy: () => working,
-  changed: () => {
+  changed: (change) => {
+    ++walletRevision;
+    byId('engine-orders').replaceChildren();
+    setText('engine-orders-state', '');
+    setText('engine-order-state', '');
+    if (shown) invalidateQuote();
+    orderButton.disabled = false;
+    paidButton.disabled = !shown;
     forgetPaid();
     fates.clear();
-    return paintOrders();
+    return paintOrders(change === 'lock');
   },
 });
 void paintOrders();
