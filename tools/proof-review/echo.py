@@ -7,6 +7,7 @@ from pathlib import Path
 import runpy
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,40 @@ STATEMENT = '822117e327fda5005472365a22b894dff6aec9bf8aff25264a3db67267a29b03'
 POOL = '1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4'
 GHOST = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
 SIZES = dict(host_data=1431, host_accounts=340, transfer=741, nullifiers=64, postroot=32, preroot=32)
+MAX_HARNESS = 96 * 1024 * 1024
+
+
+def install_harness(archive, sha256, target):
+    """Accept only the one test ELF pinned independently of the artifact ZIP."""
+    need(len(sha256) == 64 and all(c in '0123456789abcdef' for c in sha256),
+         'Expected the lowercase executable SHA-256 from the reviewed CI job.')
+    need(0 < plain(archive).stat().st_size <= MAX_HARNESS, 'Unexpected harness ZIP size.')
+    try:
+        with zipfile.ZipFile(archive) as source:
+            entries = source.infolist()
+            need(len(entries) == 1 and entries[0].orig_filename == 'fresh',
+                 'Expected exactly one fresh executable in the original ZIP.')
+            entry = entries[0]
+            need(0 < entry.file_size <= MAX_HARNESS and not entry.flag_bits & 1
+                 and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                 and entry.compress_type in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED),
+                 'Unsupported harness ZIP entry.')
+            with source.open(entry) as stream:
+                data = stream.read(MAX_HARNESS + 1)
+            need(len(data) == entry.file_size and data.startswith(b'\x7fELF\x02\x01')
+                 and data[18:20] == b'\x3e\x00', 'Expected a Linux x86-64 executable.')
+    except zipfile.BadZipFile:
+        raise SystemExit('Damaged harness ZIP.') from None
+    need(hashlib.sha256(data).hexdigest() == sha256, 'ECHO executable digest mismatch.')
+    with target.open('xb') as out:
+        out.write(data)
+    target.chmod(0o500)
+
+
+def check_harness(binary):
+    # Check runtime compatibility before staging either proving project.
+    command = f.BASE + ['--ro-bind', binary, '/fresh', '--chdir', '/tmp', '--', '/fresh', '--list']
+    f.run(command, f.ENV, b'echo_opening: test', 'Cannot run the pinned Linux x86-64 ECHO test in isolation.')
 
 
 def prepare(root, stage):
@@ -186,9 +221,15 @@ def execute(stage, runtime, control):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--startup-only', action='store_true', help='Check Agave and both images without proving')
+    parser.add_argument('--harness-zip', type=Path, help='Original ECHO Linux x86-64 artifact ZIP from reviewed CI')
+    parser.add_argument('--harness-sha256', help='Pinned SHA-256 of fresh from that job, independent of the ZIP')
     for name in ('assets', 'v70', 'v62a', 'search'):
         parser.add_argument('--' + name, type=Path, required=name in ('assets', 'v62a'))
     args = parser.parse_args()
+    if (args.harness_zip is None) != (args.harness_sha256 is None):
+        parser.error('Supply --harness-zip and --harness-sha256 together')
+    if args.startup_only and args.harness_zip is not None:
+        parser.error('Startup-only does not run a Rust test')
     if not args.startup_only and not (args.v70 and args.search):
         parser.error('Full rehearsal requires --v70 and --search')
     need(os.geteuid() and os.access('/usr/bin/bwrap', os.X_OK), 'Use unprivileged Linux with Bubblewrap.')
@@ -207,12 +248,17 @@ def main():
         bundle, search = plain(args.v70, True), plain(args.search, True)
         need(search != Path('/'), 'Choose the directory with the public SPR files.')
         audit = prepare(root, stage)
+        if args.harness_zip is not None:
+            install_harness(args.harness_zip, args.harness_sha256, stage / 'fresh')
+            check_harness(stage / 'fresh')
+            print('Pinned ECHO test executable verified in isolation. Skipping Cargo.', flush=True)
         checked(bundle / 'engine/sbf/ghost_atomic_cpi_gate.so', GHOST)
         f.projects(root, stage, bundle, audit)
         checked(source / 'tools/xark', f.XARK, stage / 'xark')
         (stage / 'xark').chmod(0o500)
-        print('Building ECHO test offline.', flush=True)
-        f.compile_host(stage, source.parent / 'cargo/registry', session / 'build')
+        if args.harness_zip is None:
+            print('Building ECHO test offline.', flush=True)
+            f.compile_host(stage, source.parent / 'cargo/registry', session / 'build')
         f.stage_spr(stage, search)
         execute(stage, runtime, False)
 

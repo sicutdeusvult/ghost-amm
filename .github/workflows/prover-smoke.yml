@@ -33,6 +33,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends bubblewrap
           fi
+          sha256sum --quiet -c docs/review.sha256
           python3 -I -B tools/prover_smoke.py --probe
           python3 -B tools/test_settlement_inputs.py
           python3 -B tools/test_prover_smoke.py
@@ -68,3 +69,10 @@ jobs:
           CARGO_HOME="$RUNNER_TEMP/fresh-registry" cargo +1.98.1 fetch --locked --manifest-path engine/host/Cargo.toml
       - name: Generate synthetic SPR proofs and check ECHO rollback on isolated Agave
         run: python3 -I -B -u tools/proof-review/test_fresh.py --public-control
+      - name: Preserve only the tested ECHO executable for offline synthetic runs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-echo-linux-x86_64
+          path: ${{ runner.temp }}/echo-artifact/fresh
+          if-no-files-found: error
+          retention-days: 30

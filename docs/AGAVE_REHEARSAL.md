@@ -140,3 +140,34 @@ The runner removes its private test workspace on exit. The public download
 directory can be reused for a repeat of the same offline snapshot. If the
 deployed bytes change, stop and review the new deployment. Keep the gnark
 compatibility warning, independent review and governance decision open.
+
+### Reuse the tested Linux ECHO executable
+
+If the operator's Rust build times out, the isolated SPR workflow publishes
+a single Linux x86-64 test executable for 30 days after its public control
+succeeds. The job round-trips the executable through the ZIP reader, checks
+the ECHO test is present in isolation and runs the public proof and rollback
+controls. It checks the executable digest again before publishing it. The
+artifact contains no operator inputs, proof files or ledger.
+
+Using the artifact means trusting that specific GitHub Actions build for a
+synthetic test. Review the run and its exact source revision. Download
+`ghost-echo-linux-x86_64.zip` from that run without unpacking it. Use the
+`ECHO_EXECUTABLE_SHA256` value printed by that successful job for the inner
+file. The archive digest is separate. The runner requires both arguments,
+checks the executable before use and stops on a mismatch. The same pinned
+local Agave, Xark, SPR, V70 and application checks still run.
+
+```bash
+/usr/bin/python3 -I -B -u tools/proof-review/echo.py --assets "$work/public" \
+  --harness-zip "$ARCHIVE" --harness-sha256 "$ECHO_EXECUTABLE_SHA256" \
+  --v70 "$V70" --v62a "$V62A" --search "$SPR_SEARCH"
+```
+
+Omit both harness arguments to compile from the locked sources locally. Every
+30 seconds the compiler monitor reports elapsed time, the last package Cargo
+announced from the pinned lockfile, a metadata count and selected diagnostic
+markers. The last package can differ from the active worker. The monitor
+also reports the exit code on build failure or a timeout after 60 minutes.
+It never prints the raw build log. A build timeout makes no statement about
+the proofs or the validator's acceptance of an opening.

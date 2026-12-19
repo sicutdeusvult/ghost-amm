@@ -5,12 +5,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 # Only this allowlist enters the build. No bin target, operator code or Cargo config.
 SOURCES = {
@@ -119,6 +121,31 @@ def projects(root, stage, bundle, audit):
             checked(project / dst, audit['digest'](bundle / 'keys' / name / src), dest / dst)
 
 
+def cargo_progress(log, build, packages, started):
+    """Only report lockfile names and fixed markers, never raw compiler text or paths."""
+    fd = log.fileno()
+    tail = os.pread(fd, 65536, max(0, os.fstat(fd).st_size - 65536))
+    crates = re.findall(rb'(?m)^[ \t]*Compiling ([A-Za-z0-9_-]+) v[0-9]', tail)
+    last = next((name.decode('ascii') for name in reversed(crates) if name in packages), None)
+    data = tail.lower()
+    markers = {
+        'lock_wait': rb'waiting for file lock|blocking waiting for',
+        'disk_full': rb'no space left|disk quota exceeded',
+        'memory': rb'cannot allocate memory|out of memory|memory allocation [0-9]+ bytes failed',
+        'panic': rb'panicked|internal compiler error',
+        'stack': rb'stack overflow|overflowed its stack',
+        'killed': rb'sigkill|signal: 9\b',
+        'segfault': rb'sigsegv|segmentation fault',
+        'access': rb'permission denied|read-only file system|operation not permitted',
+        'offline_dependency': rb'no matching package|failed to download|failed to get .* as a dependency',
+    }
+    errors = {int(n) for n in re.findall(rb'\bos error ([0-9]{1,4})\b', data)}
+    return dict(elapsed_seconds=int(time.monotonic() - started), last_started_crate=last,
+                metadata_files=sum(1 for _ in (build / 'target/release/deps').glob('*.rmeta')),
+                os_errors=sorted(errors)[:8],
+                log_markers=[label for label, pattern in markers.items() if re.search(pattern, data)])
+
+
 def compile_host(stage, registry, build):
     source = stage / 'engine/host/src/core.rs'
     raw = source.read_bytes()
@@ -143,17 +170,23 @@ def compile_host(stage, registry, build):
                CARGO_PROFILE_RELEASE_STRIP='debuginfo')
     cmd = BASE + mounts + ['--chdir', '/engine/host', '--', 'cargo', 'test', '--frozen',
                            '--release', '--no-run', '--jobs', '2', '--test', 'fresh', '--test', 'sdk_proofs']
-    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, env=env, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL) as proc:
+    lock = (stage / 'engine/host/Cargo.lock').read_bytes()
+    packages = set(re.findall(rb'(?m)^name = "([A-Za-z0-9_-]+)"$', lock))
+    started = time.monotonic()
+    with tempfile.TemporaryFile(dir=build.parent) as log, subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL, env=env, stdout=subprocess.DEVNULL, stderr=log) as proc:
         try:
-            for _ in range(120):
+            for attempt in range(120):
                 try:
                     code = proc.wait(timeout=30)
-                    need(code == 0, 'Offline build failed. Check the original registry, disk and toolchain.')
+                    if code:
+                        print(json.dumps(dict(cargo_progress(log, build, packages, started),
+                                              build_exit=code)), flush=True)
+                        raise SystemExit('Offline build failed.')
                     break
                 except subprocess.TimeoutExpired:
-                    count = len(list((build / 'target/release/deps').glob('*.rmeta')))
-                    print(f'Building test harness. Rust metadata files: {count}', flush=True)
+                    print(json.dumps(dict(cargo_progress(log, build, packages, started),
+                                          build_timeout=attempt == 119)), flush=True)
             else:
                 raise SystemExit('Build timed out.')
         finally:
