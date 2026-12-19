@@ -99,12 +99,20 @@ class WorkerXark(unittest.TestCase):
                 refund = basename.startswith('refund')
                 self.prepare('refund' if refund else 'market', basename)
                 bridge.main(self.prove_args)
+                self.witness.unlink()
                 bridge.main(self.export_args)
                 self.assertEqual(self.calls.read_text().split(), ['prove', 'verify', 'export'])
                 self.assertEqual(len((self.export / 'instruction_data.bin').read_bytes()),
                                  256 + (192 if refund else 1056))
-                # The successful Rust caller removes this file.
-                self.assertTrue(self.witness.is_file())
+                self.assertFalse(self.witness.exists())
+
+    def test_export_refuses_an_unremoved_witness(self):
+        self.prepare()
+        bridge.main(self.prove_args)
+        with self.assertRaises(SystemExit):
+            bridge.main(self.export_args)
+        self.assertEqual(self.calls.read_text().split(), ['prove'])
+        self.assertFalse(self.export.exists())
 
     def test_refusal_cleans_witness_and_reports_only_static_error(self):
         for fault in ('prove', 'count', 'short', 'verify', 'silent', 'export',
@@ -113,6 +121,7 @@ class WorkerXark(unittest.TestCase):
                 self.prepare(fault=fault)
                 with self.assertRaisesRegex(SystemExit, '^V70 worker proof check failed$'):
                     bridge.main(self.prove_args)
+                    self.witness.unlink()
                     bridge.main(self.export_args)
                 self.assertFalse(self.witness.exists())
                 if fault in ('count', 'short', 'verify', 'silent'):
@@ -125,6 +134,7 @@ class WorkerXark(unittest.TestCase):
         self.assertFalse(self.calls.exists())
         self.prepare()
         bridge.main(self.prove_args)
+        self.witness.unlink()
         with self.assertRaises(SystemExit):
             bridge.main(self.export_args[:-1] + ['ghost-refund-verifier'])
         self.assertFalse(self.witness.exists())

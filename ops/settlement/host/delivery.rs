@@ -37,6 +37,7 @@ mod delivery {
         assert!(
             stamp.is_file()
                 && stamp.nlink() == 1
+                && stamp.mode() & 0o7777 == 0o600
                 && stamp.uid() == uid
                 && stamp.len() <= 48
                 && fs::read(&anchor).ok().as_deref() == Some(genesis().as_bytes()),
@@ -117,33 +118,49 @@ mod delivery {
     mod delivery_tests {
         use super::*;
         #[test]
+        fn refund_binds_mint_market_and_expiry() {
+            let mint = [21; 32];
+            let (market, _) =
+                Address::find_program_address(&[POOL_SEED, &mint], &Address::new_from_array(RING));
+            let scope = key_of(&market);
+            let mut ix = Instruction {
+                program_id: Pubkey::new_from_array(RING),
+                accounts: vec![AccountMeta::new_readonly(scope, false)],
+                data: [&[25][..], &mint[..], &65u64.to_le_bytes()].concat(),
+            };
+            assert_eq!(refund_start(&ix, &scope, 243), Some(65));
+            assert_eq!(refund_start(&ix, &scope, 64), None);
+            assert_eq!(refund_start(&ix, &ix.program_id, 243), None);
+            ix.data[1] ^= 1;
+            assert_eq!(refund_start(&ix, &scope, 243), None);
+            ix.data[1] ^= 1;
+            ix.accounts[0].pubkey = ix.program_id;
+            assert_eq!(refund_start(&ix, &scope, 243), None);
+        }
+        #[test]
         fn sync_before_send_and_restart_barrier() {
             let dir =
                 std::env::temp_dir().join(format!("ghost-test-delivery-{}", std::process::id()));
             fs::create_dir(&dir).unwrap();
             let ticket = Pending::reserve(dir.clone(), &json!({"synthetic":true}), "abc", 102);
             assert!(std::panic::catch_unwind(|| start(&dir)).is_err());
-            assert!(
-                std::panic::catch_unwind(|| Pending::reserve(
-                    dir.clone(),
-                    &Value::Null,
-                    "different",
-                    103
-                ))
-                .is_err()
-            );
+            assert!(std::panic::catch_unwind(|| Pending::reserve(
+                dir.clone(),
+                &Value::Null,
+                "different",
+                103
+            ))
+            .is_err());
             ticket.complete();
             let _guard = start(&dir);
             assert!(std::panic::catch_unwind(|| start(&dir)).is_err());
-            assert!(
-                std::panic::catch_unwind(|| Pending::reserve(
-                    dir.clone(),
-                    &Value::Null,
-                    "abc",
-                    102
-                ))
-                .is_err()
-            );
+            assert!(std::panic::catch_unwind(|| Pending::reserve(
+                dir.clone(),
+                &Value::Null,
+                "abc",
+                102
+            ))
+            .is_err());
             let second = Pending::reserve(dir.clone(), &Value::Null, "other", 104);
             fs::write(dir.join("pending.json"), b"torn").unwrap();
             assert!(std::panic::catch_unwind(|| second.complete()).is_err());
@@ -160,13 +177,43 @@ fn durable_validate_start(work: &Path) -> std::fs::File {
     );
     delivery::start(&dir)
 }
+fn refund_start(ix: &Instruction, scope: &Pubkey, last: u64) -> Option<u64> {
+    let (market, _) = Address::find_program_address(
+        &[POOL_SEED, ix.data.get(1..33)?],
+        &Address::new_from_array(RING),
+    );
+    let first = u64::from_le_bytes(ix.data.get(33..41)?.try_into().ok()?);
+    (ix.data.first() == Some(&25)
+        && ix.program_id.to_bytes() == RING
+        && first > 0
+        && first <= last
+        && key_of(&market) == *scope
+        && ix.accounts.last()?.pubkey == *scope)
+        .then_some(first)
+}
 struct Flight {
     wire: String,
     name: String,
     handed: Instant,
+    first: u64,
     pending: delivery::Pending,
 }
 impl Node {
+    fn check_ledger(&mut self) -> String {
+        let port = self
+            .url
+            .strip_prefix("http://127.0.0.1:")
+            .and_then(|s| s.parse::<u16>().ok())
+            .expect("numeric loopback RPC required");
+        assert!(port != 0 && self.url == format!("http://127.0.0.1:{port}"));
+        let genesis = delivery::genesis();
+        assert_eq!(
+            self.must("getGenesisHash", json!([])).as_str(),
+            Some(genesis.as_str()),
+            "foreign ledger"
+        );
+        genesis
+    }
     fn hand_in_guarded(
         &mut self,
         tx: &[u8],
@@ -175,15 +222,7 @@ impl Node {
         height: u64,
     ) -> Result<Flight, String> {
         use base64::Engine as _;
-        assert!(
-            self.url.starts_with("http://127.0.0.1:"),
-            "isolated ledger only"
-        );
-        let genesis = delivery::genesis();
-        assert!(
-            self.must("getGenesisHash", json!([])).as_str() == Some(genesis.as_str()),
-            "foreign ledger"
-        );
+        let genesis = self.check_ledger();
         let (sig, _, _, _, ix) = unsigned(tx).expect("signed worker packet");
         assert!(
             ix.program_id.to_bytes() == RING && last > 0 && height > 0,
@@ -202,7 +241,7 @@ impl Node {
                 );
                 start
             }
-            25 => u64::from_le_bytes(ix.data[33..41].try_into().unwrap()),
+            25 => refund_start(&ix, scope, last).expect("incorrect refund binding"),
             #[cfg(test)]
             2 => 0, // disposable deposit sender in the public validator control
             _ => panic!("unsupported settlement instruction"),
@@ -227,6 +266,7 @@ impl Node {
             wire,
             name,
             handed: Instant::now(),
+            first,
             pending,
         })
     }
@@ -243,7 +283,7 @@ impl Node {
         }
         let slot = s["slot"].as_u64().expect("finalized slot");
         assert!(
-            s.get("err") == Some(&Value::Null) && slot <= f.pending.last,
+            s.get("err") == Some(&Value::Null) && f.first <= slot && slot <= f.pending.last,
             "failed or late delivery, hold"
         );
         let t=self.must("getTransaction",json!([f.name,{"commitment":"finalized","encoding":"base64","maxSupportedTransactionVersion":1}]));

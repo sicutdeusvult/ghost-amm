@@ -27,7 +27,7 @@ mod control {
     const BODY_LIMIT: usize = 16384;
     const IN_FLIGHT: usize = 64;
     const IO_LIMIT: Duration = Duration::from_secs(10);
-    const REPLY_LIMIT: Duration = Duration::from_secs(180);
+    const REPLY_LIMIT: Duration = Duration::from_secs(220);
 
     pub(super) struct Asked {
         pub(super) door: String,

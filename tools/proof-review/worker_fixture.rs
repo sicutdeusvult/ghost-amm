@@ -167,7 +167,7 @@ fn worker_fixture() {
 
 // Public control only. The validator harness supplies the signed synthetic
 // deposit. Use the same Node methods and first status poll as ghost-service.
-// A return from look means the interruption did not happen where expected.
+// Deposit two is the uninterrupted control and must reach exact-byte finality.
 #[test]
 #[ignore]
 fn lost_confirmation_sender() {
@@ -179,6 +179,14 @@ fn lost_confirmation_sender() {
     let _writer=delivery::start(&delivery::root());
     let height=std::env::var("GHOST_TEST_HEIGHT").unwrap().parse::<u64>().unwrap();
     let mut flight = node.hand_in_guarded(&raw,&env().app,9001,height).expect("synthetic transaction handoff");
+    if std::env::var("GHOST_TEST_FINALIZE").as_deref()==Ok("1") {
+        loop {
+            if let Some(result)=node.look(&mut flight) {
+                assert!(result.unwrap()>0);
+                return;
+            }
+        }
+    }
     let _ = node.look(&mut flight);
     panic!("worker received a confirmation response");
 }

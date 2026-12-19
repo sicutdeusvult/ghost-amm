@@ -989,8 +989,8 @@ impl Service{
         }
         // Then the oldest order whose last slot has passed. Nobody can fill it any more, in any market, whoever runs
         // the market: it is paid back, whole, to the address it names. Its maker may do the same herself; whoever
-        // comes second finds the note spent. While the refund is on its way the service watches the program's own
-        // account, which never changes: a refund does not depend on what a market has become meanwhile.
+        // comes second finds the note spent. The refund is bound to the order's own market even though it does
+        // not change reserves.
         let mut lapsed:Vec<usize>=(0..self.book.len()).filter(|i|self.book[*i].order.expiry<slot&&!self.kept_back.contains(&self.book[*i].note.utxo_hash)).collect();lapsed.sort_by_key(|i|self.book[*i].seq);
         for i in lapsed{
             let (leaf,subject)=(self.book[i].note.leaf_index,self.book[i].note.utxo_hash);let name=format!("refund-{leaf}-s{slot}");
@@ -998,7 +998,7 @@ impl Service{
                 // A refund the relation refuses is the order's own fault, and will not change: it is kept back.
                 Err(Fault::Refused)=>{self.kept_back.insert(subject);said.push(format!("kept_back={leaf}"));continue}
                 Err(Fault::Failed(why))=>{said.push(format!("not_prepared={name} why={}",why.replace(' ',"_")));return Turn::Over(said.join(" "))}
-                Ok(ix)=>{if let Some(why)=self.doubt.take(){said.push(format!("indexer={why}"));}let program=self.e.app;return self.leave(link,said,name,&ix,&program,slot+32,false)}
+                Ok(ix)=>{if let Some(why)=self.doubt.take(){said.push(format!("indexer={why}"));}let market=self.listings[self.book[i].listing].market.solana;return self.leave(link,said,name,&ix,&market,slot+32,false)}
             }
         }
         said.push("idle".to_string());Turn::Over(said.join(" "))
@@ -1137,7 +1137,8 @@ fn serve(){
     let (node_at,indexer_at)=(given("node",&a[7]),(a[14]!="-").then(||given("indexer of the pool",&a[14])));
     let indexer=indexer_at.as_deref().map(|at|SprIndexer::new(at));let asks=indexer.is_some();
     let mut s=Service::new(master,address_of(&a[2]).filter(sound).expect("the platform's shielded address"),PathBuf::from(&a[3]),PathBuf::from(&a[4]),PathBuf::from(&a[15]),PathBuf::from(&a[5]),a[6].parse().expect("the least fee"),step,digits,indexer,names);
-    let mut link=Link{node:Node::new(&node_at,0)};s.begin(&mut link,&a[8]);
+    assert!(indexer_at.is_none(),"isolated ledger does not use a remote indexer");
+    let mut link=Link{node:Node::new(&node_at,0)};link.node.check_ledger();s.begin(&mut link,&a[8]);
     let pause=Duration::from_millis(a[9].parse().expect("milliseconds"));let every=Duration::from_millis(a[11].parse().expect("milliseconds"));
     let (door,asked)=open_door(&a[10]);
     s.note("start",0,&format!("door={door} every={} step={step} digits={digits} indexer={} record={} leaves={}{}",every.as_millis(),u8::from(asks),s.record.as_ref().unwrap().slot,s.tree.leaves,if names{" reads=names"}else{""}),"-");

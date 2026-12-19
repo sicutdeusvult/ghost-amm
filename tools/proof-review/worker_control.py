@@ -26,9 +26,9 @@ HOST = {
 
 
 OVERLAY = {
-    'door.rs': 'f9217c8a3b65f7abbc3b37a83f094aadbfcad566b0c6c967663a548402c48be5',
-    'service.rs': '4b363ccaf7712f6a5e5d7af42ee3d104b923bba02a9cac6b135f4ceac7b3f00b',
-    'delivery.rs': '0fee3730397068ef631bf7666387a745e86385966dfeeb53feec5b39576a23b6',
+    'door.rs': '1ad326d5f8b44a1a4fb6f1a2fb431c7391671df9b04e3473e95220ebb7001bf5',
+    'service.rs': '25eecc1fe2871e6b01d6b8113f9aeb48bf937d8bc2e7f251904bebfdc5629078',
+    'delivery.rs': '2ad49a036d2f32c3c1843b43d0f221feb21c6098974702fa6c4e05c45210641f',
 }
 
 
@@ -53,6 +53,9 @@ def stage_sources(root, dest):
     raw = raw[:raw.index('/// A transaction the node has taken')] + raw[raw.index('/// (By names.'): ]
     raw = raw[:raw.index('    /// Hands one signed transaction')] + '}\ninclude!("delivery.rs");\n' + raw[raw.index('/// A transaction as a node hands it out'):]
     need('.call("sendTransaction"' not in raw and 'fn hand_in' not in raw, 'Unexpected legacy delivery code.')
+    # One explicit transport attempt and no redirect to a second host.
+    raw = raw.replace('Client::builder().timeout(', 'Client::builder().redirect(reqwest::redirect::Policy::none()).retry(reqwest::retry::never()).timeout(')
+    need(raw.count('reqwest::retry::never()') == 1, 'Unexpected RPC client.')
     node.write_text(raw)
     core = src / 'core.rs'
     raw = core.read_text()
@@ -62,10 +65,10 @@ def stage_sources(root, dest):
     end = raw.index('    // The witness holds every private', export)
     after = raw.index('    let wire=fs::read(export', end)
     raw = (raw[:proof] + '    let result=run(&["prove".as_ref(),"--inputs".as_ref(),json.as_os_str(),"--out".as_ref(),proofs.as_os_str()]);\n'
-           + '    fs::remove_file(&json).expect("witness removal failed"); result?;\n' + raw[export:end] + raw[after:])
+           + '    if let Err(err)=fs::remove_file(&json) { assert!(result.is_err() && err.kind()==std::io::ErrorKind::NotFound, "witness removal failed"); } result?;\n' + raw[export:end] + raw[after:])
     raw = raw.replace('std::process::Command::new(xark).args(args)', 'std::process::Command::new(xark).env_clear().env("PATH","/usr/bin:/bin").env("HOME","/tmp").args(args)')
     core.write_text(raw)
-    f.checked(HERE / 'worker_fixture.rs', '0bf8c0c7da02854d922e9263c02f75be66107deb66f1562cf67585c334f2c6ff',
+    f.checked(HERE / 'worker_fixture.rs', 'daa11064319ab1e7d3558d9876accbda18eb640c1e6286a92eef0522a6901fa9',
               dest / 'engine/host/tests/worker_fixture.rs')
     tests = dest / 'engine/host/tests'
     for name, digest in FLOW.items():
@@ -190,7 +193,7 @@ def inside():
     try:
         with gate['active_prover'](Path('/spr'), audit, helper) as warning:
             if mode == 'worker':
-                for suite, count in [('control_tests::', 4), ('durable_storage::', 6), ('delivery_tests::', 1)]:
+                for suite, count in [('control_tests::', 4), ('durable_storage::', 6), ('delivery_tests::', 2)]:
                     check = subprocess.run([runtime / 'worker_fixture', suite, '--test-threads=1'],
                                            env=dict(env, HOME='/tmp', TMPDIR='/tmp'),
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -13,7 +13,7 @@
 
 ## Evidence and limits
 
-The public validator job tests two synthetic deposits, including an interruption after submission and a submission withheld until expiry. It checks the Rust sender's pending record both before handoff and after process death. It also exercises the authenticated listener, state recovery and an independent in-memory model. The public validator does not execute V70 settlements.
+The public validator job tests a synthetic deposit interrupted after submission, an uninterrupted deposit through byte-checked finality, and a third submission withheld until expiry. It checks the Rust sender's pending record both before handoff and after process death. It also exercises the authenticated listener, state recovery and an independent in-memory model. The public validator does not execute V70 settlements.
 
 The [operator report](../../docs/INTERRUPTION.md) covers the earlier build. Reproduce the full sell and refund sequence with the exact candidate binaries on an isolated ledger before attributing the result to this code. Only the disposable harness can clear its test hold after comparing the finalized sell and checking balances, notes and proofs.
 

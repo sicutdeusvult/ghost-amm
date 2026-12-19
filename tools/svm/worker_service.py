@@ -14,7 +14,7 @@ import time
 from solders.pubkey import Pubkey
 
 import rehearse as vm
-from lost_confirmation import Cut, proxy, Restart, Withhold
+from lost_confirmation import Cut, Finish, proxy, Restart, Withhold
 from launch import instruction
 from rehearse import check
 
@@ -28,7 +28,16 @@ def delivery_store(root, genesis):
     if not directory.exists():
         check(not (root / 'store').exists(), 'Lost delivery state')
         directory.mkdir(mode=0o700)
-        (directory / 'genesis').write_text(genesis, encoding='ascii')
+        with os.fdopen(os.open(directory / 'genesis', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+            stream.write(genesis)
+            stream.flush()
+            os.fsync(stream.fileno())
+        for d in (directory, root):
+            fd = os.open(d, os.O_DIRECTORY | os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
     check((directory / 'genesis').read_text() == genesis, 'Ledger identity mismatch')
     return directory
 
@@ -116,7 +125,7 @@ def worker(root, doc, first, genesis, *, settle=False, cut=None):
 
 def ask(port, path, body=None):
     check(path in ('/status', '/register', '/opening', '/claim', '/work'), 'Unexpected worker request')
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=190)
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=230)
     headers = {'Authorization': 'Bearer ' + _BEARERS[port]}
     try:
         if body is None:
@@ -155,49 +164,64 @@ def signed_deposit(run, ix, block):
     return str(tx.signatures[0]), bytes(tx)
 
 
-def stop_sender(node, name, raw, boundary, height):
+def exercise_sender(node, name, raw, boundary, height):
     with tempfile.TemporaryDirectory(dir='/tmp', prefix='delivery-') as name_dir:
         directory = delivery_store(Path(name_dir), node.genesis)
+
+        before = []
 
         def validate(received, signature):
             check((received, signature) == (raw, name), 'Unexpected public deposit')
             item = verify_pending(directory, node.genesis, name, raw, height)
-            check(item['kind'] == 2, 'Expected a deposit')
+            check(item['kind'] == 2 and not before, 'Expected one deposit')
+            before.append((directory / 'pending.json').read_bytes())
 
         with proxy(boundary(node, validate)) as cut:
             env = dict(HOME='/tmp', GHOST_TEST_RPC_PORT=str(cut.port),
                        GHOST_TEST_GENESIS=node.genesis, GHOST_DELIVERY_DIR=str(directory),
                        GHOST_TEST_HEIGHT=str(height))
+            if boundary is Finish:
+                env['GHOST_TEST_FINALIZE'] = '1'
             with subprocess.Popen(['/runtime/worker_fixture', '--ignored', '--exact',
                                    'lost_confirmation_sender'], stdin=subprocess.PIPE, env=env,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
                 try:
                     cut.attach(proc)
-                    proc.communicate(raw, timeout=30)
+                    proc.communicate(raw, timeout=165 if boundary is Finish else 30)
                     cut.verify()
                 finally:
                     if proc.poll() is None:
                         proc.kill()
                         proc.wait()
-        verify_pending(directory, node.genesis, name, raw, height)
-        print('Rust submission intent matched before handoff and survived SIGKILL.', flush=True)
+        if boundary is Finish:
+            archive = directory / ('finalized-' + sha256(raw).hexdigest() + '.json')
+            check(not os.path.lexists(directory / 'pending.json') and [vm.load(archive, 2048, None)] == before,
+                  'Finalized intent was lost or changed')
+            print('Rust sender archived the exact original intent after finalized byte comparison.', flush=True)
+        else:
+            verify_pending(directory, node.genesis, name, raw, height)
+            print('Rust submission intent matched before handoff and survived SIGKILL.', flush=True)
         return cut
 
 
-def interrupted_deposit(run, ix):
+def guarded_deposit(run, ix, n):
     """Public test of the actual Rust RPC sender, with a synthetic depositor."""
     import validator as v
     node = run.vm
     head = node.rpc('getLatestBlockhash', [v.CONFIRMED])['value']
     name, raw = signed_deposit(run, ix, v.Hash.from_string(head['blockhash']))
-    cut = stop_sender(node, name, raw, Cut, head['lastValidBlockHeight'])
+    check(node.verified and node.get_clock().slot < 9001 and n in (1, 2), 'Wrong ledger or expired deposit')
+    cut = exercise_sender(node, name, raw, Cut if n == 1 else Finish, head['lastValidBlockHeight'])
     landed = v.wait_for(lambda: node.rpc('getTransaction', [name, {**v.CONFIRMED,
                         'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]), 'interrupted deposit')
     cut.reconcile(name, raw)
-    row = v.receipt(landed, 'Worker buy 1', raw, name, None, (vm.POOL_CALL,))
+    row = v.receipt(landed, f'Worker buy {n}', raw, name, None, (vm.POOL_CALL,))
     node.receipts.append(row)
     node.errors[name] = None
-    print('Interrupted Rust sender at first poll. Original deposit recovered.', flush=True)
+    if n == 1:
+        print('Interrupted Rust sender at first poll. Original deposit recovered.', flush=True)
+    else:
+        check(cut.receipt['slot'] == row.slot, 'Uninterrupted receipt slot mismatch')
     return row
 
 
@@ -238,7 +262,7 @@ def withheld_deposit(run, doc, market):
                           'encoding': 'base64', 'sigVerify': True}])['value']
     check(simulation['err'] is None and 0 < simulation['unitsConsumed'] <= 200_000,
           'Expected a valid synthetic deposit')
-    stop_sender(node, name, raw, Withhold, last)
+    exercise_sender(node, name, raw, Withhold, last)
     print('Withheld third deposit before forwarding. Waiting for finalized blockhash expiry.', flush=True)
     end = time.monotonic() + 180
     while node.rpc('getBlockHeight', [{'commitment': 'finalized'}]) <= last:
@@ -266,8 +290,7 @@ def place(run, doc, n):
     ix = checked_deposit(doc['buy' + str(n)], amount)
     balance = run.vm.get_balance
     before, held = balance(vm.USER), balance(vm.CUSTODY)
-    row = interrupted_deposit(run, ix) if n == 1 else run.send(
-        f'Worker buy {n}', vm.BUDGET, ix, evidence=(vm.POOL_CALL,))
+    row = guarded_deposit(run, ix, n)
     check(balance(vm.USER) + amount + row.fee() == before and balance(vm.CUSTODY) == held + amount,
           'Worker buy deposit accounting mismatch')
     vm.Trial.verify_tree(run, n+1, n+2, bytes.fromhex(doc['root' + str(n)]))

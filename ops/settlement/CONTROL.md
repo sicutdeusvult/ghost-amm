@@ -33,7 +33,7 @@ authorizes production settlement.
 The listener admits up to 64 connections or outstanding jobs, with an
 8 KiB header limit and 16 KiB request body limit. Reading and writing
 have separate ten-second deadlines. Each dispatched request waits up to
-180 seconds for its reply. The slot stays occupied while an action is
+220 seconds for its reply. The slot stays occupied while an action is
 still queued or the worker holds its response channel.
 
 A 401 rejects credentials. A 503 indicates unavailable capacity or a closed

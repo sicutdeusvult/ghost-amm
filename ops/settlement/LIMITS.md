@@ -59,3 +59,9 @@ other machines, detect a valid snapshot rollback, enforce on-chain limits
 or cancel an existing send. Before live use, test external writer fencing,
 encrypted restore and the full interval between reservation and signing.
 The [release criteria](../../docs/SETTLEMENT_REVIEW.md) remain in force.
+
+## Admission with a stopped worker
+
+[admission.py](admission.py) checks the worker's delivery directory under the same exclusive Linux lock as the Rust sender. It requires a reviewed inventory of finalized records, a synthetic genesis, a market address and the prior limits snapshot digest. It refuses to reserve if another writer is active, a send is pending, or the inventory has changed. Each refund record must match the specific market and its expiry. A successful charge stays blocked and cannot dispatch a transaction. The independent controller must retain its trusted snapshot and inventory outside the checked volume.
+
+Run `python3 -I -B ops/settlement/test_admission.py` with an unprivileged Linux user.

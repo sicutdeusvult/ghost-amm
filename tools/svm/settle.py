@@ -494,6 +494,13 @@ def lifecycle(run, doc, root):
         state = wallet_step(port, state, 'Expired deposit', 5, (0, 0), deposit=EXPIRED)
         before, funds, custody = at(MARKET), balance(payer), balance(vm.CUSTODY)
         row, ix, proof = delivery(port, node, payer, known, 'Worker refund', 5, 'refund')
+        archive = root / 'delivery' / ('finalized-' + row.digest + '.json')
+        receipt = json.loads(vm.load(archive, 2048, None))
+        check(receipt['scope'] == str(MARKET) and receipt['kind'] == 25
+              and receipt['signature'] == row.signature and receipt['genesis'] == node.genesis
+              and receipt['wire_sha256'] == row.digest and receipt['program'] == str(vm.GHOST)
+              and 65 == receipt['first_slot'] <= row.slot <= receipt['last_slot'],
+              'Archived refund scope or settlement window mismatch')
         wire = vm.load(root / 'state' / (proof + '.export') / 'instruction_data.bin', 448, None)
         fields = [wire[i:i+32] for i in range(256, len(wire), 32)]
         check(len(wire) == 448 and row.slot >= 65 and wire[:256] != bytes(256)

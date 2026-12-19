@@ -68,6 +68,31 @@ class Cut:
         check((name, raw) == (self.signature, self.wire), 'Ledger did not return the interrupted transaction')
 
 
+class Finish(Cut):
+    """Allow one handoff, finality polling and a single finalized receipt lookup."""
+    receipt = None
+
+    def request(self, method, params):
+        if self.signature is None:
+            return super().request(method, params)
+        check(self.proc.poll() is None and not self.failed and self.receipt is None,
+              'Unexpected RPC after finality')
+        if method == 'getSignatureStatuses' and params == [[self.signature]]:
+            return self.ledger.rpc(method, params)
+        check(method == 'getTransaction' and params == [self.signature, {
+              'commitment': 'finalized', 'encoding': 'base64', 'maxSupportedTransactionVersion': 1}],
+              'Unexpected RPC or repeated submission')
+        self.receipt = self.ledger.rpc(method, params)
+        check(self.receipt and self.receipt['meta']['err'] is None
+              and b64decode(self.receipt['transaction'][0], validate=True) == self.wire,
+              'Failed to recover the original deposit')
+        return self.receipt
+
+    def verify(self):
+        check(self.proc.returncode == 0 and not self.failed and self.receipt is not None,
+              'Uninterrupted sender did not finalize')
+
+
 class Withhold(Cut):
     """Negative control. Stop the sender before the first send reaches Agave."""
     def handoff(self, method, params, name, raw):

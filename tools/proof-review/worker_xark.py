@@ -60,39 +60,42 @@ def dispatch(args):
     state = base.parent
     require(state.parent.parent == TMP and state.name == 'state' and state.resolve() == state)
     require(re.fullmatch(pattern, base.stem))
-    witness = regular(base.with_suffix('.json'))
+    witness = base.with_suffix('.json')
     proof = base.with_suffix('.proof')
     export = base.with_suffix('.export')
     public = proof / 'public_inputs.bin'
     binary = proof / 'proof.bin'
     crate = f'ghost-{name}-verifier'
-    try:
-        if args[0] == 'prove':
+    if args[0] == 'prove':
+        regular(witness)
+        try:
             require(args == ['prove', '--inputs', str(witness), '--out', str(proof)])
             require(not os.path.lexists(proof))
             run('prove', project, '--proving-key', project / 'pk.bin',
                 '--inputs', witness, '--out', proof)
             return
 
-        require(args == ['export', '--proof', str(binary), '--public-inputs', str(public),
-                         '--out', str(export), '--crate-name', crate])
-        require(not os.path.lexists(export))
-        statement = exact(public, 8 + fields * 32)
-        require(statement[:8] == fields.to_bytes(8, 'little'))
-        common = [project, '--verifying-key', project / 'vk.bin', '--proof', regular(binary),
-                  '--public-inputs', public]
-        run('verify', *common)
-        run('export', *common, '--out', export, '--crate-name', crate)
-        vk = RELEASE / 'deployments/mainnet/verifier' / f'{name}.verifying_key.solana.bin'
-        size = 448 + (fields + 1) * 64
-        require(exact(export / 'verifying_key.solana.bin', size) == exact(vk, size))
-        wire = exact(export / 'instruction_data.bin', 256 + fields * 32)
-        require(wire[256:] == statement[8:])
-    except BaseException:
-        # application_proof removes the witness on success and on a proving
-        # error. Its export error path also needs this cleanup.
-        witness.unlink(missing_ok=True)
-        raise
+        except BaseException:
+            witness.unlink(missing_ok=True)
+            raise
+
+    # The Rust caller removes the private inputs before asking for export.
+    # This branch must never touch a surviving witness.
+    require(not os.path.lexists(witness))
+    require(args == ['export', '--proof', str(binary), '--public-inputs', str(public),
+                     '--out', str(export), '--crate-name', crate])
+    require(not os.path.lexists(export))
+    statement = exact(public, 8 + fields * 32)
+    require(statement[:8] == fields.to_bytes(8, 'little'))
+    common = [project, '--verifying-key', project / 'vk.bin', '--proof', regular(binary),
+              '--public-inputs', public]
+    run('verify', *common)
+    run('export', *common, '--out', export, '--crate-name', crate)
+    vk = RELEASE / 'deployments/mainnet/verifier' / f'{name}.verifying_key.solana.bin'
+    size = 448 + (fields + 1) * 64
+    require(exact(export / 'verifying_key.solana.bin', size) == exact(vk, size))
+    wire = exact(export / 'instruction_data.bin', 256 + fields * 32)
+    require(wire[256:] == statement[8:])
 
 
 def main(args):
