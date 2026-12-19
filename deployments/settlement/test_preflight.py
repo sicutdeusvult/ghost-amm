@@ -145,6 +145,78 @@ class Preflight(unittest.TestCase):
                     p.validate(1, mount)
             managed.assert_not_called()
 
+    @unittest.skipIf(os.geteuid() == 0, "requires the runtime uid")
+    def test_marker_survives_lock_release_and_requires_matching_receipt(self):
+        self.verify.side_effect = p.guard.Hold("dedicated_mount_required")
+        self.observe.return_value = dict(healthy=True, state="pending", checked_at=int(time.time()),
+                                         release="BLOCKED", release_authorized=False)
+        def sample():
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                p.run(self.mount, Tick())
+            return json.loads(out.getvalue())
+
+        mid = p.guard.mount_id
+        def managed(fd, mount):
+            return mid(fd)
+        with patch.object(p, "MOUNT", self.mount), patch.object(p, "selected", return_value=True), \
+                patch.object(p, "managed_mount", side_effect=managed), patch.object(p, "EXPECTED_RECEIPT", None):
+            first = sample()
+            self.assertEqual(first["marker_origin"], "created")
+            self.assertFalse(first["receipt_pinned"] or first["production_storage_qualified"])
+            record = self.mount / p.MARKER / "published"
+            data = record.read_bytes()
+            self.assertEqual(len(data), 64)
+            self.assertEqual(first["marker_sha256"], p.hashlib.sha256(data).hexdigest())
+            self.assertNotIn(data.hex(), json.dumps(first))
+            with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]):
+                second = sample()
+                self.assertEqual(second["marker_origin"], "reopened")
+                self.assertTrue(second["receipt_pinned"])
+                self.assertEqual(second["marker_sha256"], first["marker_sha256"])
+                self.assertFalse(second["production_storage_qualified"] or second["worker_started"])
+            with patch.object(p, "EXPECTED_RECEIPT", "0" * 64), self.assertRaisesRegex(p.guard.Hold, "staging_receipt"):
+                sample()
+            self.assertEqual(record.read_bytes(), data)
+            with patch.object(p, "selected", return_value=False), self.assertRaisesRegex(p.guard.Hold, "unexpected_files"):
+                sample()
+            record.write_bytes(bytes(64))
+            with self.assertRaisesRegex(p.guard.Hold, "invalid_marker"):
+                sample()
+            record.unlink()
+            record.parent.rmdir()
+            with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]), self.assertRaisesRegex(p.guard.Hold, "missing_marker"):
+                sample()
+            self.assertEqual(os.listdir(self.mount), [])
+
+    def test_marker_never_adopts_an_interrupted_or_linked_file(self):
+        disk = os.open(self.mount, p.guard.DIR)
+        self.addCleanup(os.close, disk)
+        mid = p.guard.mount_id(disk)
+        scratch = self.mount / p.MARKER
+        scratch.mkdir(mode=0o700)
+        with self.assertRaises(p.guard.Hold):
+            p.readback(disk, mid, enroll=True)
+        other = self.mount / 'other'
+        other.write_bytes(b"untouched")
+        (scratch / "published").symlink_to(other)
+        with self.assertRaises(OSError):
+            p.readback(disk, mid, enroll=True)
+        self.assertEqual(other.read_bytes(), b"untouched")
+
+    @unittest.skipIf(os.geteuid() == 0, "requires the runtime uid")
+    def test_missing_live_marker_is_never_reseeded(self):
+        self.verify.side_effect = p.guard.Hold("dedicated_mount_required")
+        with patch.object(p, "MOUNT", self.mount), patch.object(p, "selected", return_value=True), \
+                patch.object(p, "managed_mount", side_effect=lambda fd, _: p.guard.mount_id(fd)), \
+                patch.object(p, "EXPECTED_RECEIPT", None), p.volume(self.mount, {}) as probe:
+            probe()
+            folder = self.mount / p.MARKER
+            (folder / "published").unlink()
+            folder.rmdir()
+            with self.assertRaisesRegex(p.guard.Hold, "missing_marker"):
+                probe()
+            self.assertEqual(os.listdir(self.mount), [])
+
     def test_lock_must_block_second_writer(self):
         with patch.object(p.fcntl, "flock"), self.assertRaisesRegex(p.guard.Hold, "lock_not_exclusive"):
             p.run(self.mount, Tick())

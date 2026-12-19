@@ -6,7 +6,7 @@ This [Blueprint](render.yaml) runs one **paid** background worker in Frankfurt w
 
 The [foreground process](preflight.py) has no HTTP listener, inbound queue, wallet, signing credential, transaction method or override to enable settlement. Its only network operations are the [observer's](../../ops/settlement/OBSERVER.md) read-only requests to two fixed mainnet RPCs. It does not retrieve provider secrets or make a proof request. Do not configure production environment groups or secret files.
 
-The worker requires an empty disk at `/var/data/ghost-test` with at least 256 MiB available. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
+The worker enrolls an empty staging disk at `/var/data/ghost-test` with at least 256 MiB available. On the selected staging service the only persistent probe data is a 64-byte synthetic marker. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
 
 On 19 December 2026 the Frankfurt worker observed a root-owned, mode 2775 ext4 subdirectory. The dedicated volume guard rejects this mount. This makes the current disk ineligible for settlement. The staging process can separately test disposable I/O on this specific layout in a new private subdirectory. It refuses to use other subdirectory layouts. It never writes application state, changes permissions, or passes the disk to a worker. The production guard is unchanged. Every status includes `production_storage_qualified=false`.
 
@@ -19,6 +19,23 @@ Every five minutes after the last sample, logs report one of these states.
 - `stopped` marks a graceful exit.
 
 Treat silence for more than seven minutes as a failed probe. This is a feasibility test. A persistent mount, independent identity, single-host fencing across restarts, actual memory and disk budgets, recovery and custody still require review on the chosen production host. No worker state, backups or user funds belong on this disk.
+
+## Cold redeploy check
+
+Only the designated disposable service may keep a marker. A child process
+independently tests the parent lock, syncs 64 bytes, publishes without
+replacement and exits. A new process opens the same file with no symlink
+following and checks permissions, size and digest. An interrupted write,
+changed digest, missing pinned marker or unfamiliar entry stops the check.
+The disk contains no signing material or service data.
+
+Retain the first `marker_sha256` independently. Pin it as `EXPECTED_RECEIPT`
+before the second deployment. Compare the two distinct live deployment IDs.
+Require `marker_origin=reopened`, `receipt_pinned=true` and the same digest
+on the new deployment. A periodic log line alone does not demonstrate a
+restart. A fresh enrollment cannot stand in for continuity. A rollback to a
+build that predates the marker refuses the disk. Preserve the marker for
+review. This check never qualifies a managed subdirectory for settlement.
 
 ## Review and rollback
 
