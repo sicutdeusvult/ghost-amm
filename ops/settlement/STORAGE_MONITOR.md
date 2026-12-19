@@ -113,7 +113,10 @@ before retrying. Never run this drill over real service data.
 
 A successful result is `child_exit_probe_passed`. The [CI job](ci_storage.sh)
 also tests four synthetic files after a clean detach and remount of its own
-throwaway image. Neither check exercises media failure, a host reboot,
+throwaway image. It fills that image to `ENOSPC`, verifies a running monitor
+stops and a new probe refuses the volume, then checks the inventory and
+starts a fresh monitor after removing its pressure file. This tests the
+capacity guard. It does not cover an interrupted worker write, media failure, a host reboot,
 cross-host fencing or recovery of real orders. The Render staging
 subdirectory remains ineligible. Require separate qualification on the
 intended host and independently reconciled restore evidence.
