@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two offline Linux boots. Only Ubuntu package setup uses host privileges.
+# Clean and forced restarts in offline Linux guests. Only package setup uses sudo.
 set +x
 set -euo pipefail
 umask 077
@@ -48,7 +48,7 @@ while read -r module; do
     esac
 done <modules
 
-for name in data receipt; do
+for name in clean-data clean-receipt forced-data forced-receipt; do
     (set -o noclobber; : >"$name.img")
     [[ -f $name.img && ! -L $name.img && -O $name.img && $(stat -c %h "$name.img") == 1 ]] ||
         fail 'Invalid scratch image.'
@@ -101,6 +101,13 @@ for dev in /sys/block/vd?; do
 done
 echo GHOST_STAGE runtime
 result=$(/usr/bin/python3 -I -B /drill.py)
+if /bin/busybox grep -qw ghost_force_reset=1 /proc/cmdline; then
+    # Inside PID 1 in the offline guest only. Skip sync and both unmounts.
+    # QEMU -no-reboot exits on reset. The host checks both journal flags.
+    echo "GHOST_RESET $result"
+    /bin/busybox reboot -n -f
+    exit 1
+fi
 echo GHOST_STAGE unmounting
 /bin/busybox umount /receipt
 /bin/busybox umount /data
@@ -162,16 +169,17 @@ PY
 umask 077
 
 boot_guest() {
-    local row stage rc=0
+    local row stage rc=0 reset=0 label=GHOST_COMPLETE
+    if [[ $2 == forced && $1 == prepare ]]; then reset=1; label=GHOST_RESET; fi
     timeout -k 5s 180s env -i PATH="$PATH" HOME="$tmp" qemu-system-x86_64 \
         -accel tcg -cpu max -smp 1 -m 768 -nodefaults -display none -monitor none -nic none \
         -serial file:console -no-reboot -kernel "guest/boot/vmlinuz-$version" -initrd initramfs.gz \
-        -append "console=ttyS0 quiet panic=1 random.trust_cpu=on ghost_pin=$1" \
-        -drive if=none,id=d0,file=data.img,format=raw -device virtio-blk-pci,drive=d0,serial=data \
-        -drive if=none,id=d1,file=receipt.img,format=raw -device virtio-blk-pci,drive=d1,serial=receipt \
+        -append "console=ttyS0 quiet panic=1 random.trust_cpu=on ghost_pin=$1 ghost_force_reset=$reset" \
+        -drive "if=none,id=d0,file=$2-data.img,format=raw" -device virtio-blk-pci,drive=d0,serial=data \
+        -drive "if=none,id=d1,file=$2-receipt.img,format=raw" -device virtio-blk-pci,drive=d1,serial=receipt \
         </dev/null || rc=$?
-    row=$(tr -d '\r' <console | grep -a '^GHOST_COMPLETE ' || true)
-    if (( rc != 0 )) || ! [[ $row =~ ^GHOST_COMPLETE\ ([0-9a-f]{64})\ ([0-9a-f]{64})$ ]]; then
+    row=$(tr -d '\r' <console | grep -aE '^GHOST_(COMPLETE|RESET) ' || true)
+    if (( rc != 0 )) || ! [[ $row =~ ^$label\ ([0-9a-f]{64})\ ([0-9a-f]{64})$ ]]; then
         stage=$(tr -d '\r' <console | grep -aE '^GHOST_STAGE (modules|devices|mounting|runtime|prepared|boot_unchanged|receipt_digest|boot_change_readback_passed|unmounting)$' | tail -1 || true)
         fail "Guest failed (QEMU exit $rc). Last stage: ${stage:-kernel or init}."
     fi
@@ -180,12 +188,33 @@ boot_guest() {
     rm -- console
 }
 
-echo "Booting offline Ubuntu kernel $version for synthetic storage preparation."
-boot_guest prepare
-first=$boot_id
-pin=$receipt_hash
-echo 'Same-boot verification refused. Booting a fresh guest against the same disks.'
-boot_guest "$pin"
-[[ $first != "$boot_id" && $pin == "$receipt_hash" ]] || fail 'Boot identity or receipt mismatch.'
-echo 'Two guest boots passed, incorrect receipt pin rejected and synthetic marker removed.'
-echo '{"synthetic":true,"guest_boot_change":true,"production_storage_qualified":false,"worker_started":false,"release_authorized":false,"release":"BLOCKED"}'
+check_journals() {
+    local volume features state
+    for volume in data receipt; do
+        features=$(dumpe2fs -h "$1-$volume.img" | grep '^Filesystem features:')
+        [[ " $features " == *' has_journal '* ]] || fail 'Missing ext4 journal.'
+        state=clean
+        if [[ " $features " == *' needs_recovery '* ]]; then state=dirty; fi
+        [[ $state == "$2" ]] || fail "Unexpected $volume journal state ($state)."
+    done
+    echo "Both ext4 journals checked ($2)."
+}
+
+for scenario in clean forced; do
+    echo "Booting offline Ubuntu kernel $version for $scenario restart."
+    check_journals "$scenario" clean
+    boot_guest prepare "$scenario"
+    first=$boot_id
+    pin=$receipt_hash
+    if [[ $scenario == forced ]]; then
+        check_journals forced dirty
+    else
+        check_journals clean clean
+    fi
+    echo 'Same-boot verification refused. Booting a fresh guest against the same disks.'
+    boot_guest "$pin" "$scenario"
+    [[ $first != "$boot_id" && $pin == "$receipt_hash" ]] || fail 'Boot identity or receipt mismatch.'
+    check_journals "$scenario" clean
+    echo "Verified $scenario restart, incorrect receipt pin rejected and synthetic marker removed."
+done
+echo '{"synthetic":true,"guest_boot_change":true,"unclean_guest_restart":true,"production_storage_qualified":false,"worker_started":false,"release_authorized":false,"release":"BLOCKED"}'

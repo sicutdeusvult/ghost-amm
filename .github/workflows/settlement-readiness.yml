@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check synthetic disk state across two offline Linux guest boots
+      - name: Check synthetic disk state across clean and forced offline guest restarts
         env:
           GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
