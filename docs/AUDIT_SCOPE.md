@@ -1,6 +1,6 @@
 # GHOST settlement review packet
 
-**Decision on 18 December 2026 — hold funded launches and orders.** This is a review plan. Independent reviewers have yet to certify the implementation or reproduce a complete settlement run with the intended production components.
+**Decision on 19 December 2026 — hold funded launches and orders.** This is a review plan. Independent reviewers have yet to certify the implementation or reproduce a complete settlement run with the intended production components.
 
 The review covers private GHOST markets on Solana Privacy Rings. The older public market program and Meteora pools have separate settlement paths. Record the exact candidate commit for each run.
 
@@ -13,6 +13,20 @@ The review covers private GHOST markets on Solana Privacy Rings. The older publi
 ## Validator evidence and limitations
 
 Read the [Agave record](AGAVE_REHEARSAL.md) and [58 synthetic receipts](evidence/agave-50332272511.json). Verify the [pool image](POOL_RELEASE.md) separately from the historical gate. The three ledgers demonstrate order placement, a SOL withdrawal, rollback and market creation with the deployed programs. No opening, fill, fee claim or refund was accepted on those ledgers. Require the [operator file checks](RELEASE_INPUTS.md), an independently verified setup and one uninterrupted market lifecycle with the exact service before release.
+
+The [19 December baseline](WORKER_REHEARSAL.md) covered a confirmed buy,
+restart, sell, both claims, two partial withdrawals and a full refund.
+The [second operator run](INTERRUPTION.md) also interrupted the sell between
+submission and confirmation. Each run finalized 25 synthetic transactions.
+The [second summary](evidence/worker-6b5be48.json) reports recovery of the
+original sell, a match to the stored intent and zero restart submissions.
+Neither summary contains transaction receipts. Reproduce both cases with
+independently collected ledger evidence on the proposed release.
+
+The [public sender test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50471535193/job/155733505083)
+also withheld a separate deposit until blockhash expiry. Review that case
+separately from a V70 fill that never lands, which still needs testing.
+Review [the three gnark warnings](GNARK.md) before selecting a prover.
 
 ## Order verification added on 18 December
 

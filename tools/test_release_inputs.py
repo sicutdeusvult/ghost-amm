@@ -1,6 +1,7 @@
 """Offline checks with synthetic files. Never read an operator bundle."""
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -65,16 +66,44 @@ class ReleaseInputs(unittest.TestCase):
         write(wallet)
         expected = json.loads((audit.DEPLOYMENT / 'constants.json').read_text())
         self.assertEqual(audit.digest(audit.DEPLOYMENT / 'constants.json'), audit.CONSTANTS)
-        self.assertFalse(audit.inventory(values=values)['checks']['platform_owner'])
+        mismatch = audit.inventory(values=values)
+        self.assertFalse(mismatch['checks']['platform_owner'])
+        self.assertEqual(mismatch['platform_owner_status'], 'owner_mismatch')
         expected['platform'] = 'daa90e7d6c38ff6b19bba6e06ea25721bba73dc5480e6a86e7193737cc6d1a24'
         audit.check_values(values, expected, self.bundle)
+        with self.assertRaisesRegex(audit.PlatformError, 'program_mismatch'):
+            audit.check_values(values, dict(expected, ringField='00' * 32), self.bundle)
         write(audit.PROGRAM)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(audit.PlatformError, 'wallet_mismatch'):
             audit.check_values(values, expected, self.bundle)
         put(values, values.read_bytes()[:-1])
         with patch.object(audit.subprocess, 'run') as command:
             self.assertFalse(audit.inventory(values=values)['checks']['platform_owner'])
             command.assert_not_called()
+
+    def test_slow_or_broken_sdk_never_reports_a_mismatch_or_passes(self):
+        values = self.root / 'public-values'
+        body = f'GHOST values 1\nprogram {audit.PROGRAM}\nplatform {"00"*99}\nplatform-wallet {audit.PROGRAM}\n'
+        put(values, body + f'check {audit.sha(body.encode())}\n')
+        private = b'never-echo-operator-data'
+        cases = [
+            (subprocess.TimeoutExpired('sensitive', 90, output=private), 'sdk_timeout'),
+            (OSError(private), 'sdk_error'),
+            (subprocess.CompletedProcess([], 0, stdout=private), 'sdk_error'),
+            (subprocess.CompletedProcess([], 2, stdout=private), 'sdk_error'),
+            (subprocess.CompletedProcess([], 1, stdout=b'owner'), 'sdk_error'),
+        ]
+        for reply, status in cases:
+            with self.subTest(status=status), patch.object(audit.subprocess, 'run', side_effect=[reply]) as command:
+                report = audit.inventory(values=values)
+                self.assertEqual(command.call_args.kwargs['timeout'], 90)
+                self.assertEqual(report['platform_owner_status'], status)
+                self.assertFalse(report['checks']['platform_owner'])
+                self.assertIn('platform_owner', report['failed_or_unchecked'])
+                self.assertNotIn('sensitive', json.dumps(report))
+                self.assertNotIn(private.decode(), json.dumps(report))
+        with patch.object(audit.shutil, 'which', return_value=None):
+            self.assertEqual(audit.inventory(values=values)['platform_owner_status'], 'node_unavailable')
 
     def test_no_candidate_links_or_executables(self):
         path = self.bundle / 'engine/sbf/ghost_atomic_cpi_gate.so'
@@ -175,6 +204,7 @@ class ReleaseInputs(unittest.TestCase):
                 patch.object(audit, 'digest', return_value=audit.BINARY):
             report = audit.inventory(self.bundle, self.root, self.root, self.circuits)
         self.assertTrue(report['inventory_ok'])
+        self.assertEqual(report['platform_owner_status'], 'matched')
         self.assertEqual(report['release'], 'BLOCKED')
         self.assertFalse(report['ceremony_verified'])
         self.assertFalse(report['validator_executed'])

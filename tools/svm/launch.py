@@ -19,7 +19,7 @@ def instruction(record):
     return Instruction(Pubkey.from_string(record['program']), b64decode(record['data'], validate=True), metas)
 
 
-def launch(trial):
+def launch(trial, *, worker_deposit=None):
     """Call after Trial.initialize(). No previous market, tree leaves or token interface."""
     doc = json.loads(load(HERE / 'fixtures/creation.json', 8192, CREATE_SHA))
     release = json.loads((HERE.parents[1] / 'deployments/mainnet/constants.json').read_text())
@@ -53,6 +53,19 @@ def launch(trial):
     trial.activate()
 
     create, deposit = instruction(doc['create']), instruction(doc['deposit'])
+    if worker_deposit is not None:
+        # The CI worker has its own viewing key. Only the two encrypted note
+        # bodies and their view tags may change. The tree root must still match.
+        other = instruction(worker_deposit)
+        check(other.program_id == deposit.program_id and other.accounts == deposit.accounts
+              and len(other.data) == len(deposit.data) == 383
+              and other.data[:7] == deposit.data[:7], 'Wrong worker deposit accounts or assets')
+        for start in (7, 195):
+            check(other.data[start] == deposit.data[start]
+                  and other.data[start+33:start+105] == deposit.data[start+33:start+105]
+                  and other.data[start+154:start+156] == le(32, 2),
+                  'Worker deposit changed an ECHO commitment')
+        deposit = other
     check(create.program_id == deposit.program_id == GHOST and create.data[:3] == bytes([4]) + le(300, 2)
           and deposit.data[:2] == bytes([2, 18]), 'Wrong ECHO instructions')
     custody = trial.vm.get_balance(CUSTODY)

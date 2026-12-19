@@ -24,7 +24,30 @@ Only `--fetch` accesses the network. The [restore tool](../tools/restore_spr.py)
 
 Review the [binary hashes](https://github.com/helius-labs/privacy-rings/blob/c16997e04f804cc7fe09e69529b062788cd89dcc/cli/release-artifacts.lock), [proving key hashes](https://github.com/helius-labs/privacy-rings/blob/c16997e04f804cc7fe09e69529b062788cd89dcc/prover/server/prover/provingkeys/proving-keys.lock) and [key distribution code](https://github.com/helius-labs/privacy-rings/blob/c16997e04f804cc7fe09e69529b062788cd89dcc/prover/server/prover/common/key_downloader.go) at the SDK revision. The [local inventory](../tools/settlement_inputs.py) supplies the expected digests. A [later upstream manifest](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/server/prover/provingkeys/proving-keys.lock) changes `transfer_eddsa_ring_1_2.key` while keeping its name. Test any rotation with the corresponding SDK, pool, verification keys and circuits before adopting it.
 
-## Run a loopback check
+## Check startup in isolation
+
+On Linux x86-64 or Ubuntu in WSL 2, run the following from the review checkout root as an ordinary user with Bubblewrap installed. The probe checks that a private loopback interface and both ports are available inside a new network namespace. If isolation fails, stop and use a host that supports it.
+
+```bash
+(
+  set -eu
+  trap 'printf "Check exit code %s\n" "$?"' EXIT
+  /usr/bin/python3 -I -B tools/prover_smoke.py --probe
+  /usr/bin/python3 -I -B tools/prover_smoke.py --search /absolute/path/to/public-artifacts
+) 2>&1
+```
+
+Choose the narrowest directory that contains all six files. They may be in different subdirectories. The [startup check](../tools/prover_smoke.py) looks for the four filenames above, `spp.so`, and the CLI named `prover`, `prover-server` or `prover-linux-x64-cli-v0.10.0`. It copies matching bytes to private temporary storage, rechecks them, and mounts the copies read-only. Downloads are disabled. The prover sees no host home directory. The test stops its own prover and removes the temporary directory on normal exit.
+
+Look for `four_keys_preloaded`, `prover_ready`, `prover_health`, `gnark_key_metadata` and `inventory_ok` all set to `true`. Retain any `gnark_version_warning` for compatibility review. A passing result covers the local SPR files and service startup only. The validator and proof tests remain separate, and the release stays blocked. A later host-side health check cannot reach this temporary prover.
+
+### If the prompt returns during the search
+
+The probe checks isolation only. File discovery reads candidates in blocks of up to 1 MiB and reports each verified filename. On long scans the checker also reports a directory count about every five seconds as it visits directories. It never prints the discovered paths. Wait for the six matching hashes before expecting a prover result. The 120-second startup timer begins after the prover starts.
+
+If the run stops early, keep the last progress line and exit code. A missing file or digest mismatch names the expected public file. A signal exit such as 137 can indicate a killed process, but the code alone cannot establish why. An incomplete run leaves the prover unverified. Keep the original digests and sandbox settings intact.
+
+## Run a loopback check with another client
 
 Use a private test host with both ports free. The local service accepts unauthenticated requests. Keep both listeners on loopback and use synthetic inputs only. In one terminal run the following from the repository root.
 

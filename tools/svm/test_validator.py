@@ -11,7 +11,171 @@ import validator as v
 vm = v.vm
 
 
+class ConfirmationLoss(unittest.TestCase):
+    def test_withheld_submission_never_forwarded(self):
+        from lost_confirmation import Withhold
+        withheld = Withhold(self.ledger, self.validate)
+        withheld.attach(self.child)
+        self.assertIsNone(withheld.request('sendTransaction', self.args))
+        withheld.verify()
+        self.child.kill.assert_called_once()
+        self.ledger.rpc.assert_not_called()
+        self.validate.assert_called_once_with(self.raw, self.name)
+
+    def test_absence_requires_expiry_and_clean_history(self):
+        from worker_service import check_absent
+        responses = [101, {'value': False}, {'value': [None]}, None]
+        self.ledger.rpc.side_effect = responses
+        check_absent(self.ledger, self.name, 'block', 100)
+        self.assertEqual(self.ledger.rpc.call_args_list[0].args, ('getBlockHeight', [{'commitment':'finalized'}]))
+        self.assertEqual(self.ledger.rpc.call_args_list[2].args[1][1], {'searchTransactionHistory':True})
+        for index, value in ((0, 100), (0, 99), (1, {'value':True}), (2, {'value':[{}]}),
+                             (2, {'value':[]}), (3, {'slot':43})):
+            altered = responses.copy()
+            altered[index] = value
+            self.ledger.rpc.side_effect = altered
+            with self.assertRaises(vm.CheckFailed):
+                check_absent(self.ledger, self.name, 'block', 100)
+
+    def test_idle_restart_blocks_even_an_identical_send(self):
+        from lost_confirmation import Restart
+        watch = Restart(self.ledger)
+        watch.attach(self.child)
+        watch.request('getSlot', [])
+        with self.assertRaises(vm.CheckFailed):
+            watch.request('sendTransaction', self.args)
+        self.ledger.rpc.assert_called_once_with('getSlot', [])
+        self.assertEqual(watch.attempts, 1)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+
+    def test_must_read_before_resuming(self):
+        from lost_confirmation import Restart
+        watch = Restart(self.ledger)
+        watch.attach(self.child)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+        watch.request('getAccountInfo', [])
+        watch.resume()
+        self.assertEqual(watch.request('sendTransaction', self.args), self.name)
+        self.assertEqual(watch.attempts, 0)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+
+    def setUp(self):
+        from lost_confirmation import Cut
+        self.raw = bytes([129, 1, 0]) + bytes(200)
+        self.name = '1' * 64
+        self.ledger = Mock(verified=True)
+        self.ledger.rpc.return_value = self.name
+        self.validate = Mock()
+        self.cut = Cut(self.ledger, self.validate)
+        self.child = Mock(returncode=-9)
+        self.child.poll.return_value = None
+        self.child.wait.return_value = -9
+        self.cut.attach(self.child)
+        self.args = [v.b64(self.raw), dict(encoding='base64', preflightCommitment='confirmed', maxRetries=0)]
+
+    def test_ack_and_first_matching_poll_only(self):
+        self.assertEqual(self.cut.request('sendTransaction', self.args), self.name)
+        self.child.kill.assert_not_called()
+        self.validate.assert_called_once_with(self.raw, self.name)
+        self.cut.request('getSignatureStatuses', [[self.name]])
+        self.child.kill.assert_called_once()
+        self.ledger.rpc.assert_called_once_with('sendTransaction', self.args)
+        self.cut.reconcile(self.name, self.raw)
+        for key, wire in [(self.name, b'other'), ('other', self.raw)]:
+            with self.assertRaises(vm.CheckFailed):
+                self.cut.reconcile(key, wire)
+
+    def test_no_submission_or_wrong_ack(self):
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('getSignatureStatuses', [[self.name]])
+        self.ledger.rpc.return_value = 'wrong'
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', self.args)
+        self.assertIsNone(self.cut.signature)
+        self.child.kill.assert_not_called()
+
+    def test_never_forward_retries_or_unrelated_status(self):
+        self.cut.request('sendTransaction', self.args)
+        for method, params in [('sendTransaction', self.args), ('getSlot', []),
+                               ('getSignatureStatuses', [['unrelated']])]:
+            with self.assertRaises(vm.CheckFailed):
+                self.cut.request(method, params)
+        self.ledger.rpc.assert_called_once()
+        self.child.kill.assert_not_called()
+
+    def test_unknown_ledger_and_bad_wire(self):
+        from lost_confirmation import Cut
+        with self.assertRaises(vm.CheckFailed):
+            Cut(Mock(verified=False), self.validate)
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', [v.b64(b'wrong'), self.args[1]])
+        self.validate.side_effect = vm.CheckFailed('wrong transaction')
+        with self.assertRaises(vm.CheckFailed):
+            self.cut.request('sendTransaction', self.args)
+        self.ledger.rpc.assert_not_called()
+
+
 class ReplayTest(unittest.TestCase):
+    def test_startup_redacts_timestamped_log_and_console(self):
+        with tempfile.TemporaryDirectory() as name:
+            work = Path(name)
+            ledger = work / 'ledger'
+            ledger.mkdir()
+            (work / 'console').write_text('private-console panicked at /private/path:1')
+            log = ledger / 'validator-1234567.log'
+            log.write_text('a' * 70000 + ' private-detail io_uring Os { code: 22, message: "Invalid argument" }')
+            (ledger / 'validator.log').symlink_to(log)
+            (ledger / 'genesis.bin').touch()
+            result = v.startup_diagnostics(work, 1)
+            self.assertTrue(result['genesis_written'])
+            self.assertEqual(result['validator_exit'], 1)
+            self.assertEqual(result['os_errors'], [22])
+            self.assertEqual(set(result['log_markers']), {'panic', 'io_uring', 'invalid_argument'})
+            self.assertLess(result['log_bytes_checked'], 66000)
+            self.assertNotIn('private', json.dumps(result))
+
+    def test_signal_without_logs_does_not_infer_cause(self):
+        with tempfile.TemporaryDirectory() as name:
+            result = v.startup_diagnostics(Path(name), -9)
+            self.assertEqual(result['validator_signal'], 9)
+            self.assertIsNone(result['validator_exit'])
+            self.assertEqual(result['log_markers'], [])
+            self.assertEqual(result['release'], 'BLOCKED')
+
+    def test_startup_only_never_submits(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(v.subprocess, 'Popen') as spawn, \
+                patch.object(v, 'LocalLedger') as ledger, patch.object(v, 'Run') as run:
+            ledger.return_value.get_clock.side_effect = [Mock(slot=65), Mock(slot=66)]
+            report = v.scenario('validator', 'ghost', 'pool', [], ([], []), 'startup', work_root=name)
+            self.assertTrue(report['slots_advanced'])
+            self.assertEqual(report['transactions_sent'], 0)
+            self.assertEqual(Path(spawn.call_args.kwargs['cwd']).parent, Path(name))
+            self.assertFalse(any(Path(name).iterdir()))
+            spawn.return_value.terminate.assert_called_once()
+            run.assert_not_called()
+
+    def test_early_exit_classified_before_cleanup(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(v.subprocess, 'Popen') as spawn, \
+                patch('builtins.print') as log:
+            def early_exit(*args, **kwargs):
+                kwargs['stdout'].write(b'private-path: No space left on device (os error 28)')
+                kwargs['stdout'].flush()
+                proc = Mock()
+                proc.poll.return_value = 1
+                return proc
+            spawn.side_effect = early_exit
+            with self.assertRaisesRegex(vm.CheckFailed, 'stopped during startup'):
+                v.scenario('validator', 'ghost', 'pool', [], ([], []), 'startup', work_root=name)
+            self.assertFalse(any(Path(name).iterdir()))
+            self.assertEqual(log.call_count, 1)
+            data = log.call_args.args[0]
+            self.assertNotIn('private-path', data)
+            self.assertEqual(json.loads(data)['os_errors'], [28])
+            self.assertEqual(json.loads(data)['log_markers'], ['disk_full'])
+
     def test_isolation(self):
         for uid, devices, valid in [(0, ['lo'], False), (10, ['lo', 'eth0'], False), (10, ['lo'], True)]:
             with patch.object(v.os, 'geteuid', return_value=uid), \

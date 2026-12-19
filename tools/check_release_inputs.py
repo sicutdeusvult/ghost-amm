@@ -27,6 +27,13 @@ RECORD = {
     'refund': '7d677a8d259f5438a46c608929a2519dcb93e401b4ac252e2dea1e58d32afb4a',
 }
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
+# Cold module loads through /mnt/c can be slow. This bounds the entire Node
+# invocation, not the hashing operation alone.
+SDK_TIMEOUT_SECONDS = 90
+
+
+class PlatformError(ValueError):
+    """Only locally defined status codes are safe to include in a report."""
 
 
 def sha(data):
@@ -64,11 +71,12 @@ const a = ShieldedAddress.fromBytes(Uint8Array.from(Buffer.from(platform, 'hex')
 const id = getAddressEncoder().encode(expected.program);
 const hex = b => Buffer.from(b).toString('hex');
 const le = b => hex(Uint8Array.from(b).reverse());
+function reject(reason) { process.exitCode = 2; process.stdout.write(reason); }
 if (wallet === expected.program || a.signingPublicKey.signatureType() !== 'ed25519' ||
-    a.solanaAddress() !== wallet || hex(a.toBytes()) !== platform ||
-    hex(id) !== expected.id || le(hashBytes(id)) !== expected.ringField ||
-    le(a.ownerHash()) !== expected.platform) process.exit(2);
-process.stdout.write('match');
+    a.solanaAddress() !== wallet || hex(a.toBytes()) !== platform) reject('wallet');
+else if (hex(id) !== expected.id || le(hashBytes(id)) !== expected.ringField) reject('program');
+else if (le(a.ownerHash()) !== expected.platform) reject('owner');
+else process.stdout.write('match');
 """
 
 
@@ -83,16 +91,26 @@ def check_values(path, expected, bundle):
     require(re.fullmatch(r'platform-wallet [1-9A-HJ-NP-Za-km-z]{32,44}', lines[3]))
     require(lines[4] == 'check ' + sha(('\n'.join(lines[:4]) + '\n').encode('ascii')))
     node = shutil.which('node')
-    require(node and Path(node).is_absolute())
+    if not node or not Path(node).is_absolute():
+        raise PlatformError('node_unavailable')
     if bundle:
         require(not Path(node).resolve().is_relative_to(bundle.resolve()))
         require(not (ROOT / 'launchpad').resolve().is_relative_to(bundle.resolve()))
     payload = dict(expected=expected, wallet=lines[3].split()[1], platform=lines[2].split()[1])
-    run = subprocess.run([node, '--input-type=module', '--eval', SDK_CHECK],
-                         cwd=ROOT / 'launchpad', env={'PATH': os.defpath},
-                         input=json.dumps(payload).encode('ascii'), timeout=20,
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    require(run.returncode == 0 and run.stdout == b'match')
+    try:
+        run = subprocess.run([node, '--input-type=module', '--eval', SDK_CHECK],
+                             cwd=ROOT / 'launchpad', env={'PATH': os.defpath},
+                             input=json.dumps(payload).encode('ascii'), timeout=SDK_TIMEOUT_SECONDS,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise PlatformError('sdk_timeout') from None
+    except (OSError, subprocess.SubprocessError):
+        raise PlatformError('sdk_error') from None
+    if run.returncode == 2:
+        raise PlatformError({b'wallet': 'wallet_mismatch', b'program': 'program_mismatch',
+                             b'owner': 'owner_mismatch'}.get(run.stdout, 'sdk_error'))
+    if run.returncode != 0 or run.stdout != b'match':
+        raise PlatformError('sdk_error')
 
 
 def phase1(keys, ptau):
@@ -217,6 +235,7 @@ def check_project(bundle, record, name):
 
 def inventory(bundle=None, values=None, ptau=None, circuits=None):
     checks = {}
+    platform_status = 'input_unverified'
 
     def check(label, supplied, run):
         checks[label] = False
@@ -228,9 +247,15 @@ def inventory(bundle=None, values=None, ptau=None, circuits=None):
                 pass  # No paths, key material, labels, subprocess output or raw errors.
 
     def platform():
+        nonlocal platform_status
         constants = read(DEPLOYMENT / 'constants.json')
         require(sha(constants.encode()) == CONSTANTS)
-        check_values(values, strict_json(constants), bundle)
+        try:
+            check_values(values, strict_json(constants), bundle)
+        except PlatformError as error:
+            platform_status = str(error)
+            raise
+        platform_status = 'matched'
 
     def program():
         require(digest(bundle / 'engine/sbf/ghost_atomic_cpi_gate.so') == BINARY)
@@ -244,6 +269,7 @@ def inventory(bundle=None, values=None, ptau=None, circuits=None):
         check(name + '/bound_project', bundle and circuits, lambda: check_project(bundle, circuits, name))
 
     return {'schema': 1, 'release': 'BLOCKED', 'inventory_ok': all(checks.values()),
+            'platform_owner_status': platform_status,
             'ceremony_verified': False, 'validator_executed': False,
             'checks': checks, 'failed_or_unchecked': sorted(k for k, ok in checks.items() if not ok)}
 

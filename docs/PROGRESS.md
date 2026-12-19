@@ -1,6 +1,18 @@
-# Ghost AMM · 18 December 2026
+# Ghost AMM · 19 December 2026
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
+
+**Settlement recovery.** On isolated Agave, we stopped the Rust sender
+after a deposit was accepted and before the first confirmation reply.
+[The test](INTERRUPTION.md) recovered that deposit and finalized 15
+transactions. In a separate [V70 operator run](evidence/worker-6b5be48.json),
+the worker lost the sell confirmation. The original sell matched the
+saved intent and the restart sent zero transactions. The
+[storage checks](../ops/settlement/README.md) cover a killed writer,
+incomplete records and conflicting receipts. The [prover comparison](PROVIDER_REVIEW.md)
+found different catalogs on the two attested endpoints. Production remains
+closed pending [independent review](SETTLEMENT_REVIEW.md), compatible
+proving, governance approval and a tested production service.
 
 **What can I try?** Open **Local simulator** and choose a fee tier. Buy enough to complete the
 bonding curve, then sell some tokens into the pool. Switch between price and valuation, inspect
@@ -18,6 +30,42 @@ pending, the website has no connected settlement service and the market list is 
 keeps launches and orders closed pending independent review.
 
 [![Desktop terminal with local ECHO fills, a queued limit buy and mainnet activation status](pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
+
+## ECHO traded through the settlement worker
+
+On 19 December the operator reported **25 finalized transactions on one isolated validator**.
+The [V70 worker](WORKER_REHEARSAL.md) handled a buy that graduated ECHO, restarted after
+confirmation and filled a sell. The creator and platform claimed their fees. Repeated claims
+produced no additional payments. The seller and creator withdrew part of their payouts.
+An expired order returned 0.1 test SOL as a shielded note.
+
+The [operator summary](evidence/worker-77e5878.json) includes three expected rejections.
+The service used synthetic identities and local governance. The [gnark warning](GNARK.md)
+remains open. Production trading remains closed.
+
+## Earlier settlement on a local validator
+
+On 18 December the operator reported a fresh [V68A run](SETTLEMENT_INPUTS.md#run-the-historical-settlement-test-in-isolation)
+on three synthetic markets. **All 87 transactions finalized.** The validator accepted 65 and
+rejected 22 as expected. Eight orders came from shielded notes and ten from public deposits.
+Thirteen orders filled and five were refunded. The runner verified 31 application proofs
+and reconciled the ledger without a retry.
+
+The run used revision 7 and deliberately insecure seeded keys. The V70 worker run
+above used the original proving projects on a separate ledger.
+
+## Archived proofs and fresh tests
+
+The operator reported that the [offline verifier](PROOF_CHECKS.md#replay-archived-application-proofs)
+accepted **23 V70 market proofs and one refund proof** with the deployed verification keys.
+The seeded opening control passed only under its test key. The V68A archive separately passed
+23 market and eight refund checks with test keys. Across the 56 proofs, every wrong key and
+every changed public input was rejected. The replay checked saved statements. It could not
+reconstruct the intended actions or confirm what the validator accepted.
+
+The [fresh proof check](PROOF_CHECKS.md#generate-fresh-synthetic-proofs) builds the statements from
+synthetic transactions, generates new SPR and GHOST proofs and checks their shared transaction
+hashes. Only an operator with the original proving projects can run the release-key portion.
 
 ## ECHO on Agave
 
@@ -38,7 +86,7 @@ left the protected accounts unchanged. In total, 27 transactions succeeded and 1
 The [Rust engine](SVM_REHEARSAL.md#check-the-same-orders-in-rust) recovered those orders.
 We tested two outcomes separately using disposable keys. Both orders could be refunded in full
 after expiry. In a separate run with assumed pool reserves, both orders could fill before expiry.
-The VM market itself remained unopened. A validator run still needs to connect those steps.
+The VM market itself remained unopened. The V70 worker run used a separate market and ledger.
 
 [Compare Rust and JavaScript](../tools/sdk-vectors.md) · [Check governance status](GOVERNANCE.md) · [See the release criteria](AUDIT_SCOPE.md#release-decision)
 
@@ -63,7 +111,8 @@ graduation, a sale, a second buy and an expired order. The refund is **3.6320949
 | [Verifier controls](PROOF_CHECKS.md) | Six Rust and nine Node checks passed using a public arithmetic control and invalid GHOST inputs. The test and deployed keys differ. |
 | [Launchpad snapshot](../launchpad) | 1,362 tests passed and 135 were skipped. This snapshot uses the TypeScript 0.9.0-alpha SDK. The service uses Rust SDK 0.10.0. The 0.10.0-alpha client produced the VM fixtures separately. |
 
-The tests use disposable data. No validator transaction settled an order with both proof systems in this run. The earlier [V68A and V70 validator results](STATUS.md) are historical operator reports.
+The checks in this table use disposable data and run separately from the V68A validator.
+See the [earlier V68A and V70 reports](STATUS.md) for the original operator runs.
 
 ## What is on Solana
 
@@ -119,7 +168,7 @@ for the code and reproducible checks behind the service.
 
 ## Before the first private market
 
-1. Recover the [original validator inputs](SETTLEMENT_INPUTS.md) or establish and independently review a new baseline. Run the exact client and service together with both proofs and a ledger reconciliation.
+1. Independently reproduce the [worker rehearsal](WORKER_REHEARSAL.md) and [lost confirmation test](INTERRUPTION.md) with the proposed release client, supported prover and service. Also test a fill that never lands.
 2. Finish SDK compatibility work, especially incomplete history, wallet recovery and prevention of duplicate spends. Review proof setup and upgrade control independently.
 3. Validate a durable, isolated service, its signer, indexer, prover and restart policy. Recheck governance activation and all [release criteria](AUDIT_SCOPE.md) before any capped pilot.
 

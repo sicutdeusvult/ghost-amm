@@ -1,0 +1,87 @@
+name: Isolated SPR prover
+on:
+  pull_request:
+    paths:
+      - .github/workflows/prover-smoke.yml
+      - tools/prover_smoke.py
+      - tools/test_prover_smoke.py
+      - tools/restore_spr.py
+      - tools/settlement_inputs.py
+      - tools/v68a_local.py
+      - tools/test_v68a_local.py
+      - tools/proof-review/**
+      - tools/svm/**
+      - engine/host/tests/support/pool.rs
+permissions:
+  contents: read
+jobs:
+  preload:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check private loopback and rejection paths
+        run: |
+          if [ ! -x /usr/bin/bwrap ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          sha256sum --quiet -c docs/review.sha256
+          python3 -I -B tools/prover_smoke.py --probe
+          python3 -B tools/test_settlement_inputs.py
+          python3 -B tools/test_prover_smoke.py
+          python3 -B tools/test_v68a_local.py
+          python3 -I -B tools/proof-review/test_fresh.py
+          python3 -I -B tools/proof-review/test_worker_xark.py
+          python3 -I -B tools/proof-review/test_settlement.py
+          python3 -I -B tools/proof-review/gnark_tests.py
+      - name: Restore only the six public files with pinned hashes
+        run: python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+      - name: Start offline and check preload, readiness and four hashes
+        run: python3 -I -B tools/prover_smoke.py --search "$RUNNER_TEMP/spr"
+      - name: Attribute serialization warnings to individually pinned SPR keys
+        run: python3 -I -B tools/proof-review/gnark.py --search "$RUNNER_TEMP/spr"
+      - name: Verify the public Agave 4.3.2 release
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
+            https://github.com/anza-xyz/agave/releases/download/v4.3.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2 \
+            -o agave.tar.bz2
+          echo '5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933  agave.tar.bz2' | sha256sum --check
+          tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/solana-test-validator
+      - name: Check simultaneous readiness on an empty isolated ledger
+        run: |
+          python3 -I -B tools/v68a_local.py --probe --search "$RUNNER_TEMP/spr" \
+            --validator "$RUNNER_TEMP/solana-test-validator"
+      - name: Check public program images and the ECHO instruction builder
+        run: |
+          bash tools/proof-review/prepare-echo.sh "$RUNNER_TEMP/echo-public"
+          python3 -m pip install --target "$RUNNER_TEMP/echo-lib" --no-index --only-binary=:all: \
+            --find-links "$RUNNER_TEMP/echo-public" --require-hashes -r tools/svm/requirements.txt
+          export PYTHONPATH="$RUNNER_TEMP/echo-lib"
+          python3 -B tools/svm/test_validator.py
+          python3 -B tools/svm/test_opening.py
+      - name: Fetch locked dependencies for the disposable test harness
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          CARGO_HOME="$RUNNER_TEMP/fresh-registry" cargo +1.98.1 fetch --locked --manifest-path engine/host/Cargo.toml
+      - name: Generate synthetic SPR proofs and check ECHO rollback on isolated Agave
+        run: python3 -I -B -u tools/proof-review/test_fresh.py --public-control
+      - name: Preserve only the tested ECHO executable for offline synthetic runs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-echo-linux-x86_64
+          path: ${{ runner.temp }}/echo-artifact/fresh
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save only the two tested synthetic worker executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghost-worker-linux-x86_64
+          path: |
+            ${{ runner.temp }}/worker-artifact/ghost-service
+            ${{ runner.temp }}/worker-artifact/worker_fixture
+          if-no-files-found: error
+          retention-days: 30
