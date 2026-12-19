@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import { isAddress, isSignature } from '@solana/kit';
 import { PROVING_KEY_SHA256S } from '@heliuslabs/spr/internal';
 
@@ -7,7 +8,10 @@ const DEFAULTS = {
   clientMinute: 1_200, clientDay: 120_000,
   providerMinute: 12_000, providerDay: 1_000_000,
 };
-const MAX_CLIENTS = 65_536;
+// Four independent rows of 16-bit bucket indexes per window. Both windows
+// together occupy 4 MiB, regardless of how many client addresses are seen.
+const WIDTH = 65_536;
+const ROWS = 4;
 const KiB = 1024;
 const PAGE = ['paginationToken', 'limit', 'filters', 'minContextSlot'];
 const BOUNDS = ['gt', 'gte', 'lt', 'lte'];
@@ -104,14 +108,35 @@ function weigh(route: string, body?: Buffer): Charge | undefined {
   return { units: cost + Math.ceil(body.length / (4 * KiB)), body: Buffer.from(JSON.stringify(call)) };
 }
 
-interface Usage { minute: number; minuteUnits: number; dayUnits: number }
+// A conservative count-min sketch retains no IPs and never evicts a charge.
+// Each successful request raises all four counters to at least the previous
+// minimum plus its weight. Collisions can only tighten the affected limit.
+class ClientUsage {
+  readonly #counts = new Float64Array(ROWS * WIDTH);
+
+  clear() { this.#counts.fill(0); }
+
+  used(indexes: number[]): number {
+    return Math.min(...indexes.map(i => this.#counts[i]!));
+  }
+
+  record(indexes: number[], next: number) {
+    for (const i of indexes) this.#counts[i] = Math.max(this.#counts[i]!, next);
+  }
+}
+
 type Admission = { status: 'invalid' | 'provider' | 'client' } | { status: 'ok'; body: Buffer | undefined };
 
 export class SprBudget {
   readonly #limits: typeof DEFAULTS;
-  readonly #clients = new Map<string, Usage>();
+  // A process-local salt prevents callers from targeting specific buckets.
+  readonly #salt = randomBytes(32);
+  readonly #minuteClients = new ClientUsage();
+  readonly #dayClients = new ClientUsage();
   #day = -1;
-  #provider: Usage = { minute: -1, minuteUnits: 0, dayUnits: 0 };
+  #minute = -1;
+  #minuteUnits = 0;
+  #dayUnits = 0;
 
   constructor(limits: Partial<typeof DEFAULTS> = {}) {
     this.#limits = { ...DEFAULTS, ...limits };
@@ -123,25 +148,28 @@ export class SprBudget {
     const charge = weigh(route, body);
     if (!charge) return { status: 'invalid' };
     const minute = Math.floor(Date.now() / 60_000), day = Math.floor(minute / 1440);
+    if (minute < this.#minute) return { status: 'provider' };
     if (day > this.#day) {
-      this.#clients.clear();
-      this.#provider = { minute, minuteUnits: 0, dayUnits: 0 };
+      this.#dayClients.clear();
+      this.#dayUnits = 0;
       this.#day = day;
     }
-    if (day < this.#day || minute < this.#provider.minute) return { status: 'provider' };
-    const next = (prior?: Usage): Usage => ({
-      minute, minuteUnits: (prior?.minute === minute ? prior.minuteUnits : 0) + charge.units,
-      dayUnits: (prior?.dayUnits ?? 0) + charge.units,
-    });
-    const existing = this.#clients.get(ip);
-    const client = next(existing), provider = next(this.#provider);
-    if (client.minuteUnits > this.#limits.clientMinute || client.dayUnits > this.#limits.clientDay) {
-      return { status: 'client' };
+    if (minute > this.#minute) {
+      this.#minuteClients.clear();
+      this.#minuteUnits = 0;
+      this.#minute = minute;
     }
-    if (provider.minuteUnits > this.#limits.providerMinute || provider.dayUnits > this.#limits.providerDay ||
-        (!existing && this.#clients.size >= MAX_CLIENTS)) return { status: 'provider' };
-    this.#clients.set(ip, client);
-    this.#provider = provider;
+    const digest = createHmac('sha256', this.#salt).update(ip).digest();
+    const indexes = Array.from({ length: ROWS }, (_, row) => row * WIDTH + digest.readUInt16LE(row * 2));
+    const perMinute = this.#minuteClients.used(indexes) + charge.units;
+    const perDay = this.#dayClients.used(indexes) + charge.units;
+    if (perMinute > this.#limits.clientMinute || perDay > this.#limits.clientDay) return { status: 'client' };
+    if (this.#minuteUnits + charge.units > this.#limits.providerMinute ||
+        this.#dayUnits + charge.units > this.#limits.providerDay) return { status: 'provider' };
+    this.#minuteClients.record(indexes, perMinute);
+    this.#dayClients.record(indexes, perDay);
+    this.#minuteUnits += charge.units;
+    this.#dayUnits += charge.units;
     return { status: 'ok', body: charge.body };
   }
 }

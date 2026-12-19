@@ -13,6 +13,8 @@
 
 import type { Request, Response, Router } from 'express';
 import express from 'express';
+import { relayJson } from './relay-json.js';
+import { releaseAfterDrain } from './relay-drain.js';
 import { sendRelayOutput } from './relay-output.js';
 import { SprBudget } from './spr-budget.js';
 import { SprPolls, sprTarget } from './spr-routes.js';
@@ -241,9 +243,8 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   const polls = new SprPolls();
   let activeRpc = 0;
   let activeScans = 0;
-  router.post('/helius', express.json({ limit: '256kb', type: () => true }), async (request, response) => {
+  router.post('/helius', relayJson('rpc', limiter), async (request, response) => {
     if (!rpcUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The RPC is not configured on this server.');
-    if (!limiter.take(`rpc:${clientIp(request)}`, 600, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
     const payload: unknown = request.body;
     const calls = Array.isArray(payload) ? payload : [payload];
     if (calls.length === 0 || calls.length > 40) return sendError(response, 400, 'BAD_REQUEST', 'Send between 1 and 40 calls.');
@@ -270,13 +271,15 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
       if (admission !== 'ok') return sendError(response, 429, 'RPC_BUDGET', 'RPC capacity unavailable. Please try later.');
       await relay(rpcUrl, request, response, Buffer.from(JSON.stringify(payload)));
     } finally {
-      activeRpc--;
-      activeScans -= scans;
+      releaseAfterDrain(response, () => {
+        activeRpc--;
+        activeScans -= scans;
+      });
     }
   });
 
   const budget = new ProofBudget(env, limiter);
-  router.post('/proof-ticket', express.json({ limit: '1kb' }), (request, response) => {
+  router.post('/proof-ticket', relayJson('ticket', limiter), (request, response) => {
     response.setHeader('cache-control', 'no-store');
     if (!sprUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The Rings endpoint is not configured.');
     const ticket = budget.issue(request);

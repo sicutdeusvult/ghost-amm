@@ -95,6 +95,36 @@ describe('Rings dispatch units', () => {
     expect(prover.take('b', route + '/status').status).toBe('provider');
   });
 
+  it('keeps new identities eligible beyond 65,536 clients without resetting the provider cap', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(day);
+    const quota = new SprBudget({ clientMinute: 12_000, providerDay: 65_541 });
+    // Six minutes of traffic under the normal provider-minute limit.
+    let accepted = 0;
+    for (let i = 0; i < 65_536; i++) {
+      if (i % 12_000 === 0) clock.mockReturnValue(day + Math.floor(i / 12_000) * 60_000);
+      if (quota.take('client-' + i, '/health').status === 'ok') accepted++;
+    }
+    expect(accepted).toBe(65_536);
+    expect(quota.take('new-reader', '/proving-keys').status).toBe('ok');
+    expect(quota.take('another-reader', '/health').status).toBe('ok');
+    expect(quota.take('client-0', '/health').status).toBe('provider');
+    clock.mockReturnValue(2 * day);
+    expect(quota.take('another-reader', '/proving-keys').status).toBe('ok');
+  });
+
+  it('carries a weighted client charge across minute rollover despite churn', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(day);
+    const quota = new SprBudget({ clientDay: 17 });
+    expect(quota.take('first', route, Buffer.alloc(32)).status).toBe('ok');
+    for (let i = 0; i < 7; i++) {
+      clock.mockReturnValue(day + (i + 1) * 60_000);
+      for (let j = 0; j < 10_000; j++) quota.take(i + '-' + j, '/health');
+    }
+    expect(quota.take('first', '/health').status).toBe('client');
+    clock.mockReturnValue(2 * day);
+    expect(quota.take('first', route, Buffer.alloc(32)).status).toBe('ok');
+  });
+
   it('charges both budgets atomically and refuses a backward clock change', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(day);
     const quota = new SprBudget({ clientMinute: 4, clientDay: 5, providerMinute: 5, providerDay: 7 });
