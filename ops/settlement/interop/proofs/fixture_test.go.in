@@ -32,9 +32,17 @@ func TestGhostSyntheticInputs(t *testing.T) {
 			c := asCustomRingConfidentialEddsa(a).(*custom.CustomRingConfidentialEddsaCircuit)
 			c.Shape = a.Shape
 			name := fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs)
+			loopback := i == 0 && os.Getenv("GHOST_LOOPBACK") == "1"
+			if loopback {
+				p := requestParameters(asDefaultRingConfidentialEddsa(a).(*defaultring.DefaultRingConfidentialEddsaCircuit))
+				p.Variant = transfer.RingVariant
+				p.RingProgramID = spptest.AsBigInt(a.RingProgramID)
+				p.PublishedOutputOwnerPkHashes = spptest.ToBigInts(a.PublishedOutputOwnerPkHashes())
+				writeGhostRequest(t, name, p)
+			}
 			aeglosfixture.Write(t, name, i, c)
-			if i == 0 && os.Getenv("GHOST_LOOPBACK") == "1" {
-				writeGhostRequest(t, name, a, nil)
+			if loopback {
+				checkGhostRequest(t, name, new(transfer.TransferParameters))
 			}
 			if shape.NInputs == 1 {
 				a := buildCircuitAssignment(t, shape)
@@ -44,49 +52,37 @@ func TestGhostSyntheticInputs(t *testing.T) {
 				rewriteInputAsHiddenOwner(t, a, 0, owner)
 				anon := asCustomRingAnonymousEddsa(a, authorizeEddsa(t, a, owner, owner))
 				anon.Shape = a.Shape
-				aeglosfixture.Write(t, "transfer_eddsa_ring_1_2.key", i, anon)
-				if i == 0 && os.Getenv("GHOST_LOOPBACK") == "1" {
-					writeGhostRequest(t, "transfer_eddsa_ring_1_2.key", a, anon)
+				const anonymous = "transfer_eddsa_ring_1_2.key"
+				if loopback {
+					writeGhostRequest(t, anonymous, eddsaRequestParameters(anon))
+				}
+				aeglosfixture.Write(t, anonymous, i, anon)
+				if loopback {
+					checkGhostRequest(t, anonymous, new(transfer.AnonymousEddsaTransferParameters))
 				}
 			}
 		}
 	}
 }
 
-// Reuse the pinned upstream request fixture's mapping for shared fields.
-// The JSON codec must reconstruct the exact binary synthetic witness. The
-// separate verifier compares its digest against main.go before accepting a proof.
-func writeGhostRequest(t *testing.T, name string, a *testAssignment, anon *custom.CustomRingAnonymousEddsaCircuit) {
+// Capture via the upstream codecs before aeglosfixture.Write runs the solver.
+// The solver can replace native values in shared slices with field elements.
+func writeGhostRequest(t *testing.T, name string, params any) {
 	t.Helper()
-	p := requestParameters(asDefaultRingConfidentialEddsa(a).(*defaultring.DefaultRingConfidentialEddsaCircuit))
-	p.Variant = transfer.RingVariant
-	p.RingProgramID = spptest.AsBigInt(a.RingProgramID)
-	p.PublishedOutputOwnerPkHashes = spptest.ToBigInts(a.PublishedOutputOwnerPkHashes())
-	type params interface {
-		CreateWitness() (frontend.Circuit, error)
+	data, err := json.Marshal(params)
+	path := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name+".request")
+	if err != nil || os.WriteFile(path, data, 0600) != nil {
+		t.Fatal("request encoding failed", name)
 	}
-	var original, decoded params = p, new(transfer.TransferParameters)
-	if anon != nil {
-		q := &transfer.AnonymousEddsaTransferParameters{
-			NInputs: p.NInputs, NOutputs: p.NOutputs, Inputs: p.Inputs, Outputs: p.Outputs,
-			TreeSlots: p.TreeSlots, OutputTreeID: p.OutputTreeID, ExternalDataHash: p.ExternalDataHash,
-			PrivateTxHash: p.PrivateTxHash, BlindingSeed: p.BlindingSeed, PublicAssets: p.PublicAssets,
-			PublicAmounts: p.PublicAmounts, RingProgramID: p.RingProgramID, SignerPkHashes: p.SignerPkHashes,
-			InputFlags: p.InputFlags, PublishedOutputOwnerPkHashes: p.PublishedOutputOwnerPkHashes,
-			Cache: p.Cache, PublicInputHash: p.PublicInputHash,
-			MessageHashLow: spptest.AsBigInt(anon.Public.MessageHashLow),
-			MessageHashHigh: spptest.AsBigInt(anon.Public.MessageHashHigh),
-			DefaultOwnerPkHash: spptest.AsBigInt(anon.Public.DefaultOwnerPkHash),
-		}
-		for i, b := range anon.Private.OwnerPublicKey {
-			q.OwnerPublicKey[i] = b.(byte)
-		}
-		for i, b := range anon.Private.OwnerSignature {
-			q.OwnerSignature[i] = b.(byte)
-		}
-		original, decoded = q, new(transfer.AnonymousEddsaTransferParameters)
-	}
-	data, err := json.Marshal(original)
+}
+
+// Require the synthetic HTTP input to match the separately pinned binary fixture.
+func checkGhostRequest(t *testing.T, name string, decoded interface {
+	CreateWitness() (frontend.Circuit, error)
+}) {
+	t.Helper()
+	base := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name)
+	data, err := os.ReadFile(base+".request")
 	if err != nil || json.Unmarshal(data, decoded) != nil {
 		t.Fatal("request codec", name)
 	}
@@ -99,12 +95,8 @@ func writeGhostRequest(t *testing.T, name string, a *testAssignment, anon *custo
 		t.Fatal("request witness", name)
 	}
 	var buf bytes.Buffer
-	base := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name)
 	want, err := os.ReadFile(base + ".0.witness")
 	if _, writeErr := full.WriteTo(&buf); err != nil || writeErr != nil || !bytes.Equal(buf.Bytes(), want) {
 		t.Fatal("request changed synthetic witness", name)
-	}
-	if err = os.WriteFile(base+".request", data, 0600); err != nil {
-		t.Fatal("could not write request", name)
 	}
 }
