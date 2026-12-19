@@ -18,7 +18,7 @@ from opening import MARKERS, _transfer
 import rehearse as vm
 from rehearse import check, le, ro, rw, sign
 import validator as v
-from worker_service import ask, worker, verify_pending
+from worker_service import archive_reconciled, ask, worker, verify_pending
 from lost_confirmation import interrupt, proxy, Restart
 
 BUY = 100_000_000_000
@@ -394,6 +394,7 @@ def lifecycle(run, doc, root):
     import guard
     import intent
     volume = os.urandom(16).hex()
+    pending_before_send = None
 
     def sale_intent(raw, name):
         sale = signed_instruction(raw, name, payer)
@@ -403,6 +404,7 @@ def lifecycle(run, doc, root):
                              int.from_bytes(sale.data[42:50], 'little'))
 
     def validate_sale(raw, name):
+        nonlocal pending_before_send
         ix = signed_instruction(raw, name, payer)
         check_door(ix, payer, 3, 1)
         check(name not in known, 'Repeated worker signature before interruption')
@@ -411,6 +413,8 @@ def lifecycle(run, doc, root):
         check(saved_intent['scope'] == str(MARKET) and saved_intent['kind'] == 24
               and saved_intent['first_slot'] == item.first_slot
               and saved_intent['last_slot'] == item.last_slot, 'Incorrect market intent')
+        pending_before_send = vm.load(root / 'delivery/pending.json', 2048, None)
+        check(json.loads(pending_before_send) == saved_intent, 'Unstable sale intent')
         fd = os.open(root, guard.DIR)
         try:
             guard.write_synced(fd, guard.PENDING, guard.BARRIER)
@@ -468,8 +472,8 @@ def lifecycle(run, doc, root):
     # finality, account, wire and proof checks. There is no live reset endpoint.
     pending = root / 'delivery/pending.json'
     verify_pending(pending.parent, node.genesis, cut.signature, cut.wire)
-    os.link(pending, pending.parent / ('finalized-' + row.digest + '.json'))
-    pending.unlink()
+    check(pending_before_send is not None, 'Missing original sale intent')
+    archive_reconciled(pending.parent, pending_before_send, row.digest)
     with proxy(Restart(node)) as restart, worker(root, doc, first, node.genesis, settle=True, cut=restart) as port:
         check(status(port, state)['pool_proofs'] == '0' and record.read_bytes().startswith(prefix),
               'Restart failed to read confirmed sell')

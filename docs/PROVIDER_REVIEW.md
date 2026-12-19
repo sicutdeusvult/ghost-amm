@@ -52,6 +52,11 @@ Exit 0 means the observation completed, 2 means the SDK declined a runtime
 set and 1 means an incomplete check. None of these results demonstrates
 custom proof delivery.
 
+## Hosted support and the local build
+
+The [Rust provider limitations](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/docs/prover-server.md#L507-L510) exclude the two ring families used by Ghost. The [served key list](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/prover-server/src/proving/keys.rs#L21-L25) differs from the download catalog.
+The [CLI release](https://github.com/helius-labs/privacy-rings/releases/tag/cli-v0.10.0) pins the matching local binary. That identifies the rehearsal tool. The [gnark comparison](GNARK.md) still needs a supported reader and four new proofs under the intended production prover. The [core ceremony report](https://github.com/helius-labs/spr-ceremony/blob/ee3c1deed92f29cb50f68b302305e7aca3201abd/docs/evidence/gnark-crypto-v022/report.json) covers a different set of circuits.
+
 ## Check the advertised keys offline
 
 Collect these three public JSON files under the same review. Keep raw

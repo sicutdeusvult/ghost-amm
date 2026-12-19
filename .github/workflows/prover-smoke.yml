@@ -11,6 +11,7 @@ on:
       - tools/test_v68a_local.py
       - tools/proof-review/**
       - tools/svm/**
+      - ops/settlement/**
       - engine/host/tests/support/pool.rs
 permissions:
   contents: read
@@ -29,6 +30,15 @@ jobs:
             sudo apt-get install -y --no-install-recommends bubblewrap
           fi
           sha256sum --quiet -c docs/review.sha256
+          if ! /usr/bin/python3 -I -c "from cryptography.hazmat.primitives.ciphers.aead import AESGCM"; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends python3-cryptography
+          fi
+          /usr/bin/python3 -I -B ops/settlement/test_restore_drill.py
+          /usr/bin/python3 -I -B ops/settlement/restore_drill.py
+          /usr/bin/python3 -I -B ops/settlement/test_observer.py
+          /usr/bin/python3 -I -B ops/settlement/monitor/test_monitor.py
+          systemd-analyze verify ops/settlement/monitor/ghost-observer.service ops/settlement/monitor/ghost-observer.timer
           python3 -I -B tools/prover_smoke.py --probe
           python3 -B tools/test_settlement_inputs.py
           python3 -B tools/test_prover_smoke.py

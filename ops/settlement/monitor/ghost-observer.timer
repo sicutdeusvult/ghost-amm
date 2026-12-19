@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll finalized Ghost ring state every five minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=5min
+AccuracySec=5s
+Unit=ghost-observer.service
+
+[Install]
+WantedBy=timers.target
