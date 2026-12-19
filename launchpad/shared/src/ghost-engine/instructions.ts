@@ -18,13 +18,15 @@
  * and the tests that hold every account against a run of the engine fail if
  * any of them moves.
  */
-import { AccountRole, type AccountMeta, type Address, type Instruction, type Transaction, getAddressDecoder } from '@solana/kit';
+import { AccountRole, type AccountMeta, type Address, type Instruction, type Transaction, getAddressDecoder, getAddressEncoder } from '@solana/kit';
 import { getAssociatedTokenAddress, getTreeAddress } from '@heliuslabs/spr/addresses';
+import { InstructionTag, SHIELDED_POOL_PROGRAM_ID, nullifierPdaAccounts } from '@heliuslabs/spr/interface';
 import { DepositAsset } from '@heliuslabs/spr/instructions';
 import { depositAccounts, depositLayout, ringAuthAddress } from '@heliuslabs/spr/internal';
 import { type ShieldedAddress, bytes32 } from '@heliuslabs/spr/keypair';
 import { ownerUtxoHash } from '@heliuslabs/spr/transaction';
 import { type Lifetime, composeV1, priorityFeeFor } from '../tx.js';
+import { readTransact } from './notes.js';
 import type { DoorInstruction } from './doors.js';
 import {
   type BuiltPublicOrder, type CreationNote, type DepositKeys, type MarketAddress, type MarketCreation, type PublicOrder,
@@ -60,9 +62,6 @@ export const COMPUTE_UNITS = {
   /** The same with lamports leaving the pool: the pool moves them on top of what an order takes. */
   exit: 320_000,
 } as const;
-
-const role = (signer: boolean, writable: boolean): AccountRole =>
-  signer ? (writable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER) : writable ? AccountRole.WRITABLE : AccountRole.READONLY;
 
 /** The accounts of a deposit into the ring of a GHOST program, and the bumps of the pool's accounts for its tokens. */
 async function ringDepositAccounts(program: Address, depositor: Address, assets: readonly DepositAsset[]): Promise<{ accounts: AccountMeta[]; splInterfaceBumps: number[] }> {
@@ -191,19 +190,78 @@ const unhex = (text: string): Uint8Array => {
   return out;
 };
 
+// V70 market_door_with: discriminator, fresh statement, application proof, SPR payload.
+const FRESH_BYTES = 433;
+const PROOF_START = 1 + FRESH_BYTES;
+const SPR_START = PROOF_START + 256;
+const MAX_PAYLOAD_BYTES = 2048;
+
+interface OpeningContext {
+  readonly program: Address;
+  /** Locally derived market PDA for the requested mint. */
+  readonly market: Address;
+  readonly creator: Address;
+}
+
 /**
- * An instruction the service handed out at its door, for a creator to sign
- * and send: the opening of her market. The service made it, with its proof.
- * `creator` is who will sign: an instruction that asks for any other
- * signature is refused, whatever the service said.
+ * Reconstruct the account list locally. Only an inline, curve-phase opening
+ * may reach the creator's wallet. The chain verifies the two proofs.
  */
-export function doorInstruction(handed: DoorInstruction, creator: Address): Instruction {
-  const decode = getAddressDecoder();
-  const accounts = handed.accounts.map((a) => ({ address: decode.decode(unhex(a.key)), role: role(a.signer, a.writable) }));
-  for (const a of accounts) {
-    if ((a.role === AccountRole.WRITABLE_SIGNER || a.role === AccountRole.READONLY_SIGNER) && a.address !== creator) throw new RangeError('the instruction asks for a signature that is not the creator\'s');
+export async function doorInstruction(handed: DoorInstruction, { program, market, creator }: OpeningContext) {
+  const encode = getAddressEncoder();
+  const hex = (key: Address) => Array.from(encode.encode(key), (v) => v.toString(16).padStart(2, '0')).join('');
+  if (handed.program !== hex(program) || handed.accounts.length !== 10 || handed.data.length > 2 * (PROOF_START + MAX_PAYLOAD_BYTES)) {
+    throw new RangeError('Unexpected GHOST opening program, account count or length.');
   }
-  return { programAddress: decode.decode(unhex(handed.program)), accounts, data: unhex(handed.data) };
+  const data = unhex(handed.data);
+  // An opening has no payouts. It sets phase zero and carries four zero result fields.
+  if (data.length <= SPR_START || data[0] !== 24 || data[33] !== 0 || data.subarray(PROOF_START - 128, PROOF_START).some(Boolean)
+      || !data.subarray(PROOF_START, SPR_START).some(Boolean)) throw new RangeError('Invalid GHOST opening header or empty proof.');
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const firstSlot = view.getBigUint64(34, true);
+  const lastSlot = view.getBigUint64(42, true);
+  if (lastSlot < firstSlot || lastSlot - firstSlot > 32n) throw new RangeError('Invalid opening slot window.');
+
+  // The host emits exactly two inline ciphertexts, no public transfers,
+  // optional hashes or messages. An empty address table excludes indirect tags.
+  const tx = data.subarray(SPR_START);
+  const parsed = readTransact(Uint8Array.of(InstructionTag.ringTransact, ...tx), []);
+  // The fixed tail is a five-byte circuit id, a 192-byte proof, two
+  // nullifiers with their tree indexes, and one four-byte root context.
+  const tailBytes = 5 + 192 + 1 + 2 * 33 + 1 + 4;
+  const tail = tx.subarray(-tailBytes);
+  const outputBytes = parsed?.outputs.reduce((sum, o) => sum + 68 + (o.data?.length ?? 0), 0) ?? 0;
+  if (!parsed || tx.length !== 61 + outputBytes + 1 + 32 + tailBytes ||
+      view.getBigUint64(SPR_START, true) !== 1_900_000_000n || tx[57] !== 0 || tx[58] !== 0 || tx[59] !== 0 || parsed.outputs.length !== 2 ||
+      parsed.outputs.some((o) => !o.data?.length) || parsed.messages.length !== 0 ||
+      ![1, 0, 2, 4, 3].every((v, i) => tail[i] === v) || !tail.subarray(5, 197).some(Boolean) ||
+      parsed.nullifiers.length !== 2 || parsed.nullifiers.some((n) => !n.some(Boolean)) ||
+      tx.at(-39) !== 0 || tx.at(-6) !== 0 || tx.at(-5) !== 1) {
+    throw new RangeError('Unexpected SPR opening transfer.');
+  }
+  const tree = getTreeAddress(POOL_TREE);
+  const [ring, spent] = await Promise.all([ringAuthAddress(program), nullifierPdaAccounts(tree, parsed.nullifiers)]);
+  const accounts: AccountMeta[] = [
+    { address: market, role: AccountRole.WRITABLE },
+    { address: creator, role: AccountRole.WRITABLE_SIGNER },
+    { address: tree, role: AccountRole.WRITABLE },
+    { address: SHIELDED_POOL_PROGRAM_ID, role: AccountRole.READONLY },
+    { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
+    { address: ring, role: AccountRole.READONLY },
+    { address: tree, role: AccountRole.WRITABLE },
+    ...spent,
+    { address: market, role: AccountRole.READONLY },
+  ];
+  // Only the market and tree intentionally occur twice. The market signs inside CPI.
+  if (new Set([program, ...accounts.map((a) => a.address)]).size !== 9) throw new RangeError('Aliased opening accounts.');
+  for (const [i, expected] of accounts.entries()) {
+    const actual = handed.accounts[i];
+    const writable = expected.role === AccountRole.WRITABLE || expected.role === AccountRole.WRITABLE_SIGNER;
+    if (!actual || actual.key !== hex(expected.address) || actual.signer !== (i === 1) || actual.writable !== writable) {
+      throw new RangeError('Opening account or permission mismatch.');
+    }
+  }
+  return { instruction: { programAddress: program, accounts, data }, firstSlot, lastSlot };
 }
 
 /** What a transaction of this file offers for a compute unit, in millionths of a lamport, if nothing else is said. */

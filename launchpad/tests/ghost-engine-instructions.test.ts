@@ -13,6 +13,7 @@ import { AccountRole, type Address, type Blockhash, type Instruction, createKeyP
 import { decodeRingDepositInstructionData } from '@heliuslabs/spr/internal';
 import { ShieldedKeypair, SigningKey, X25519PublicKey, initializePoseidon } from '@heliuslabs/spr/keypair';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { openingFixture } from './ghost-engine-opening.js';
 import { readOpening } from '../shared/src/ghost-engine/doors.js';
 import { drawBlinding, drawCreationNote, drawElement, drawNonce, drawSalt, drawViewTag } from '../shared/src/ghost-engine/draw.js';
 import {
@@ -88,14 +89,15 @@ describe('an instruction of the engine and its transaction', () => {
     expect(() => ghostTransaction(two, envelope(creator, COMPUTE_UNITS.createMarket))).toThrow(RangeError);
   });
 
-  it('is taken from the service only if nobody but the creator has to sign it', () => {
-    const key = (fill: number): string => hex(new Uint8Array(32).fill(fill));
-    const handed = { program: key(84), data: '18ff', accounts: [{ key: key(8), signer: false, writable: true }, { key: key(7), signer: true, writable: true }, { key: key(0), signer: false, writable: false }] };
-    const taken = doorInstruction(handed, creator);
-    expect(line(taken)).toBe(`${PROGRAM} ${other}:${AccountRole.WRITABLE},${creator}:${AccountRole.WRITABLE_SIGNER},${SYSTEM_PROGRAM}:${AccountRole.READONLY} 18ff`);
-    expect(() => doorInstruction(handed, other)).toThrow(RangeError);
-    expect(() => doorInstruction({ ...handed, accounts: [...handed.accounts, { key: key(8), signer: true, writable: false }] }, creator)).toThrow(RangeError);
-    expect(() => doorInstruction({ ...handed, data: 'zz' }, creator)).toThrow(RangeError);
+  it('accepts a complete opening only for the expected program, market and creator', async () => {
+    const { handed, market } = await openingFixture(PROGRAM, other, creator);
+    const expected = { creator, market, program: PROGRAM };
+    const taken = (await doorInstruction(handed, expected)).instruction;
+    expect(taken.programAddress).toBe(PROGRAM);
+    expect(taken.accounts[0]).toEqual({ address: market, role: AccountRole.WRITABLE });
+    expect(taken.accounts[1]).toEqual({ address: creator, role: AccountRole.WRITABLE_SIGNER });
+    await expect(doorInstruction(handed, { ...expected, creator: other })).rejects.toThrow(RangeError);
+    await expect(doorInstruction({ ...handed, data: 'zz' }, expected)).rejects.toThrow(RangeError);
   });
 });
 
@@ -240,7 +242,9 @@ describe.skipIf(!RUN)('instructions and transactions against a run of the engine
       expect(answer.instructions.length).toBe(1);
       const handed = answer.instructions[0];
       if (!handed) continue;
-      const instruction = doorInstruction(handed, creator);
+      const mint = decode.decode(unhex(JSON.parse(e.body).market));
+      const market = (await marketAddress(PROGRAM, mint, service().viewingPublicKey().toBytes())).account;
+      const instruction = (await doorInstruction(handed, { creator, program: PROGRAM, market })).instruction;
       // An opening names two addresses twice: the tree, and the market, which is written to and is also the owner
       // of the notes that are spent, only read there.
       const addresses = (instruction.accounts ?? []).map((a) => a.address);
@@ -249,7 +253,7 @@ describe.skipIf(!RUN)('instructions and transactions against a run of the engine
       const carried = sent.filter((t) => line(t.message.instructions[0]) === line(asCarried(instruction)));
       expect(carried.map((t) => [t.message.feePayer, t.message.computeUnitLimit, t.message.priorityFeeLamports]), e.body).toEqual([[creator, COMPUTE_UNITS.opening, 500n]]);
       // Nobody else can be made to sign it.
-      expect(() => doorInstruction(handed, stranger)).toThrow(RangeError);
+      await expect(doorInstruction(handed, { creator: stranger, program: PROGRAM, market })).rejects.toThrow(RangeError);
       const again = decompileMessage(new Uint8Array(ghostTransaction(instruction, envelope(creator, COMPUTE_UNITS.opening)).messageBytes));
       expect(line(again.instructions[0])).toBe(line(asCarried(instruction)));
       openings += 1;
