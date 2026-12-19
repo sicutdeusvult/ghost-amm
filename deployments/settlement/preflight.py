@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import errno
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,15 +16,22 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ops/settlement"))
 import guard
 import observer
+import qualify_volume
 
 MOUNT = Path("/var/data/ghost-test")
 MIN_FREE = 256 * 1024**2
 INTERVAL = 300
+# Only this disposable staging service participates. The identifier selects
+# the experiment, it is not an authentication mechanism or a production ID.
+STAGING_SERVICE = "d8472a827820e97c35ce3ce60a9376a55fc4568e35db6d4074e2d563e2530ba6"
+MARKER = ".ghost-synthetic-v1"
+EXPECTED_RECEIPT = None  # The first deployment enrolls one empty staging disk.
 REASONS = frozenset({
     "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
     "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
     "unprivileged_mount_required", "short_write", "readback", "no_arguments_allowed",
     "managed_layout_mismatch", "unsafe_scratch", "lock_not_exclusive",
+    "staging_receipt", "missing_marker", "invalid_marker", "child_check_failed",
 })
 
 
@@ -87,7 +95,48 @@ def managed_scratch(disk, mid):
         os.close(child)
 
 
-def validate(fd, mount):
+def selected():
+    return hashlib.sha256(os.fsencode(os.environ.get("RENDER_SERVICE_ID", ""))).hexdigest() == STAGING_SERVICE
+
+
+def readback(disk, mid, expected=None, *, enroll=False):
+    """Keep 64 random test bytes. Never replace, reset, or use them as worker state."""
+    created = MARKER not in os.listdir(disk)
+    if created:
+        guard.require(enroll and expected is None, "missing_marker")
+        os.mkdir(MARKER, 0o700, dir_fd=disk)
+        os.fsync(disk)
+    scratch = os.open(MARKER, guard.DIR, dir_fd=disk)
+    try:
+        info = os.fstat(scratch)
+        guard.require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) in (0o700, 0o2700)
+                      and guard.mount_id(scratch) == mid, "invalid_marker")
+        if created:
+            nonce = secrets.token_bytes(32)
+            data = nonce + hashlib.sha256(b"ghost-synthetic-v1" + nonce).digest()
+            # Child must contend for the held lock, sync, publish without replacement and exit.
+            qualify_volume.child(disk, scratch, data)
+            expected = hashlib.sha256(data).hexdigest()
+        guard.require(os.listdir(scratch) == ["published"], "invalid_marker")
+        fd = os.open("published", guard.READ, dir_fd=scratch)
+        try:
+            record = guard.owned(fd, False)
+            guard.require(record.st_size == 64 and guard.mount_id(fd) == mid, "invalid_marker")
+            value = os.read(fd, 65)
+            guard.require(len(value) == 64 and value[32:] == hashlib.sha256(b"ghost-synthetic-v1" + value[:32]).digest()
+                          and os.path.samestat(record, os.stat("published", dir_fd=scratch, follow_symlinks=False))
+                          and os.path.samestat(info, os.stat(MARKER, dir_fd=disk, follow_symlinks=False)),
+                          "invalid_marker")
+            receipt = hashlib.sha256(value).hexdigest()
+            guard.require(expected is None or receipt == expected, "staging_receipt")
+            return receipt, created
+        finally:
+            os.close(fd)
+    finally:
+        os.close(scratch)
+
+
+def validate(fd, mount, continuity=False):
     try:
         mid = guard.verify_mount(mount, fd)
     except guard.Hold as exc:
@@ -100,7 +149,10 @@ def validate(fd, mount):
         guard.require(root.st_uid in (0, os.geteuid()) and not root.st_mode & 0o022, "unsafe_mount_owner")
         kind = "dedicated"
     # Refuse state, interrupted probes and even empty application directories.
-    guard.require(set(os.listdir(fd)) <= {"lost+found"}, "unexpected_files")
+    allowed = {"lost+found"}
+    if continuity and kind == "managed_subdirectory":
+        allowed.add(MARKER)
+    guard.require(set(os.listdir(fd)) <= allowed, "unexpected_files")
     fs = os.fstatvfs(fd)
     guard.require(not fs.f_flag & os.ST_RDONLY and fs.f_favail > 0
                   and fs.f_frsize * fs.f_bavail >= MIN_FREE, "insufficient_capacity")
@@ -108,19 +160,27 @@ def validate(fd, mount):
 
 
 @contextmanager
-def volume(mount):
+def volume(mount, evidence=None):
     guard.require(os.geteuid() and mount.is_absolute() and mount.resolve(strict=True) == mount,
                   "unprivileged_mount_required")
     disk = os.open(mount, guard.DIR)
     try:
         # Keep the lock across observations. Never create or reset a worker identity.
         fcntl.flock(disk, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        mid, kind = validate(disk, mount)
+        continuity = evidence is not None and selected() and mount == MOUNT
+        mid, kind = validate(disk, mount, continuity)
+        receipt = None
+        if continuity:
+            guard.require(kind == "managed_subdirectory", "managed_layout_mismatch")
+            receipt, created = readback(disk, mid, EXPECTED_RECEIPT, enroll=True)
+            evidence.update(marker_sha256=receipt, marker_origin="created" if created else "reopened",
+                            receipt_pinned=EXPECTED_RECEIPT is not None)
+
         def probe():
             fd = os.open(mount, guard.DIR)
             try:
                 guard.require(os.path.samestat(os.fstat(fd), os.fstat(disk))
-                              and validate(fd, mount) == (mid, kind), "mount_changed")
+                              and validate(fd, mount, continuity) == (mid, kind), "mount_changed")
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
@@ -131,7 +191,9 @@ def volume(mount):
                     managed_scratch(disk, mid)
                 else:
                     guard.probe(disk)
-                guard.require(validate(disk, mount) == (mid, kind), "mount_changed")
+                if receipt:
+                    readback(fd, mid, receipt)
+                guard.require(validate(disk, mount, continuity) == (mid, kind), "mount_changed")
                 return kind
             finally:
                 os.close(fd)
@@ -147,7 +209,8 @@ def emit(state, **fields):
 
 
 def run(mount, stop):
-    with volume(mount) as probe:
+    evidence = {}
+    with volume(mount, evidence) as probe:
         while not stop.is_set():
             kind = probe()
             result = observer.observe()
@@ -165,7 +228,8 @@ def run(mount, stop):
             status = "managed_io_passed" if managed else "probe_passed"
             emit(status if healthy else "chain_unknown", layout=kind, exclusive_lock=True,
                  ring=state if healthy else "unknown", disk_probe_passed=not managed,
-                 managed_io_passed=managed, dedicated_guard="rejected" if managed else "passed")
+                 managed_io_passed=managed, dedicated_guard="rejected" if managed else "passed",
+                 **evidence)
             stop.wait(INTERVAL)
 
 
