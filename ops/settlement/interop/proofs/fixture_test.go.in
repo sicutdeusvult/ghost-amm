@@ -1,0 +1,38 @@
+// Copied only into the pinned Helius shared_test package in a temporary directory.
+// Generate synthetic inputs in a separate process from randomized proof creation.
+package shared_test
+
+import (
+	"fmt"
+	"math/big"
+	"testing"
+	"testing/cryptotest"
+
+	custom "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/custom"
+	"github.com/helius-labs/zolana/prover/server/prover-test/aeglosfixture"
+	"github.com/helius-labs/zolana/prover/server/prover-test/spp/protocol"
+)
+
+func TestGhostSyntheticInputs(t *testing.T) {
+	cryptotest.SetGlobalRandom(t, 0)
+	for _, shape := range []protocol.Shape{{NInputs: 1, NOutputs: 2}, {NInputs: 2, NOutputs: 4}, {NInputs: 3, NOutputs: 4}} {
+		for i := range 2 {
+			a := buildCircuitAssignment(t, shape)
+			a.BlindingSeed = big.NewInt(800 + int64(i))
+			rebuildAfterOwnerChange(t, a)
+			c := asCustomRingConfidentialEddsa(a).(*custom.CustomRingConfidentialEddsaCircuit)
+			c.Shape = a.Shape
+			aeglosfixture.Write(t, fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs), i, c)
+			if shape.NInputs == 1 {
+				a := buildCircuitAssignment(t, shape)
+				a.BlindingSeed = big.NewInt(800 + int64(i))
+				rebuildAfterOwnerChange(t, a)
+				owner := hiddenOwnerKey(11)
+				rewriteInputAsHiddenOwner(t, a, 0, owner)
+				anon := asCustomRingAnonymousEddsa(a, authorizeEddsa(t, a, owner, owner))
+				anon.Shape = a.Shape
+				aeglosfixture.Write(t, "transfer_eddsa_ring_1_2.key", i, anon)
+			}
+		}
+	}
+}

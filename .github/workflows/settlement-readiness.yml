@@ -6,6 +6,7 @@ on:
       - .github/workflows/settlement-readiness.yml
       - ops/settlement/**
       - docs/evidence/gnark-readers-*.json
+      - docs/evidence/gnark-proofs-*.json
       - tools/restore_spr.py
       - tools/settlement_inputs.py
 permissions:
@@ -50,3 +51,11 @@ jobs:
           bash ops/settlement/interop/run.sh "$RUNNER_TEMP/spr/keys" >"$RUNNER_TEMP/result.json"
           diff -u docs/evidence/gnark-readers-2026-12-19.json "$RUNNER_TEMP/result.json"
           echo '7 reads and 21 component round trips matched. 3 version warnings persist. No hosted approval.'
+      - name: Prove and cross-check synthetic statements for the pinned SPR keys
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I -B ops/settlement/interop/proofs/test_check.py
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"
+          bash ops/settlement/interop/proofs/check.sh "$RUNNER_TEMP/spr/keys" >"$RUNNER_TEMP/proofs.json"
+          diff -u docs/evidence/gnark-proofs-2026-12-19.json "$RUNNER_TEMP/proofs.json"
+          echo '7 fresh synthetic proofs and 6 cross-version checks. No hosted authorization.'

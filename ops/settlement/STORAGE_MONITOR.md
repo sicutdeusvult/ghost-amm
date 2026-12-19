@@ -90,3 +90,30 @@ boot enablement. The monitor must stop before any writer acquires the disk.
 The [Linux integration test](ci_storage.sh) mounts only a new temporary
 64 MiB image on a GitHub-hosted runner. An actual production volume still
 needs separate qualification.
+
+## Check a blank target volume before starting the monitor
+
+The [child exit drill](qualify_volume.py) accepts only the initial layout on
+a dedicated ext4 or XFS filesystem. The volume must be empty except for the
+provisioned `ghost` tree and optional filesystem `lost+found`. Run as the
+dedicated non-root owner while all other writers are stopped.
+
+```bash
+/usr/bin/python3 -I -B ops/settlement/qualify_volume.py \
+  --mount "$MOUNT" --volume-id "$VOLUME_ID" --min-free-bytes "$FREE_FLOOR"
+```
+
+The parent locks the volume. A child opens the mount separately, checks that
+it cannot take a second lock, syncs random scratch bytes and publishes a
+file with an atomic no-replace rename. After the directory sync the child
+exits without normal process cleanup. The parent checks its lock and reads
+the file through a new descriptor. It removes its scratch on success.
+An incomplete run can leave a nonempty work directory. Stop and investigate
+before retrying. Never run this drill over real service data.
+
+A successful result is `child_exit_probe_passed`. The [CI job](ci_storage.sh)
+also tests four synthetic files after a clean detach and remount of its own
+throwaway image. Neither check exercises media failure, a host reboot,
+cross-host fencing or recovery of real orders. The Render staging
+subdirectory remains ineligible. Require separate qualification on the
+intended host and independently reconciled restore evidence.

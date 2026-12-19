@@ -99,6 +99,10 @@ expect_exit() {
     [[ ! -e $base/reconcile.pending ]] || fail 'Unexpected reconciliation marker.'
 }
 
+/usr/bin/python3 -I -B "$here/test_qualify_volume.py"
+/usr/bin/python3 -I -B "$here/qualify_volume.py" "${args[@]}"
+echo 'Independent lock contention and sync/rename/readback after child exit passed on disposable ext4.'
+
 start_monitor initial
 rc=0
 /usr/bin/python3 -I -B "$here/guard.py" "${args[@]}" --mode initial >"$tmp/contender" 2>/dev/null || rc=$?
@@ -114,6 +118,17 @@ printf 'synthetic journal\n' >"$work/journal.tsv"
 : >"$work/claims.txt"
 cp -- "$work/record.bin" "$mnt/replacement"
 sync -f "$mnt"
+# Remount only this job's disposable image. This is a clean detach, not a power failure.
+inventory() {
+    sha256sum -- "$base/volume-id" "$work/"{record.bin,journal.tsv,addresses.txt,claims.txt}
+}
+before=$(inventory)
+sudo -n /usr/bin/umount -- "$mnt"
+! mountpoint -q -- "$mnt" || fail 'Scratch image did not detach.'
+sudo -n /usr/bin/mount -t ext4 -o loop,nosuid,nodev,noexec,rw -- "$disk" "$mnt"
+mountpoint -q -- "$mnt" && [[ -O $mnt && $(inventory) == "$before" ]] ||
+    fail 'Scratch image readback failed after remount.'
+echo 'Volume identity and four synthetic state files matched after clean remount.'
 start_monitor restore
 # Replace a synthetic record with identical bytes on another inode.
 mv -T -- "$mnt/replacement" "$work/record.bin"
