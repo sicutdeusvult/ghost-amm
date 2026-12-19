@@ -19,7 +19,7 @@ import rehearse as vm
 from rehearse import check, le, ro, rw, sign
 import validator as v
 from worker_service import ask, worker
-from lost_confirmation import interrupt
+from lost_confirmation import interrupt, proxy, Restart
 
 BUY = 100_000_000_000
 EXPIRED = 100_000_000
@@ -77,6 +77,13 @@ def signed_instruction(raw, name, payer):
     return Instruction(vm.GHOST, message[-size:], metas)
 
 
+def sell_proof_name(before, ordered, first):
+    # worker_flow.rs scans output zero as the order and output one as change.
+    # The first new leaf index equals the number of leaves before that order.
+    check(ordered == before + 2, 'Expected one sell order and one change note')
+    return f'fill-{before}-v2-s{first}'
+
+
 def self_test():
     """Exercise the receipt parser with signed in-memory data. No submission."""
     key = vm.synthetic(81)
@@ -106,6 +113,13 @@ def self_test():
         raise vm.CheckFailed('Accepted unexpected worker envelope')
     check(economics() == ((821844958, 1917638236), (1341348333, 3129812778),
                           (27995459653, 670674166)), 'ECHO economics changed')
+    check(sell_proof_name(8, 10, 124) == 'fill-8-v2-s124', 'Sell proof referenced change')
+    for leaves in (8, 9, 11):
+        try:
+            sell_proof_name(8, leaves, 124)
+        except vm.CheckFailed:
+            continue
+        raise vm.CheckFailed('Accepted wrong sell output count')
 
 
 def replay(root, history):
@@ -428,10 +442,10 @@ def lifecycle(run, doc, root):
     finally:
         os.close(fd)
     check(stored == sale_intent(cut.wire, cut.signature), 'Sell intent changed after interruption')
-    name, = re.findall(r'handed_in=(fill-[0-9]+-v2-s[0-9]+)', (root / 'state/journal.tsv').read_text())
-    row, ix, proof = collect(node, payer, known, 'Worker sell fill', 3, '', name, cut)
-    check(name == f"fill-{ordered['leaves']-1}-v2-s{int.from_bytes(ix.data[34:42], 'little')}",
+    name = sell_proof_name(state['leaves'], ordered['leaves'], stored.first_slot)
+    check(re.findall(r'handed_in=(fill-[0-9]+-v2-s[0-9]+)', (root / 'state/journal.tsv').read_text()) == [name],
           'Wrong sell proof identity')
+    row, ix, proof = collect(node, payer, known, 'Worker sell fill', 3, '', name, cut)
     check(row.digest == stored.wire_sha256 and stored.first_slot <= row.slot <= stored.last_slot,
           'Observed sell does not match pending intent')
     transition(root, proof, before, at(MARKET), ix.data, 3, row.slot)
@@ -446,13 +460,14 @@ def lifecycle(run, doc, root):
     check(finalized and finalized['slot'] == row.slot and finalized['meta']['err'] is None,
           'Interrupted sell did not finalize')
     cut.reconcile(row.signature, b64decode(finalized['transaction'][0], validate=True))
-    with worker(root, doc, first, settle=True) as port:
+    with proxy(Restart(node)) as restart, worker(root, doc, first, settle=True, cut=restart) as port:
         check(status(port, state)['pool_proofs'] == '0' and record.read_bytes().startswith(prefix),
               'Restart failed to read confirmed sell')
         check(ask(port, '/work', {}) == {'said': 'WORKED', 'turn': 'idle'}
               and status(port, state)['pool_proofs'] == '0'
               and saved == snapshot() and signatures(node, payer) == known,
               'Worker replayed interrupted settlement')
+        restart.resume()
         print('Original sell signature and payout reconciled. Restart submitted nothing.', flush=True)
         settle(port, 'Worker creator claim', 4, (0, fees[1]), 'creator')
         state = settle(port, 'Worker platform claim', 5, (0, 0), 'platform')
@@ -488,7 +503,7 @@ def lifecycle(run, doc, root):
               and len(known) == 6 and len(spends_seen) == 16 and all(at(k) == a for k, a in spends_seen.items()),
               'Incomplete ECHO settlement or unexpected balances')
     return dict(worker_restarts=2, sell_confirmation_interrupted=True, original_sell_reconciled=True,
-                sell_intent_matched=True, restart_submissions=0, worker_transactions=len(known)-1, market_version=state['version'],
+                sell_intent_matched=True, restart_submissions=restart.attempts, worker_transactions=len(known)-1, market_version=state['version'],
                 graduated=state['phase'] == 1, fills=2, creator_fee_lamports=fees[0],
                 platform_fee_lamports=fees[1], seller_exit_lamports=withdrawals[0],
                 creator_exit_lamports=withdrawals[1], duplicate_claims_rejected=2, refunded_lamports=EXPIRED, leaves=state['leaves'])

@@ -12,6 +12,18 @@ import settlement as s
 import worker_control as worker
 
 
+def load_tests(loader, tests, pattern):
+    """Include the offline storage and provider checks in the existing Linux CI job."""
+    root = Path(__file__).resolve().parents[2]
+    sys.path[:0] = [str(root / 'ops/settlement'), str(root / 'tools')]
+    import test_guard
+    import test_intent
+    import test_provider_review
+    for module in (test_guard, test_intent, test_provider_review):
+        tests.addTests(loader.loadTestsFromModule(module))
+    return tests
+
+
 class SettlementTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

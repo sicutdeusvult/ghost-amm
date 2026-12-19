@@ -63,11 +63,41 @@ class Cut:
         check((name, raw) == (self.signature, self.wire), 'Ledger did not return the interrupted transaction')
 
 
-@contextmanager
+class Restart(Cut):
+    """Observe every restarted RPC. Even rebroadcast of identical bytes fails."""
+    def __init__(self, ledger):
+        super().__init__(ledger, None)
+        self.reads = self.attempts = 0
+        self.resumed = False
+
+    def request(self, method, params):
+        check(self.attached.wait(5) and not self.failed and self.proc.poll() is None,
+              'No active restart child')
+        if method in READS or method == 'getSignatureStatuses':
+            self.reads += 1
+        else:
+            if not self.resumed:
+                self.attempts += 1
+            check(self.resumed and method == 'sendTransaction', 'Unexpected RPC during restart')
+        return self.ledger.rpc(method, params)
+
+    def verify(self):
+        check(self.reads and not self.failed and not self.attempts, 'Restart was not read-only')
+
+    def resume(self):
+        self.verify()
+        check(not self.resumed, 'Already resumed')
+        self.resumed = True
+
+
 def interrupt(ledger, validate):
+    return proxy(Cut(ledger, validate))
+
+
+@contextmanager
+def proxy(cut):
     from validator import check_isolation
     check_isolation()
-    cut = Cut(ledger, validate)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

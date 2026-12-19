@@ -12,6 +12,31 @@ vm = v.vm
 
 
 class ConfirmationLoss(unittest.TestCase):
+    def test_idle_restart_blocks_even_an_identical_send(self):
+        from lost_confirmation import Restart
+        watch = Restart(self.ledger)
+        watch.attach(self.child)
+        watch.request('getSlot', [])
+        with self.assertRaises(vm.CheckFailed):
+            watch.request('sendTransaction', self.args)
+        self.ledger.rpc.assert_called_once_with('getSlot', [])
+        self.assertEqual(watch.attempts, 1)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+
+    def test_must_read_before_resuming(self):
+        from lost_confirmation import Restart
+        watch = Restart(self.ledger)
+        watch.attach(self.child)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+        watch.request('getAccountInfo', [])
+        watch.resume()
+        self.assertEqual(watch.request('sendTransaction', self.args), self.name)
+        self.assertEqual(watch.attempts, 0)
+        with self.assertRaises(vm.CheckFailed):
+            watch.resume()
+
     def setUp(self):
         from lost_confirmation import Cut
         self.raw = bytes([129, 1, 0]) + bytes(200)

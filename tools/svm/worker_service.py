@@ -12,7 +12,7 @@ import tempfile
 from solders.pubkey import Pubkey
 
 import rehearse as vm
-from lost_confirmation import interrupt
+from lost_confirmation import interrupt, proxy, Restart
 from launch import instruction
 from rehearse import check
 
@@ -167,7 +167,7 @@ def exercise(run, doc):
             first = run.vm.receipts[0].slot
             prior, good = None, None
             for n in range(3):
-                with worker(root, doc, first) as port:
+                with proxy(Restart(run.vm)) as watch, worker(root, doc, first, cut=watch) as port:
                     if n == 0:
                         status(port, 0, 1)
                         for _ in range(2):

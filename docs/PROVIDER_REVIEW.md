@@ -13,6 +13,38 @@ matched. The separate runtime map contained 41 entries and none of these
 four keys. The relay check provided no served-key list or attestation.
 The tool reports `served: null` when the health body lacks a key list.
 
+## Encrypted relay checks on 19 December
+
+Both SDKs verified AWS Nitro attestation using their signed mainnet policies
+through the PrivacyCash relay. The two attested images and their encrypted
+catalogs differed. All requests in this check were GETs. No proof input
+or wallet was supplied.
+
+| Lock and policy | PCR0 prefix | Encrypted catalog | SDK runtime set |
+| --- | --- | --- | --- |
+| [0.9.0-alpha](https://github.com/sicutdeusvult/privacycash/tree/1067c1eae6270e419979313e5f210e97a197d9c0), v1 | `5d5b9e4c` | 136 entries, all four Ghost hashes match | Default set loaded, no custom ring keys |
+| [0.10.0-alpha](https://github.com/sicutdeusvult/privacycash/tree/1285256fb7611022ad4c069e3a6aafb725193669), v2 | `49ff9838` | 41 entries, none of the four Ghost hashes matched | `CLIENT_PROVING_KEY_SET` with `runtime_missing` |
+
+The SDK runtime set concerns default confidential signer and merge shapes.
+An omitted custom runtime entry alone does not determine routing. The
+0.10 response is a separate integration issue from the local gnark warning.
+Request the supported v2 route and deployment from Helius. Never substitute
+the plaintext catalog for an authenticated runtime set.
+
+Use [the GET-only observer](../ops/settlement/attest.mjs) from a trusted copy
+of each linked PrivacyCash checkout with its locked dependencies installed.
+Set `OBSERVER` to the absolute script path. This check limits requests to the
+signed policy, attestation and encrypted catalog. It omits response bodies.
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+node --input-type=module < "$OBSERVER"
+```
+
+Exit 0 means the observation completed, 2 means the SDK declined a runtime
+set and 1 means an incomplete check. None of these results demonstrates
+custom proof delivery.
+
 ## Check the advertised keys offline
 
 Collect these three public JSON files under the same review. Keep raw
