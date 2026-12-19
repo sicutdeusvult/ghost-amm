@@ -14,7 +14,8 @@ device passthrough. Only the guest powers off. Each scenario uses two fresh
 64 MiB ext4 images. The host never mounts them.
 
 1. The first guest provisions an empty synthetic volume and a receipt
-   directory on separate virtual disks. UID 1000 runs `host_volume.py prepare`
+   directory on separate virtual disks. It syncs the identity file and its
+   enclosing directories before the trial. UID 1000 runs `host_volume.py prepare`
    with `--expect boot-change`. Verification must refuse the unchanged boot.
    In the clean case the guest unmounts both disks before reporting its boot
    and receipt digests. In the forced case it reports those digests and

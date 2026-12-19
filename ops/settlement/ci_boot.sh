@@ -142,6 +142,8 @@ def check(action, expected, digest=None, code=0):
     if (result.returncode != code or report["result"] != expected or report["release"] != "BLOCKED"
             or report["synthetic"] is not True or report["production_storage_qualified"] is not False
             or report["worker_started"] is not False or report["release_authorized"] is not False):
+        if re.fullmatch("[a-z_]{1,48}", str(report.get("result"))):
+            print("GHOST_RESULT", report["result"], file=sys.stderr, flush=True)
         raise SystemExit("Unexpected offline drill result")
     return report
 
@@ -151,6 +153,15 @@ if pin == "prepare":
         os.chown(directory, 1000, 1000)
     (base / "volume-id").write_bytes(identity.read_bytes())
     os.chown(base / "volume-id", 1000, 1000)
+    # Persist the pre-provisioned inventory, including the regular file's data,
+    # before the test starts. No guest-wide sync follows the marker write.
+    for path in (base / "volume-id", base / "work", base, base.parent,
+                 receipt.parent, receipt.parent.parent):
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     pin = check("prepare", "prepared")["receipt_sha256"]
     check("verify", "boot_unchanged", pin, 2)
 elif re.fullmatch("[0-9a-f]{64}", pin):
@@ -180,7 +191,7 @@ boot_guest() {
         </dev/null || rc=$?
     row=$(tr -d '\r' <console | grep -aE '^GHOST_(COMPLETE|RESET) ' || true)
     if (( rc != 0 )) || ! [[ $row =~ ^$label\ ([0-9a-f]{64})\ ([0-9a-f]{64})$ ]]; then
-        stage=$(tr -d '\r' <console | grep -aE '^GHOST_STAGE (modules|devices|mounting|runtime|prepared|boot_unchanged|receipt_digest|boot_change_readback_passed|unmounting)$' | tail -1 || true)
+        stage=$(tr -d '\r' <console | grep -aE '^GHOST_(STAGE|RESULT) [a-z_]{1,48}$' | tail -2 || true)
         fail "Guest failed (QEMU exit $rc). Last stage: ${stage:-kernel or init}."
     fi
     boot_id=${BASH_REMATCH[1]}
