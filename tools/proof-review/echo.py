@@ -1,6 +1,7 @@
 """One disposable ECHO opening, buy, sell and refund. All funds are synthetic."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -25,6 +27,10 @@ POOL = '1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4'
 GHOST = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
 SIZES = dict(host_data=1431, host_accounts=340, transfer=741, nullifiers=64, postroot=32, preroot=32)
 MAX_HARNESS = 96 * 1024 * 1024
+WHEEL_PACKAGES = ('solders', 'jsonalias', 'typing_extensions')
+# Sorted, relative sha256sum lines for the 57 files in tools/svm/requirements.txt.
+WHEEL_TREE = '65b23197483ea797a5138358bc1c496c3414c0466a496b6287ea475ea2b26cf4'
+WHEEL_LIMIT = 48 * 1024 * 1024
 CASES = ('opening', 'buy', 'sell', 'refund')
 TRADE_FILES = ('order_accounts', 'order_data', 'order_root', 'host_accounts', 'host_data', 'postroot')
 
@@ -72,6 +78,75 @@ def prepare(root, stage):
     return audit
 
 
+def archive_bytes(path, limit, label):
+    """Bound the read and keep one snapshot for the entire ZIP operation."""
+    size = plain(path).stat().st_size
+    need(0 < size <= limit, label + ' archive size out of range.')
+    with path.open('rb') as source:
+        data = source.read(size + 1)
+    need(len(data) == size, label + ' archive size changed.')
+    return data
+
+
+def install_wheels(root, assets, lib):
+    """Verify compressed bytes, then check every installed byte before import."""
+    requirements = (root / 'tools/svm/requirements.txt').read_text().splitlines()
+    need(len(requirements) == len(WHEEL_PACKAGES), 'Unexpected dependency set.')
+    lib.mkdir(mode=0o700)
+    sizes = {}
+    budget = WHEEL_LIMIT
+    for row, name in zip(requirements, WHEEL_PACKAGES, strict=True):
+        prefix, pin = row.split(' --hash=sha256:')
+        prefix = prefix.replace('==', '-').replace('typing-extensions', 'typing_extensions')
+        need(re.fullmatch(name + r'-[0-9.]+', prefix), 'Unexpected dependency name.')
+        label = 'Validator wheel ' + name
+        print('Checking ' + label.lower() + '.', file=sys.stderr, flush=True)
+        wheels = list(assets.glob(prefix + '-*.whl'))
+        need(len(wheels) == 1, label + ' missing or duplicated.')
+        payload = archive_bytes(wheels[0], 16_000_000, label)
+        need(hashlib.sha256(payload).hexdigest() == pin, label + ' SHA-256 mismatch.')
+        try:
+            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                for entry in archive.infolist():
+                    path = entry.orig_filename
+                    need(path == entry.filename and path not in sizes and len(sizes) < 57
+                         and all(re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', p) for p in path.split('/'))
+                         and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                         and entry.compress_type in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED)
+                         and not entry.flag_bits & 1 and 0 <= entry.file_size <= budget,
+                         label + ' unsupported entry.')
+                    # Read in one operation, including the native solders library.
+                    with archive.open(entry) as stream:
+                        data = stream.read(entry.file_size + 1)
+                    need(len(data) == entry.file_size, label + ' entry size mismatch.')
+                    dest = lib / path
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with dest.open('xb') as child:
+                        child.write(data)
+                    sizes[path] = len(data)
+                    budget -= len(data)
+        except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, OSError, RuntimeError) as exc:
+            raise SystemExit(label + ' extraction stopped. ' + type(exc).__name__ + '.') from None
+    verify_wheel_tree(lib, sizes)
+
+
+def verify_wheel_tree(lib, sizes):
+    digest = hashlib.sha256()
+    files = set()
+    for path in lib.rglob('*'):
+        need(not path.is_symlink(), 'Linked path in validator dependencies.')
+        if not path.is_dir():
+            files.add(path.relative_to(lib).as_posix())
+    need(len(files) == 57 and files == sizes.keys(), 'Unexpected validator dependency files.')
+    for name in sorted(files):
+        path = plain(lib / name)
+        need(path.stat().st_size == sizes[name], 'Installed validator dependency size changed.')
+        pin = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest.update(f'{pin}  {name}\n'.encode('ascii'))
+    need(digest.hexdigest() == WHEEL_TREE, 'Installed validator dependency SHA-256 mismatch.')
+    print('All 57 validator dependency files verified.', file=sys.stderr, flush=True)
+
+
 def ledger_files(root, target, assets, binary, ghost):
     """Use only the public program images, Python modules, fixture and validator."""
     target.mkdir(mode=0o700)
@@ -87,17 +162,7 @@ def ledger_files(root, target, assets, binary, ghost):
         checked(root / name, f.SOURCES[name], target / name)
     for name in ('validator.py', 'rehearse.py', 'launch.py', 'opening.py'):
         shutil.copyfile(root / 'tools/svm' / name, target / 'tools/svm' / name)
-    requirements = (root / 'tools/svm/requirements.txt').read_text().splitlines()
-    need(len(requirements) == 3, 'Unexpected dependency set.')
-    for row in requirements:
-        package, pin = row.split(' --hash=sha256:')
-        prefix = package.replace('==', '-').replace('typing-extensions', 'typing_extensions')
-        wheel, = assets.glob(prefix + '-*.whl')
-        copy = target / wheel.name
-        checked(wheel, pin, copy)
-        with zipfile.ZipFile(copy) as archive:
-            archive.extractall(target / 'lib')
-        copy.unlink()
+    install_wheels(root, assets, target / 'lib')
 
 
 def rust_opening(stage, tmp):

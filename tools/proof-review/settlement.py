@@ -2,6 +2,7 @@
 """Rehearse settlement on a disposable Agave ledger. No RPC or signing key options."""
 import argparse
 import hashlib
+import io
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -46,27 +48,40 @@ def install(archive, pins, target):
     """Do not trust archive filenames, metadata or a digest taken from the ZIP."""
     need(len(pins) == 2 and all(re.fullmatch('[a-f0-9]{64}', pin) for pin in pins)
          and pins[0] != pins[1], 'Supply both distinct reviewed CI executable hashes.')
-    need(0 < plain(archive).stat().st_size <= LIMIT, 'Unexpected worker archive size.')
+    print('Checking worker ZIP in memory.', file=sys.stderr, flush=True)
+    payload = echo.archive_bytes(archive, LIMIT, 'Worker')
     verified = {}
-    with zipfile.ZipFile(archive) as source:
-        entries = source.infolist()
-        need(sorted(e.orig_filename for e in entries) == sorted(BINARIES), 'Unexpected worker ZIP members.')
-        for name, pin in zip(BINARIES, pins):
-            entry = source.getinfo(name)
-            need(0 < entry.file_size <= LIMIT and not entry.flag_bits & 1
-                 and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
-                 and entry.compress_type in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED),
-                 'Unsupported worker archive entry.')
-            with source.open(entry) as stream:
-                data = stream.read(LIMIT+1)
-            need(len(data) == entry.file_size and data.startswith(b'\x7fELF\x02\x01')
-                 and data[18:20] == b'\x3e\x00' and hashlib.sha256(data).hexdigest() == pin,
-                 'Worker executable type or SHA-256 mismatch.')
-            verified[name] = data
+    label = 'Worker ZIP'
+    try:
+        with zipfile.ZipFile(io.BytesIO(payload)) as source:
+            entries = source.infolist()
+            need(sorted(e.orig_filename for e in entries) == sorted(BINARIES), 'Unexpected worker ZIP members.')
+            for name, pin in zip(BINARIES, pins, strict=True):
+                label = 'Worker ZIP ' + name
+                entry = source.getinfo(name)
+                need(0 < entry.file_size <= LIMIT and not entry.flag_bits & 1
+                     and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                     and entry.compress_type in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED),
+                     label + ' has unsupported metadata.')
+                with source.open(entry) as stream:
+                    data = stream.read(entry.file_size + 1)
+                need(len(data) == entry.file_size and data.startswith(b'\x7fELF\x02\x01')
+                     and data[18:20] == b'\x3e\x00' and hashlib.sha256(data).hexdigest() == pin,
+                     label + ' executable type or SHA-256 mismatch.')
+                verified[name] = data
+    except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(label + ' extraction stopped. ' + type(exc).__name__ + '.') from None
     for name in BINARIES:
         with (target / name).open('xb') as child:
             child.write(verified[name])
+    # Neither executable gets execute permission until both readbacks match.
+    for name, pin in zip(BINARIES, pins, strict=True):
+        path = plain(target / name)
+        need(path.stat().st_size == len(verified[name]) and hashlib.sha256(path.read_bytes()).hexdigest() == pin,
+             'Installed worker ' + name + ' SHA-256 mismatch.')
+    for name in BINARIES:
         (target / name).chmod(0o500)
+    print('Both installed worker executables verified.', file=sys.stderr, flush=True)
 
 
 def modules(root, runtime):

@@ -78,6 +78,75 @@ class SettlementTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             s.install(self.archive, [sha256(p).hexdigest() for p in self.payload], self.root)
 
+    def test_worker_crc_and_output_readback(self):
+        self.write(s.BINARIES)
+        self.archive.write_bytes(self.archive.read_bytes().replace(self.payload[1], b'x' * len(self.payload[1])))
+        with self.assertRaisesRegex(SystemExit, r'Worker ZIP worker_fixture extraction stopped\. BadZipFile'):
+            s.install(self.archive, self.pins, self.root)
+        self.assertFalse(any((self.root / name).exists() for name in s.BINARIES))
+        self.write(s.BINARIES)
+        read = Path.read_bytes
+        with patch.object(Path, 'read_bytes', lambda p: b'wrong' if p.name == 'worker_fixture' else read(p)), \
+                self.assertRaisesRegex(SystemExit, 'Installed worker worker_fixture SHA-256 mismatch'):
+            s.install(self.archive, self.pins, self.root)
+        for name in s.BINARIES:
+            self.assertFalse((self.root / name).stat().st_mode & 0o111)
+
+    def wheels(self, first='solders/first.py'):
+        requirements, files = [], {}
+        for name in s.echo.WHEEL_PACKAGES:
+            archive = self.root / (name + '-1.0-py3-none-any.whl')
+            with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+                for i in range(19):
+                    entry = first if name == 'solders' and i == 0 else f'{name}/{i}.py'
+                    data = bytes([i]) * (131072 if i else 0)
+                    z.writestr(entry, data)
+                    files[entry.filename if isinstance(entry, zipfile.ZipInfo) else entry] = data
+            requirements.append(f'{name}==1.0 --hash=sha256:{sha256(archive.read_bytes()).hexdigest()}')
+        req = self.root / 'tools/svm/requirements.txt'
+        req.parent.mkdir(parents=True, exist_ok=True)
+        req.write_text('\n'.join(requirements))
+        digest = sha256()
+        for path, data in sorted(files.items()):
+            digest.update(f'{sha256(data).hexdigest()}  {path}\n'.encode())
+        return digest.hexdigest()
+
+    def test_installed_wheel_tree(self):
+        lib = self.root / 'lib'
+        with patch.object(s.echo, 'WHEEL_TREE', self.wheels()):
+            s.echo.install_wheels(self.root, self.root, lib)
+            sizes = {p.relative_to(lib).as_posix(): p.stat().st_size for p in lib.rglob('*.py')}
+            self.assertEqual(len(sizes), 57)
+            file = lib / 'solders/1.py'
+            file.write_bytes(bytes(sizes['solders/1.py']))
+            with self.assertRaisesRegex(SystemExit, 'dependency SHA-256 mismatch'):
+                s.echo.verify_wheel_tree(lib, sizes)
+            (lib / 'unexpected').touch()
+            with self.assertRaisesRegex(SystemExit, 'Unexpected validator dependency files'):
+                s.echo.verify_wheel_tree(lib, sizes)
+
+    def test_wheel_digest_and_diagnostics(self):
+        self.wheels()
+        wheel = self.root / 'solders-1.0-py3-none-any.whl'
+        wheel.write_bytes(b'broken')
+        with patch.object(zipfile, 'ZipFile') as parser, self.assertRaisesRegex(SystemExit, 'solders SHA-256'):
+            s.echo.install_wheels(self.root, self.root, self.root / 'a')
+        parser.assert_not_called()
+        self.wheels()
+        with patch.object(zipfile, 'ZipFile', side_effect=zipfile.BadZipFile('sensitive path')), \
+                self.assertRaisesRegex(SystemExit, r'^Validator wheel solders extraction stopped\. BadZipFile\.$'):
+            s.echo.install_wheels(self.root, self.root, self.root / 'b')
+
+    def test_wheel_rejects_unsafe_paths_links_and_duplicates(self):
+        link = zipfile.ZipInfo('link')
+        link.external_attr = 0o120777 << 16
+        for i, name in enumerate(('../escape', '/absolute', 'x//y', r'x\y', 'jsonalias/1.py', link)):
+            with self.subTest(name=name):
+                self.wheels(name)
+                with self.assertRaisesRegex(SystemExit, 'unsupported entry'):
+                    s.echo.install_wheels(self.root, self.root, self.root / str(i))
+                self.assertFalse((self.root / 'escape').exists())
+
     def test_only_public_values(self):
         p = self.root / 'public'
         header = ('GHOST values 1\nprogram ' + s.PROGRAM + '\nplatform ' + 'a'*198
