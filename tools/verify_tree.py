@@ -7,7 +7,7 @@ against them:
 
   engine/     against gates/engine/ghost-atomic-cpi-v68a-ledger-by-names.sh
   launchpad/  against gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh, for the files of the GHOST engine
-              that gate adds to the launchpad or writes anew (its patch). For the five superseded files,
+              that gate adds to the launchpad or writes anew (its patch). For the nine superseded files,
               check the originals inside V70 and the active files separately against docs/review.sha256.
 
 It prints one line a file and ends with status 0 only if every file that a gate pins is the file the gate pins.
@@ -67,10 +67,14 @@ if sha(raw_gate) != '47ef3c9fc03ab748bca2f8684c373f9c46153280ea0c600c55a51546ede
 # fall back to those bytes when a current client file is missing or changed.
 originals = {
     'shared/src/ghost-engine/instructions.ts': 'V70_FILE_03',
+    'web/src/pages/ghost-engine.ts': 'V70_FILE_10',
     'tests/ghost-engine-instructions.test.ts': 'V70_FILE_18',
     'tests/ghost-engine-service.test.ts': 'V70_FILE_20',
     'shared/src/ghost-engine/flows.ts': 'V70_FILE_23',
     'tests/ghost-engine-flows.test.ts': 'V70_FILE_28',
+    'tests/ghost-engine-launch.test.ts': 'V70_FILE_29',
+    'tests/ghost-engine-before.test.ts': 'V70_FILE_38',
+    'tests/ghost-engine-curve.test.ts': 'V70_FILE_39',
 }
 manifest = (root / 'docs/review.sha256').read_text(encoding='utf-8').splitlines()
 listed = set()
