@@ -1,0 +1,52 @@
+name: Settlement infrastructure
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/settlement-readiness.yml
+      - ops/settlement/**
+      - docs/evidence/gnark-readers-*.json
+      - tools/restore_spr.py
+      - tools/settlement_inputs.py
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate systemd and exercise custody-free storage checks
+        env:
+          GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c docs/review.sha256
+          systemd-analyze verify ops/settlement/ghost-storage.service
+          /usr/bin/python3 -I -B ops/settlement/test_guard.py
+          /usr/bin/python3 -I -B ops/settlement/test_storage_monitor.py -v 2>&1 | tee "$RUNNER_TEMP/storage-tests"
+          if grep -qi skipped "$RUNNER_TEMP/storage-tests"; then exit 1; fi
+          /usr/bin/python3 -I -B ops/settlement/test_v70_result.py
+          bash ops/settlement/ci_storage.sh
+  readers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare checked reads under both locked gnark versions
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c docs/review.sha256
+          /usr/bin/python3 -I -B ops/settlement/interop/test_compare.py
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/go.tgz" https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+          echo "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40  $RUNNER_TEMP/go.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/go.tgz" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"
+          /usr/bin/python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+          bash ops/settlement/interop/run.sh "$RUNNER_TEMP/spr/keys" >"$RUNNER_TEMP/result.json"
+          diff -u docs/evidence/gnark-readers-2026-12-19.json "$RUNNER_TEMP/result.json"
+          echo '7 reads and 21 component round trips matched. 3 version warnings persist. No hosted approval.'

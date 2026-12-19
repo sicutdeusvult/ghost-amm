@@ -119,3 +119,44 @@ Obtain a supported prover and all four matching key hashes from Helius for
 the intended shielded-pool image. Confirm the corresponding verifier
 identities, repeat the isolated check and run fresh proofs for each shape
 against that exact image. A clean preload alone cannot verify settlement.
+
+## Cross-version serialization results, 19 December 2026
+
+[Reproduce the check](../ops/settlement/interop/run.sh) · [Component digests](evidence/gnark-readers-2026-12-19.json)
+
+All four pinned files decoded with the current reader. Each of the three older
+files also decoded with its original library pair. Seven reads produced 21
+matching component lengths and SHA-256 values after re-encoding. Counts of
+variables and constraints matched across both readers. Three version warnings
+were present. The test stops if the expected warnings disappear or change.
+
+| File | Version in file | Constraints | Readers tested |
+| --- | --- | ---: | --- |
+| transfer_ring_1_2 | 0.16.3 | 30,989 | 0.16.3 and 0.16.4 |
+| transfer_ring_2_4 | 0.16.3 | 57,684 | 0.16.3 and 0.16.4 |
+| transfer_ring_3_4 | 0.16.3 | 80,105 | 0.16.3 and 0.16.4 |
+| transfer_eddsa_ring_1_2 | 0.16.4 | 82,661 | 0.16.4 |
+
+The [reader](../ops/settlement/interop/reader.go) uses the standard checked
+library decoders for the proving key, verification key and constraint system.
+It checks the pinned SHA-256 and length before decoding, rejects trailing data
+and writes each component only into a hash. The [comparison](../ops/settlement/interop/compare.py)
+checks those digests independently against the corresponding source slices.
+No file is converted, no key header changes and no alternate prover is installed.
+
+With Go 1.27.3 and the [pinned public files](SPR_RESTORE.md) restored outside
+this checkout, run from the repository root in Bash.
+
+```bash
+set -euo pipefail
+python3 -I -B ops/settlement/interop/test_compare.py
+bash ops/settlement/interop/run.sh "$SPR_DIR/keys" |
+  diff -u docs/evidence/gnark-readers-2026-12-19.json -
+```
+
+The build fetches the hash-pinned Go module locks from bbdecee and c16997e
+above. The readers use gnark-crypto 0.21.0 and 0.22.0 respectively. A
+matching serialization result is limited to these four exact files. It
+establishes neither proof generation on the hosted route nor provider
+support. Retain the warning and require independent verification of fresh
+proofs and the production image before accepting orders.
