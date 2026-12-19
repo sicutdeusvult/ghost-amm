@@ -73,13 +73,20 @@ create_volume() {
     # CI alone discovers the node from the newly attached scratch image.
     device=$(findmnt --kernel --raw --noheadings --output SOURCE --mountpoint "$mnt")
     [[ $device =~ ^/dev/loop[0-9]+$ ]] || fail 'Expected a disposable loop device.'
-    /usr/bin/python3 -I -B "$here/prepare_storage.py" --mount "$mnt" --expected-device "$device" \
-        --volume-id "$2" --min-free-bytes 1048576
+    devices[$1]="$device"
 }
+declare -A devices
 src_id=$(new_id)
 dst_id=$(new_id)
-create_volume source "$src_id"
-create_volume target "$dst_id"
+create_volume source
+create_volume target
+pair=(/usr/bin/python3 -I -B "$here/prepare_storage.py" pair
+      --source "$tmp/source" --source-device "${devices[source]}" --source-id "$src_id"
+      --target "$tmp/target" --target-device "${devices[target]}" --target-id "$dst_id"
+      --min-free-bytes 1048576)
+"${pair[@]}"
+[[ ! -e $tmp/source/ghost && ! -e $tmp/target/ghost ]] || fail 'Read-only check changed layout.'
+"${pair[@]}" --prepare
 
 # No keys or worker records pass through this pipe. The child holds the one-use key.
 mkfifo -- "$tmp/in"

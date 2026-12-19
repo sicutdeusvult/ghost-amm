@@ -131,3 +131,29 @@ Require documented compatibility or a matching supported replacement
 set. Verify the attestation, repeat each preload and run fresh synthetic
 proofs for every route against the target pool before reviewing release.
 Keep private inputs local until that trust boundary has been reviewed.
+
+## Automated comparison
+
+The [settlement workflow](../.github/workflows/settlement-readiness.yml) now runs
+both clients and the finalized chain observer together. The same read-only
+check runs from a verified checkout with Python 3.10+, Node 24 and npm.
+
+```bash
+python3 -I -B tools/observe_routes.py
+```
+
+The check installs the two locked dependency sets in temporary directories
+with lifecycle scripts disabled. The public npm delta reconstructs the
+0.10.0-alpha lock byte for byte. Each client verifies its own signed policy.
+Only the aggregate observations leave the temporary directory. Exit 0 means
+fresh observations were collected. A missing list, an HTTP failure on the
+optional health read or a catalog match cannot establish proof delivery.
+Exit 1 means the comparison could not be completed.
+
+The readers job also exercises the pinned local HTTP prover with
+`check.sh KEY_DIR --loopback`. It regenerates the synthetic fixtures, checks
+the request encoding against the binary witnesses and runs the server and
+client in a network namespace with only loopback. The verifier checks each
+response against its intended statement and rejects the alternate statement.
+The local test requires the six public assets in the layout from
+`tools/restore_spr.py`. No witness is sent to the public relay.

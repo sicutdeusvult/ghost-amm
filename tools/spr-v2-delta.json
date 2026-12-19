@@ -1,0 +1,55 @@
+{
+  "node_modules/@heliuslabs/spr": {
+    "version": "0.10.0-alpha",
+    "resolved": "https://registry.npmjs.org/@heliuslabs/spr/-/spr-0.10.0-alpha.tgz",
+    "integrity": "sha512-ozPLL28sSXmWGhpmtcMG34OdJsFCT44iT/VO5mjOhZlf0O9CgNXq8tfWCJeJvkCxLcht2ye2JoeTlI1bll/9pQ==",
+    "license": "Apache-2.0",
+    "dependencies": {
+      "@hpke/core": "^1.9.0",
+      "@hpke/hybridkem-x-wing": "^0.7.1",
+      "@noble/ciphers": "^2.2.0",
+      "@noble/curves": "^2.2.0",
+      "@noble/hashes": "^2.2.0",
+      "@peculiar/asn1-schema": "^2.10.0",
+      "@peculiar/asn1-x509": "^2.10.0",
+      "@phala/dcap-qvl": "^0.6.5",
+      "@solana-program/system": "^0.14.1",
+      "@solana-program/token": "^0.16.1",
+      "@solana/rpc-spec-types": "^8.3.0",
+      "bn.js": "^5.2.5",
+      "cborg": "^6.1.3"
+    },
+    "engines": {
+      "node": "^22.12.0 || >=24"
+    },
+    "peerDependencies": {
+      "@solana/kit": "^8.3.0"
+    }
+  },
+  "node_modules/@hpke/hybridkem-x-wing": {
+    "version": "0.7.1",
+    "resolved": "https://registry.npmjs.org/@hpke/hybridkem-x-wing/-/hybridkem-x-wing-0.7.1.tgz",
+    "integrity": "sha512-8BdZnfIagg8MFuShruSbVuj7/ujg63eNaRx/EE8dJzMg1keh2Vm8BPAigEu5Zzskgu9zv001yHYdV7PK8K0+aA==",
+    "license": "MIT",
+    "dependencies": {
+      "@hpke/common": "^1.13.0",
+      "mlkem": "^2.7.0"
+    },
+    "engines": {
+      "node": ">=16.0.0"
+    },
+    "funding": {
+      "type": "github",
+      "url": "https://github.com/sponsors/dajiaji"
+    }
+  },
+  "node_modules/mlkem": {
+    "version": "2.7.2",
+    "resolved": "https://registry.npmjs.org/mlkem/-/mlkem-2.7.2.tgz",
+    "integrity": "sha512-oXYAlmmosZ2bfe75Hb8zr3Egr3KDH5i0dq3Tlx8bqGwvh4BpGxN1GUFc3zmpl/X+vk4QOh89xmpHbhFrQ+nI3g==",
+    "license": "MIT",
+    "engines": {
+      "node": ">=16.0.0"
+    }
+  }
+}

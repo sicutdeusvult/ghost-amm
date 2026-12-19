@@ -3,11 +3,20 @@
 package shared_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"fmt"
 	"math/big"
 	"testing"
 	"testing/cryptotest"
 
+	"github.com/consensys/gnark-crypto/ecc"
+	"github.com/consensys/gnark/frontend"
+	defaultring "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/default"
+	"github.com/helius-labs/zolana/prover/server/prover-test/spp/spptest"
+	transfer "github.com/helius-labs/zolana/prover/server/prover/transfer_eddsa"
 	custom "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/custom"
 	"github.com/helius-labs/zolana/prover/server/prover-test/aeglosfixture"
 	"github.com/helius-labs/zolana/prover/server/prover-test/spp/protocol"
@@ -22,7 +31,11 @@ func TestGhostSyntheticInputs(t *testing.T) {
 			rebuildAfterOwnerChange(t, a)
 			c := asCustomRingConfidentialEddsa(a).(*custom.CustomRingConfidentialEddsaCircuit)
 			c.Shape = a.Shape
-			aeglosfixture.Write(t, fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs), i, c)
+			name := fmt.Sprintf("transfer_ring_%d_%d.key", shape.NInputs, shape.NOutputs)
+			aeglosfixture.Write(t, name, i, c)
+			if i == 0 && os.Getenv("GHOST_LOOPBACK") == "1" {
+				writeGhostRequest(t, name, a, nil)
+			}
 			if shape.NInputs == 1 {
 				a := buildCircuitAssignment(t, shape)
 				a.BlindingSeed = big.NewInt(800 + int64(i))
@@ -32,7 +45,66 @@ func TestGhostSyntheticInputs(t *testing.T) {
 				anon := asCustomRingAnonymousEddsa(a, authorizeEddsa(t, a, owner, owner))
 				anon.Shape = a.Shape
 				aeglosfixture.Write(t, "transfer_eddsa_ring_1_2.key", i, anon)
+				if i == 0 && os.Getenv("GHOST_LOOPBACK") == "1" {
+					writeGhostRequest(t, "transfer_eddsa_ring_1_2.key", a, anon)
+				}
 			}
 		}
+	}
+}
+
+// Reuse the pinned upstream request fixture's mapping for shared fields.
+// The JSON codec must reconstruct the exact binary synthetic witness. The
+// separate verifier compares its digest against main.go before accepting a proof.
+func writeGhostRequest(t *testing.T, name string, a *testAssignment, anon *custom.CustomRingAnonymousEddsaCircuit) {
+	t.Helper()
+	p := requestParameters(asDefaultRingConfidentialEddsa(a).(*defaultring.DefaultRingConfidentialEddsaCircuit))
+	p.Variant = transfer.RingVariant
+	p.RingProgramID = spptest.AsBigInt(a.RingProgramID)
+	p.PublishedOutputOwnerPkHashes = spptest.ToBigInts(a.PublishedOutputOwnerPkHashes())
+	type params interface {
+		CreateWitness() (frontend.Circuit, error)
+	}
+	var original, decoded params = p, new(transfer.TransferParameters)
+	if anon != nil {
+		q := &transfer.AnonymousEddsaTransferParameters{
+			NInputs: p.NInputs, NOutputs: p.NOutputs, Inputs: p.Inputs, Outputs: p.Outputs,
+			TreeSlots: p.TreeSlots, OutputTreeID: p.OutputTreeID, ExternalDataHash: p.ExternalDataHash,
+			PrivateTxHash: p.PrivateTxHash, BlindingSeed: p.BlindingSeed, PublicAssets: p.PublicAssets,
+			PublicAmounts: p.PublicAmounts, RingProgramID: p.RingProgramID, SignerPkHashes: p.SignerPkHashes,
+			InputFlags: p.InputFlags, PublishedOutputOwnerPkHashes: p.PublishedOutputOwnerPkHashes,
+			Cache: p.Cache, PublicInputHash: p.PublicInputHash,
+			MessageHashLow: spptest.AsBigInt(anon.Public.MessageHashLow),
+			MessageHashHigh: spptest.AsBigInt(anon.Public.MessageHashHigh),
+			DefaultOwnerPkHash: spptest.AsBigInt(anon.Public.DefaultOwnerPkHash),
+		}
+		for i, b := range anon.Private.OwnerPublicKey {
+			q.OwnerPublicKey[i] = b.(byte)
+		}
+		for i, b := range anon.Private.OwnerSignature {
+			q.OwnerSignature[i] = b.(byte)
+		}
+		original, decoded = q, new(transfer.AnonymousEddsaTransferParameters)
+	}
+	data, err := json.Marshal(original)
+	if err != nil || json.Unmarshal(data, decoded) != nil {
+		t.Fatal("request codec", name)
+	}
+	assignment, err := decoded.CreateWitness()
+	if err != nil {
+		t.Fatal("request assignment", name)
+	}
+	full, err := frontend.NewWitness(assignment, ecc.BN254.ScalarField())
+	if err != nil {
+		t.Fatal("request witness", name)
+	}
+	var buf bytes.Buffer
+	base := filepath.Join(os.Getenv("AEGLOS_FIXTURES"), name)
+	want, err := os.ReadFile(base + ".0.witness")
+	if _, writeErr := full.WriteTo(&buf); err != nil || writeErr != nil || !bytes.Equal(buf.Bytes(), want) {
+		t.Fatal("request changed synthetic witness", name)
+	}
+	if err = os.WriteFile(base+".request", data, 0600); err != nil {
+		t.Fatal("could not write request", name)
 	}
 }

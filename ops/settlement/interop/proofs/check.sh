@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 ulimit -c 0
-[[ ( $# == 1 || ( $# == 3 && $2 == --responses && -d $3 && ! -L $3 ) ) && -d $1 ]] ||
-  { echo 'Usage: check.sh KEY_DIR [--responses RESPONSE_DIR]' >&2; exit 1; }
+[[ ( $# == 1 || ( $# == 2 && $2 == --loopback ) || ( $# == 3 && $2 == --responses && -d $3 && ! -L $3 ) ) && -d $1 ]] ||
+  { echo 'Usage: check.sh KEY_DIR [--loopback | --responses RESPONSE_DIR]' >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd -P)"
 tools="$(cd "$here/../../../../tools" && pwd -P)"
 keys="$(cd "$1" && pwd -P)"
@@ -40,7 +40,9 @@ build new "$new" 53c90ba0b7c5ca731727745c5e0eba626de5422f \
   729aa755ff815c114c79bc2c55f389cd64f9064232450221b3a264cb1e1b7db4 \
   21ae56a58501b7e458db52a7aa37f8e4519361cdd5581f2fca942bc130a57527
 mkdir inputs out
-env -i GOMAXPROCS=4 TMPDIR="$sandbox" AEGLOS_FIXTURES="$sandbox/inputs" ./fixture.test \
+loopback=0
+if [[ $# == 2 ]]; then loopback=1; fi
+env -i GHOST_LOOPBACK="$loopback" GOMAXPROCS=4 TMPDIR="$sandbox" AEGLOS_FIXTURES="$sandbox/inputs" ./fixture.test \
   -test.run '^TestGhostSyntheticInputs$' -test.timeout 2m >&2
 verify=(/usr/bin/python3 -I -B "$tools/verify_hosted_proofs.py" --keys "$keys"
   --verifier-sha256 "$(sha256sum new-check | cut -d' ' -f1)")
@@ -51,5 +53,10 @@ else
   mkdir replies
   cp out/*.key.json replies/
   "${verify[@]}" --responses "$sandbox/replies" --self-test >&2
+  if [[ $loopback == 1 ]]; then
+    /usr/bin/python3 -I -B "$tools/prover_loopback.py" "$keys"
+    "${verify[@]}" --responses "$sandbox/loopback" --self-test >&2
+    echo "Verified four synthetic local HTTP proofs and rejected all four alternate statements. Hosted routing remains unverified." >&2
+  fi
   cat report.json
 fi
