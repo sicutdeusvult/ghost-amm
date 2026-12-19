@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Synthetic ECHO only. Never load a wallet or accept an RPC endpoint.
-# CI https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616
-# Artifact https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/artifacts/17306090596
+# CI https://github.com/sicutdeusvult/ghost-amm/actions/runs/50487188843/job/155781678699
+# Artifact https://github.com/sicutdeusvult/ghost-amm/actions/runs/50487188843/artifacts/17309033782
 set -euo pipefail
 umask 077
 ulimit -c 0
@@ -13,11 +13,11 @@ if [[ $# -ne 4 && !( $# -eq 2 && $2 == --check-archive-only ) ]]; then
   echo 'Expected the CI ZIP and either --check-archive-only or the absolute V70, V62A and public values paths.' >&2
   exit 1
 fi
-rev=634f3b0096e14f433f31f4c86ed71258b96211b7
-manifest=f703a5146f113b56649ac69abc723e22a1029887a0b78e47e700ecf0b9051dfb
-archive=b33055a9b716ff6a898be606fcbad523e926714b423a680ec461b8f0b4034c0e
-service=87692dbefd0633e6e2fc24a94a0bdb4dcc12f57104ddae1d2d9d3551deb2f1a3
-fixture=fa5618fbfa7ab09c3bd7c947c27534751cb4682248ef3a0bfbc4ec1382a8e418
+rev=0944461f86e727a3647919d13a6946512548d1f8
+manifest=0554807a92e842bbd0c1ca4c2625b20b11d24c25b7bca2e723304c1cec629269
+archive=e74a2db490b206f2f3bc87a3cd32bddd622fa7d343819b2cf5f0c892550930ea
+service=8128a2bc4a3755a66b48684178e0f396568559e89aba37b03db0ff58ce6f638d
+fixture=0b08c2c39e61b8e1b9cde11f92687c6937ca1dd08bb056d0386a2b89e937c314
 [[ -f "$1" && ! -L "$1" && $(stat -c %s -- "$1") -le 100663296 ]] || { echo 'Missing or invalid CI archive.' >&2; exit 1; }
 d=$(mktemp -d "$HOME/ghost-candidate.XXXXXXXX")
 trap 'rc=$?; rm -rf -- "$d"; echo "Exit code $rc"' EXIT

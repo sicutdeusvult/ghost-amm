@@ -11,9 +11,9 @@ requires an independently trusted checkpoint, the writer locks and a complete
 four-file service record. It restores to quarantine only.
 
 Staging now uses [scoped witness files](host/witness.rs) and syncs the
-interrupted sell archive before releasing the test hold. Both changes require
-a new candidate binary and fresh V70 rehearsal. The archived results below
-still refer to the specific version named in each record.
+interrupted sell archive before releasing the test hold. The updated build passed the synthetic
+worker tests. It still needs a fresh V70 rehearsal. The earlier
+[634f3b0 results](../../docs/evidence/worker-634f3b0.json) apply to that build alone.
 
 ## What runs
 
@@ -33,9 +33,17 @@ The [operator report](../../docs/INTERRUPTION.md) covers the earlier build. Repr
 The [storage probe](README.md) and [pilot limits](LIMITS.md) are separate supervisor components. They do not enforce a production cap in this build. The next review must cover durable restore, live admission, signer custody, a supported prover for all four keys, exact-build validator evidence and independent sign-off. See [the review scope](../../docs/SETTLEMENT_REVIEW.md).
 
 
+## Result for 0944461
+
+The public validator recorded 15 finalized transactions and two worker restarts.
+It recovered a torn journal, reconciled an interrupted deposit and confirmed
+that a withheld deposit expired without changing its accounts. Two orders
+remained pending. There were zero settlement proofs and zero fills. The gnark
+version warning remains open. This build has no production approval.
+
 ## Reproduce the candidate
 
-The [public job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616) built and tested [634f3b0](https://github.com/sicutdeusvult/ghost-amm/tree/634f3b0096e14f433f31f4c86ed71258b96211b7). The [machine-readable record](../../docs/evidence/worker-634f3b0.json) pins the 198-file review manifest, [CI archive](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/artifacts/17306090596) and both executables. GitHub requires sign-in for artifacts and retains this archive for a limited time. Use only a matching archive. If it expires, preserve the original report and qualify any replacement build separately.
+The [public job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50487188843/job/155781678699) built and tested [0944461](https://github.com/sicutdeusvult/ghost-amm/tree/0944461f86e727a3647919d13a6946512548d1f8). The [machine-readable record](../../docs/evidence/worker-0944461.json) pins the 207-file review manifest, [CI archive](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50487188843/artifacts/17309033782) and both executables. GitHub requires sign-in for artifacts and retains this archive for a limited time. Use only a matching archive. If it expires, preserve the original report and qualify any replacement build separately.
 
 [replay-candidate.sh](replay-candidate.sh) verifies the archive and each executable before touching project inputs. It fetches the pinned public sources, verifies the manifest, and stages the six public SPR assets without scanning the home directory. The private phase runs on a disposable ledger. Use an unprivileged x86-64 Linux account with Bubblewrap and the original validated V70 and V62A projects. Supply only the public GHOST values document. Never supply a wallet, seed or signing key.
 
