@@ -182,12 +182,29 @@ class Preflight(unittest.TestCase):
             self.assertEqual(len(data), 64)
             self.assertEqual(first["marker_sha256"], p.hashlib.sha256(data).hexdigest())
             self.assertNotIn(data.hex(), json.dumps(first))
-            with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]):
+            with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]), \
+                    patch.object(p, "EXPECTED_CHECKPOINT", None):
                 second = sample()
                 self.assertEqual(second["marker_origin"], "reopened")
                 self.assertTrue(second["receipt_pinned"])
                 self.assertEqual(second["marker_sha256"], first["marker_sha256"])
                 self.assertFalse(second["production_storage_qualified"] or second["worker_started"])
+                self.assertEqual(second["checkpoint_origin"], "created")
+                self.assertFalse(second["checkpoint_pinned"])
+                with patch.object(p, "EXPECTED_CHECKPOINT", second["checkpoint_sha256"]):
+                    third = sample()
+                self.assertEqual(third["checkpoint_origin"], "reopened")
+                self.assertEqual(third["checkpoint_files"], 7)
+                self.assertTrue(third["checkpoint_pinned"])
+                self.assertEqual(third["checkpoint_sha256"], second["checkpoint_sha256"])
+                self.assertFalse(third["production_storage_qualified"] or third["worker_started"]
+                                 or third["release_authorized"] or third["disk_probe_passed"])
+                self.assertEqual(third["release"], "BLOCKED")
+            # Remove only our test fixture to isolate the original marker refusal checks.
+            folder = self.mount / p.CHECKPOINT
+            for entry in folder.iterdir():
+                entry.unlink()
+            folder.rmdir()
             with patch.object(p, "EXPECTED_RECEIPT", "0" * 64), self.assertRaisesRegex(p.guard.Hold, "staging_receipt"):
                 sample()
             self.assertEqual(record.read_bytes(), data)
@@ -201,6 +218,75 @@ class Preflight(unittest.TestCase):
             with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]), self.assertRaisesRegex(p.guard.Hold, "missing_marker"):
                 sample()
             self.assertEqual(os.listdir(self.mount), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "requires the runtime uid")
+    def test_checkpoint_never_replaces_disappeared_or_changed_files(self):
+        disk = os.open(self.mount, p.guard.DIR)
+        self.addCleanup(os.close, disk)
+        mid = p.guard.mount_id(disk)
+        p.fcntl.flock(disk, p.fcntl.LOCK_EX | p.fcntl.LOCK_NB)
+        marker, _ = p.readback(disk, mid, enroll=True)
+        p.fcntl.flock(disk, p.fcntl.LOCK_UN)
+        self.verify.side_effect = p.guard.Hold("dedicated_mount_required")
+        patch.object(p, "selected", return_value=True).start()
+        patch.object(p, "MOUNT", self.mount).start()
+        patch.object(p, "managed_mount", side_effect=lambda fd, _: p.guard.mount_id(fd)).start()
+        patch.object(p, "EXPECTED_RECEIPT", marker).start()
+        evidence = {}
+        folder = self.mount / p.CHECKPOINT
+        journal = folder / "journal.tsv"
+        with patch.object(p, "EXPECTED_CHECKPOINT", None), p.volume(self.mount, evidence) as probe:
+            probe()
+            self.assertNotIn((folder / "genesis").read_bytes().hex(), json.dumps(evidence))
+            original = journal.read_bytes()
+            journal.write_bytes(b"x" * len(original))
+            with self.assertRaisesRegex(p.guard.Hold, "invalid_checkpoint"):
+                probe()
+            self.assertEqual(journal.read_bytes(), b"x" * len(original))
+            journal.write_bytes(original)
+            probe()
+            with tempfile.TemporaryDirectory(dir=self.mount.parent) as holding:
+                moved = folder.rename(Path(holding) / "detached")
+                with self.assertRaisesRegex(p.guard.Hold, "missing_checkpoint"):
+                    probe()
+                self.assertFalse(folder.exists())
+                moved.rename(folder)
+        with patch.object(p, "EXPECTED_CHECKPOINT", "0" * 64), \
+                self.assertRaisesRegex(p.guard.Hold, "checkpoint_receipt"), p.volume(self.mount, {}):
+            pass
+        with self.assertRaisesRegex(p.guard.Hold, "checkpoint_publish"):
+            p.publish(disk, mid, p.fixture(marker, bytes(32)))
+        self.assertEqual(journal.read_bytes(), original)
+        with self.assertRaisesRegex(p.guard.Hold, "unexpected_files"), p.volume(self.mount, {}):
+            pass
+        self.observe.assert_not_called()
+
+    @unittest.skipIf(os.geteuid() == 0, "requires the runtime uid")
+    def test_missing_partial_linked_or_unexpected_checkpoint_refuses(self):
+        disk = os.open(self.mount, p.guard.DIR)
+        self.addCleanup(os.close, disk)
+        mid = p.guard.mount_id(disk)
+        marker = p.EXPECTED_RECEIPT
+        with self.assertRaisesRegex(p.guard.Hold, "missing_checkpoint"):
+            p.checkpoint(disk, mid, marker, "0" * 64, enroll=True)
+        self.assertEqual(os.listdir(self.mount), [])
+        digest, _, _ = p.checkpoint(disk, mid, marker, None, enroll=True)
+        folder = self.mount / p.CHECKPOINT
+        source = folder / "limits.json"
+        copy = self.mount / "extra"
+        os.link(source, copy)
+        with self.assertRaisesRegex(p.guard.Hold, "unsafe_file"):
+            p.checkpoint(disk, mid, marker, digest)
+        source.unlink()
+        with self.assertRaisesRegex(p.guard.Hold, "invalid_checkpoint"):
+            p.checkpoint(disk, mid, marker, None, enroll=True)
+        source.symlink_to(copy)
+        with self.assertRaises(OSError):
+            p.checkpoint(disk, mid, marker, digest)
+        copy.rename(source)
+        (folder / "extra").touch()
+        with self.assertRaisesRegex(p.guard.Hold, "invalid_checkpoint"):
+            p.checkpoint(disk, mid, marker, digest)
 
     def test_selected_disk_is_already_enrolled(self):
         self.assertRegex(p.EXPECTED_RECEIPT, "^[0-9a-f]{64}$")
