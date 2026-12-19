@@ -8,6 +8,11 @@ order entry.
 
 ## Candidate and scope
 
+- Review the [isolated worker candidate](../ops/settlement/CANDIDATE.md), including
+  its staged source replacements. Compare the archived build and candidate
+  separately. Test loss of the sender, local volume and confirmation at each
+  write boundary. Verify that no other signer or replica can bypass the hold.
+
 - Review [6b5be48](https://github.com/sicutdeusvult/ghost-amm/tree/6b5be483122e104c6ea2e2e81b5eda3ec12c2a06)
   for the interrupted settlement harness, intent storage and provider checker.
   Its 190-entry review manifest has SHA-256

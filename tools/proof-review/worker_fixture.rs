@@ -176,7 +176,9 @@ fn lost_confirmation_sender() {
     let mut raw = Vec::new();
     std::io::Read::read_to_end(&mut std::io::stdin(), &mut raw).unwrap();
     assert!((190..=4096).contains(&raw.len()));
-    let mut flight = node.hand_in(&raw).expect("synthetic transaction handoff");
-    let _ = node.look(&mut flight, |_| None);
+    let _writer=delivery::start(&delivery::root());
+    let height=std::env::var("GHOST_TEST_HEIGHT").unwrap().parse::<u64>().unwrap();
+    let mut flight = node.hand_in_guarded(&raw,&env().app,9001,height).expect("synthetic transaction handoff");
+    let _ = node.look(&mut flight);
     panic!("worker received a confirmation response");
 }

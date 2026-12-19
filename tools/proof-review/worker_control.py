@@ -25,6 +25,13 @@ HOST = {
 }
 
 
+OVERLAY = {
+    'door.rs': 'f9217c8a3b65f7abbc3b37a83f094aadbfcad566b0c6c967663a548402c48be5',
+    'service.rs': '4b363ccaf7712f6a5e5d7af42ee3d104b923bba02a9cac6b135f4ceac7b3f00b',
+    'delivery.rs': '0fee3730397068ef631bf7666387a745e86385966dfeeb53feec5b39576a23b6',
+}
+
+
 FLOW = {
     'worker_spend.rs': '83d0633d4ba1522f91aaa69a121a39e6fa97f846794390d831f1c61f4f14b43a',
     'worker_flow.rs': 'b45fa6941aed484c8acf7d2cb4f14b3685190b7bb76c80a37f8644788655f9ff',
@@ -36,7 +43,29 @@ def stage_sources(root, dest):
     for name, digest in HOST.items():
         relative = Path('engine/host/src') / name
         f.checked(root / relative, digest, dest / relative)
-    f.checked(HERE / 'worker_fixture.rs', '840ff569471d503ed515937adebb6a2c1ab89e80e848ac7c1bf44fe756ffd933',
+    # Preserve the historical gates and their exact source. The isolated candidate
+    # replaces the complete send path, including the old automatic rebroadcast.
+    src = dest / 'engine/host/src'
+    for name, digest in OVERLAY.items():
+        f.checked(root / 'ops/settlement/host' / name, digest, src / name)
+    node = src / 'node.rs'
+    raw = node.read_text()
+    raw = raw[:raw.index('/// A transaction the node has taken')] + raw[raw.index('/// (By names.'): ]
+    raw = raw[:raw.index('    /// Hands one signed transaction')] + '}\ninclude!("delivery.rs");\n' + raw[raw.index('/// A transaction as a node hands it out'):]
+    need('.call("sendTransaction"' not in raw and 'fn hand_in' not in raw, 'Unexpected legacy delivery code.')
+    node.write_text(raw)
+    core = src / 'core.rs'
+    raw = core.read_text()
+    # Remove private inputs immediately on return from prove, even if export fails.
+    proof = raw.index('    if let Err(why)=run(&["prove"')
+    export = raw.index('    run(&["export"', proof)
+    end = raw.index('    // The witness holds every private', export)
+    after = raw.index('    let wire=fs::read(export', end)
+    raw = (raw[:proof] + '    let result=run(&["prove".as_ref(),"--inputs".as_ref(),json.as_os_str(),"--out".as_ref(),proofs.as_os_str()]);\n'
+           + '    fs::remove_file(&json).expect("witness removal failed"); result?;\n' + raw[export:end] + raw[after:])
+    raw = raw.replace('std::process::Command::new(xark).args(args)', 'std::process::Command::new(xark).env_clear().env("PATH","/usr/bin:/bin").env("HOME","/tmp").args(args)')
+    core.write_text(raw)
+    f.checked(HERE / 'worker_fixture.rs', '0bf8c0c7da02854d922e9263c02f75be66107deb66f1562cf67585c334f2c6ff',
               dest / 'engine/host/tests/worker_fixture.rs')
     tests = dest / 'engine/host/tests'
     for name, digest in FLOW.items():
@@ -161,6 +190,14 @@ def inside():
     try:
         with gate['active_prover'](Path('/spr'), audit, helper) as warning:
             if mode == 'worker':
+                for suite, count in [('control_tests::', 4), ('durable_storage::', 6), ('delivery_tests::', 1)]:
+                    check = subprocess.run([runtime / 'worker_fixture', suite, '--test-threads=1'],
+                                           env=dict(env, HOME='/tmp', TMPDIR='/tmp'),
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                           stderr=subprocess.STDOUT, timeout=60)
+                    need(check.returncode == 0 and f'test result: ok. {count} passed'.encode() in check.stdout,
+                         'Worker checks failed for ' + suite)
+                    print(f'{suite} {count} checks passed', flush=True)
                 model(runtime, env)
             else:
                 print('Starting synthetic ECHO settlement. Release remains blocked.', flush=True)

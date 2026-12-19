@@ -3,7 +3,7 @@
 **Production remains blocked.** This kit probes a Linux disk and supplies a
 reservation primitive for a future supervisor. It has no service launcher,
 wallet interface, RPC client, deployment or release override. The current
-Rust process does not automatically acquire this lock.
+Rust process does not automatically acquire this lock. The [worker candidate](CANDIDATE.md) holds separate service and delivery locks.
 
 ## Check the storage candidate
 

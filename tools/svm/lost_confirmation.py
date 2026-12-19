@@ -10,7 +10,7 @@ from solders.signature import Signature
 from rehearse import check
 
 
-READS = {'getSlot', 'getAccountInfo', 'getLatestBlockhash', 'getBlock',
+READS = {'getGenesisHash', 'getSlot', 'getAccountInfo', 'getLatestBlockhash', 'getBlock',
          'getTransaction', 'getSignaturesForAddress'}
 
 

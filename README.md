@@ -10,7 +10,7 @@ The program is deployed and its ring is registered. [Governance activation](docs
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
 without a wallet. The 36 fills and queued limit order below are simulated.
 
-[Try the simulator](https://privacycash.fun/ghost-amm) · [What's new](docs/PROGRESS.md) · [Run local checks](docs/LOCAL_SETTLEMENT.md) · [Audit packet](docs/AUDIT_SCOPE.md)
+[Try the simulator](https://privacycash.fun/ghost-amm) · [Recovery timeline](https://privacycash.fun/ghost-amm#recovery) · [What's new](docs/PROGRESS.md) · [Run local checks](docs/LOCAL_SETTLEMENT.md) · [Audit packet](docs/AUDIT_SCOPE.md)
 
 [![Ghost AMM desktop simulator showing ECHO graduation, 36 local fills and an open limit order](docs/pictures/terminal/echo.png)](https://privacycash.fun/ghost-amm)
 
@@ -24,6 +24,7 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Agave 4.3.2](docs/AGAVE_REHEARSAL.md) | [58 finalized transactions](docs/evidence/agave-50332272511.json) across three isolated ledgers using both deployed binaries. These public ledgers covered creation and funding. |
 | [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | The operator reported 25 finalized transactions on a separate local ledger, including three expected rejections. ECHO graduated, both trades filled and the worker recovered after the buy. Both fee claims, two partial withdrawals and the expired order refund passed. The [gnark warning](docs/GNARK.md) remains open. |
 | [Lost confirmation](docs/INTERRUPTION.md) | The [V70 operator run](docs/evidence/worker-6b5be48.json) recovered the original sell after the worker lost its confirmation. Two restarts, zero sends during recovery and the same payouts as the baseline. |
+| [Isolated worker candidate](ops/settlement/CANDIDATE.md) | Authenticated local controls, durable pending sends, byte-for-byte finality checks and a restart hold. The pilot limits are an offline component. |
 | [Settlement review](docs/SETTLEMENT_REVIEW.md) | Added [storage and restart checks](ops/settlement/README.md). [Encrypted catalog checks](docs/PROVIDER_REVIEW.md) found four matching files on SDK 0.9 and none on SDK 0.10. Hosted proving remains unverified. |
 | [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
 | [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |

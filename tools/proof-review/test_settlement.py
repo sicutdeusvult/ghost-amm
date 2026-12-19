@@ -19,8 +19,9 @@ def load_tests(loader, tests, pattern):
     sys.path[:0] = [str(root / 'ops/settlement'), str(root / 'tools')]
     import test_guard
     import test_intent
+    import test_limits
     import test_provider_review
-    for module in (test_guard, test_intent, test_provider_review):
+    for module in (test_guard, test_intent, test_limits, test_provider_review):
         tests.addTests(loader.loadTestsFromModule(module))
     return tests
 

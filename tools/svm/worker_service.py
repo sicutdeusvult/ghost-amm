@@ -1,6 +1,7 @@
 """Worker transport for the isolated ECHO validator and its public CI control."""
 from contextlib import contextmanager
 import http.client
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,38 @@ from launch import instruction
 from rehearse import check
 
 
+# Loopback-only credentials never enter a command line or test report.
+_BEARERS = {}
+
+
+def delivery_store(root, genesis):
+    directory = root / 'delivery'
+    if not directory.exists():
+        check(not (root / 'store').exists(), 'Lost delivery state')
+        directory.mkdir(mode=0o700)
+        (directory / 'genesis').write_text(genesis, encoding='ascii')
+    check((directory / 'genesis').read_text() == genesis, 'Ledger identity mismatch')
+    return directory
+
+
+def verify_pending(directory, genesis, name, raw, height=None):
+    """Match the Rust sender's own record before the RPC receives the packet."""
+    import validator as v
+    path = directory / 'pending.json'
+    pending = json.loads(vm.load(path, 2048, None))
+    check(path.stat().st_mode & 0o777 == 0o600 and pending['schema'] == 1
+          and pending['signature'] == name and pending['genesis'] == genesis
+          and pending['program'] == str(vm.GHOST)
+          and pending['wire_sha256'] == sha256(raw).hexdigest()
+          and pending['blockhash'] == str(v.Hash.from_bytes(raw[8:40]))
+          and pending['last_valid_block_height'] > 0
+          and (height is None or pending['last_valid_block_height'] == height),
+          'Submitted bytes do not match durable sender intent')
+    return pending
+
+
 @contextmanager
-def worker(root, doc, first, *, settle=False, cut=None):
+def worker(root, doc, first, genesis, *, settle=False, cut=None):
     # No automatic work loop or remote endpoints. Public CI always uses the
     # deliberately missing circuit tool and can never select the V70 keys.
     from validator import PORT, check_isolation
@@ -33,9 +64,16 @@ def worker(root, doc, first, *, settle=False, cut=None):
               and root.parent == Path('/tmp'), 'Expected staged worker projects')
     rpc = PORT if cut is None else cut.port
     args = ['/runtime/ghost-service', root / 'identity', platform, tool,
-            projects / 'market', root / 'state', '30000', f'http://127.0.0.1:{rpc}',
+            projects / 'market', root / 'store', '30000', f'http://127.0.0.1:{rpc}',
             str(first), '10', '127.0.0.1:0', '0', '1', '0', '-', projects / 'refund', 'names']
-    env = dict(HOME=str(root), NO_PROXY='127.0.0.1,localhost', RUST_MIN_STACK='16777216',
+    token = os.urandom(32).hex()
+    auth = root / ('control-' + os.urandom(8).hex())
+    with os.fdopen(os.open(auth, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+        stream.write(token)
+    (root / 'state').mkdir(mode=0o700, exist_ok=True)
+    env = dict(GHOST_DOOR_TOKEN_FILE=str(auth), GHOST_TEST_GENESIS=genesis,
+               GHOST_DELIVERY_DIR=str(delivery_store(root, genesis)), GHOST_PROOF_SCRATCH=str(root / 'state'),
+               HOME=str(root), NO_PROXY='127.0.0.1,localhost', RUST_MIN_STACK='16777216',
                ZOLANA_PROVER_URL='http://127.0.0.1:3001')
     with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
@@ -49,7 +87,19 @@ def worker(root, doc, first, *, settle=False, cut=None):
             check(ready and proc.poll() is None, 'Worker did not start')
             check(ready[2] == doc['worker_wallet'] and ready[3] == doc['worker_address'],
                   'Unexpected worker identity')
-            yield int(ready[1])
+            port = int(ready[1])
+            auth.unlink()
+            plain = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+            try:
+                plain.request('GET', '/status')
+                check(plain.getresponse().status == 401, 'Worker accepted a missing credential')
+            finally:
+                plain.close()
+            _BEARERS[port] = token
+            try:
+                yield port
+            finally:
+                _BEARERS.pop(port, None)
             if cut is None:
                 check(proc.poll() is None, 'Worker stopped unexpectedly')
             else:
@@ -66,12 +116,13 @@ def worker(root, doc, first, *, settle=False, cut=None):
 
 def ask(port, path, body=None):
     check(path in ('/status', '/register', '/opening', '/claim', '/work'), 'Unexpected worker request')
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=190)
+    headers = {'Authorization': 'Bearer ' + _BEARERS[port]}
     try:
         if body is None:
-            connection.request('GET', path)
+            connection.request('GET', path, headers=headers)
         else:
-            connection.request('POST', path, json.dumps(body), {'Content-Type': 'application/json'})
+            connection.request('POST', path, json.dumps(body), {**headers, 'Content-Type': 'application/json'})
         response = connection.getresponse()
         data = response.read(16385)
         check(response.status == 200 and len(data) <= 16384, 'Unexpected worker HTTP response')
@@ -104,23 +155,32 @@ def signed_deposit(run, ix, block):
     return str(tx.signatures[0]), bytes(tx)
 
 
-def stop_sender(node, name, raw, boundary):
-    def validate(received, signature):
-        check((received, signature) == (raw, name), 'Unexpected public deposit')
+def stop_sender(node, name, raw, boundary, height):
+    with tempfile.TemporaryDirectory(dir='/tmp', prefix='delivery-') as name_dir:
+        directory = delivery_store(Path(name_dir), node.genesis)
 
-    with proxy(boundary(node, validate)) as cut:
-        env = dict(HOME='/tmp', GHOST_TEST_RPC_PORT=str(cut.port))
-        with subprocess.Popen(['/runtime/worker_fixture', '--ignored', '--exact',
-                               'lost_confirmation_sender'], stdin=subprocess.PIPE, env=env,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
-            try:
-                cut.attach(proc)
-                proc.communicate(raw, timeout=30)
-                cut.verify()
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
+        def validate(received, signature):
+            check((received, signature) == (raw, name), 'Unexpected public deposit')
+            item = verify_pending(directory, node.genesis, name, raw, height)
+            check(item['kind'] == 2, 'Expected a deposit')
+
+        with proxy(boundary(node, validate)) as cut:
+            env = dict(HOME='/tmp', GHOST_TEST_RPC_PORT=str(cut.port),
+                       GHOST_TEST_GENESIS=node.genesis, GHOST_DELIVERY_DIR=str(directory),
+                       GHOST_TEST_HEIGHT=str(height))
+            with subprocess.Popen(['/runtime/worker_fixture', '--ignored', '--exact',
+                                   'lost_confirmation_sender'], stdin=subprocess.PIPE, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+                try:
+                    cut.attach(proc)
+                    proc.communicate(raw, timeout=30)
+                    cut.verify()
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+        verify_pending(directory, node.genesis, name, raw, height)
+        print('Rust submission intent matched before handoff and survived SIGKILL.', flush=True)
         return cut
 
 
@@ -128,8 +188,9 @@ def interrupted_deposit(run, ix):
     """Public test of the actual Rust RPC sender, with a synthetic depositor."""
     import validator as v
     node = run.vm
-    name, raw = signed_deposit(run, ix, v.wait_for(node.fresh_hash, 'fresh deposit blockhash'))
-    cut = stop_sender(node, name, raw, Cut)
+    head = node.rpc('getLatestBlockhash', [v.CONFIRMED])['value']
+    name, raw = signed_deposit(run, ix, v.Hash.from_string(head['blockhash']))
+    cut = stop_sender(node, name, raw, Cut, head['lastValidBlockHeight'])
     landed = v.wait_for(lambda: node.rpc('getTransaction', [name, {**v.CONFIRMED,
                         'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]), 'interrupted deposit')
     cut.reconcile(name, raw)
@@ -177,7 +238,7 @@ def withheld_deposit(run, doc, market):
                           'encoding': 'base64', 'sigVerify': True}])['value']
     check(simulation['err'] is None and 0 < simulation['unitsConsumed'] <= 200_000,
           'Expected a valid synthetic deposit')
-    stop_sender(node, name, raw, Withhold)
+    stop_sender(node, name, raw, Withhold, last)
     print('Withheld third deposit before forwarding. Waiting for finalized blockhash expiry.', flush=True)
     end = time.monotonic() + 180
     while node.rpc('getBlockHeight', [{'commitment': 'finalized'}]) <= last:
@@ -223,7 +284,7 @@ def exercise(run, doc):
                 stream.write(bytes([83] * 32).hex())
             for folder in ('market', 'refund'):
                 (root / folder).mkdir(mode=0o700)
-            record = root / 'state/record.bin'
+            record = root / 'store/record.bin'
             mint = Pubkey.create_with_seed(vm.USER, '44' * 16, vm.TOKEN)
             market, _ = Pubkey.find_program_address([b'ghost-v49-market', bytes(mint)], vm.GHOST)
             vault = vm.pool_pda(b'spl_asset_vault', bytes(mint))
@@ -233,7 +294,7 @@ def exercise(run, doc):
             for n in range(3):
                 if n == 2:
                     absent = withheld_deposit(run, doc, market)
-                with proxy(Restart(run.vm)) as watch, worker(root, doc, first, cut=watch) as port:
+                with proxy(Restart(run.vm)) as watch, worker(root, doc, first, run.vm.genesis, cut=watch) as port:
                     if n == 0:
                         status(port, 0, 1)
                         for _ in range(2):

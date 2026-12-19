@@ -18,7 +18,7 @@ from opening import MARKERS, _transfer
 import rehearse as vm
 from rehearse import check, le, ro, rw, sign
 import validator as v
-from worker_service import ask, worker
+from worker_service import ask, worker, verify_pending
 from lost_confirmation import interrupt, proxy, Restart
 
 BUY = 100_000_000_000
@@ -283,7 +283,7 @@ def lifecycle(run, doc, root):
     v.wait_for(lambda: signatures(node, payer) == known, 'worker funding')
     buy_fees, fees, withdrawals = economics()
     baseline = balance(vm.CUSTODY)
-    record = root / 'state/record.bin'
+    record = root / 'store/record.bin'
     spends_seen = {}
 
     def append(row, ix, version, accrued):
@@ -367,7 +367,7 @@ def lifecycle(run, doc, root):
         return {key: at(key) for key in (MARKET, payer, vm.TREE, vm.CUSTODY, DEST, vm.USER)}
 
     state = append(creation, instruction(doc['deposit']), 0, (0, 0))
-    with worker(root, doc, first, settle=True) as port:
+    with worker(root, doc, first, node.genesis, settle=True) as port:
         check(ask(port, '/register', {'address': initial['creator_address']})
               == {'said': 'REGISTERED', 'orders_read': '0'}, 'Creator registration failed')
         status(port, state)
@@ -407,6 +407,10 @@ def lifecycle(run, doc, root):
         check_door(ix, payer, 3, 1)
         check(name not in known, 'Repeated worker signature before interruption')
         item = sale_intent(raw, name)
+        saved_intent = verify_pending(root / 'delivery', node.genesis, name, raw)
+        check(saved_intent['scope'] == str(MARKET) and saved_intent['kind'] == 24
+              and saved_intent['first_slot'] == item.first_slot
+              and saved_intent['last_slot'] == item.last_slot, 'Incorrect market intent')
         fd = os.open(root, guard.DIR)
         try:
             guard.write_synced(fd, guard.PENDING, guard.BARRIER)
@@ -415,7 +419,7 @@ def lifecycle(run, doc, root):
         finally:
             os.close(fd)
 
-    with interrupt(node, validate_sale) as cut, worker(root, doc, first, settle=True, cut=cut) as port:
+    with interrupt(node, validate_sale) as cut, worker(root, doc, first, node.genesis, settle=True, cut=cut) as port:
         check(record.read_bytes() == prefix and status(port, state) == dict(prior, pool_proofs='0'),
               'Worker failed to recover settled orders from truncated tail')
         check(ask(port, '/work', {}) == {'said': 'WORKED', 'turn': 'idle'}
@@ -443,7 +447,7 @@ def lifecycle(run, doc, root):
         os.close(fd)
     check(stored == sale_intent(cut.wire, cut.signature), 'Sell intent changed after interruption')
     name = sell_proof_name(state['leaves'], ordered['leaves'], stored.first_slot)
-    check(re.findall(r'handed_in=(fill-[0-9]+-v2-s[0-9]+)', (root / 'state/journal.tsv').read_text()) == [name],
+    check(re.findall(r'handed_in=(fill-[0-9]+-v2-s[0-9]+)', (root / 'store/journal.tsv').read_text()) == [name],
           'Wrong sell proof identity')
     row, ix, proof = collect(node, payer, known, 'Worker sell fill', 3, '', name, cut)
     check(row.digest == stored.wire_sha256 and stored.first_slot <= row.slot <= stored.last_slot,
@@ -460,7 +464,13 @@ def lifecycle(run, doc, root):
     check(finalized and finalized['slot'] == row.slot and finalized['meta']['err'] is None,
           'Interrupted sell did not finalize')
     cut.reconcile(row.signature, b64decode(finalized['transaction'][0], validate=True))
-    with proxy(Restart(node)) as restart, worker(root, doc, first, settle=True, cut=restart) as port:
+    # Only this disposable harness clears the isolated hold, after independent
+    # finality, account, wire and proof checks. There is no live reset endpoint.
+    pending = root / 'delivery/pending.json'
+    verify_pending(pending.parent, node.genesis, cut.signature, cut.wire)
+    os.link(pending, pending.parent / ('finalized-' + row.digest + '.json'))
+    pending.unlink()
+    with proxy(Restart(node)) as restart, worker(root, doc, first, node.genesis, settle=True, cut=restart) as port:
         check(status(port, state)['pool_proofs'] == '0' and record.read_bytes().startswith(prefix),
               'Restart failed to read confirmed sell')
         check(ask(port, '/work', {}) == {'said': 'WORKED', 'turn': 'idle'}
@@ -500,6 +510,8 @@ def lifecycle(run, doc, root):
         check(state['next'] == 'done' and state['leaves'] == 24 and status(port, state)['pool_proofs'] == '3'
               and balance(vm.CUSTODY) == baseline + BUY + EXPIRED - sum(withdrawals)
               and balance(DEST) == sum(withdrawals) and signatures(node, payer) == known
+              and len(list((root / 'delivery').glob('finalized-*.json'))) == 5
+              and not (root / 'delivery/pending.json').exists()
               and len(known) == 6 and len(spends_seen) == 16 and all(at(k) == a for k, a in spends_seen.items()),
               'Incomplete ECHO settlement or unexpected balances')
     return dict(worker_restarts=2, sell_confirmation_interrupted=True, original_sell_reconciled=True,
