@@ -93,6 +93,12 @@ proof inputs, signatures or operator files.
 
 ## An order that never reaches the validator
 
+**[Passed on isolated Agave](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50471535193/job/155733505083)**
+at [3cd945f](https://github.com/sicutdeusvult/ghost-amm/tree/3cd945f86c51f4f244c9ed55727bf586af8439e2).
+The service binary matched the operator baseline. The new public fixture
+added the withheld order. It used no operator inputs. The job reported
+15 finalized transactions, two pending orders and zero fills.
+
 The [public sender control](../tools/svm/worker_service.py) also prepares
 a distinct third deposit of 0.2 synthetic SOL. It verifies the signature in
 simulation and stops the Rust sender before forwarding the submission to

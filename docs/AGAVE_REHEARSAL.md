@@ -78,8 +78,11 @@ platform address are synthetic. The job publishes the two test executables. Work
 The [fixture](../tools/proof-review/worker_fixture.rs) encrypts the original
 two creation notes to the new worker's viewing key and verifies the unchanged
 commitments and root. The [process test](../tools/svm/worker_service.py) checks
-registration, a 0.4 test SOL buy deposit, recovery after a partial record write,
-a 0.1 test SOL buy deposit and a second restart. The worker must reconstruct
+registration, recovery of a 0.4 test SOL buy deposit after a lost confirmation,
+repair of a partial record, a 0.1 test SOL buy deposit and a second restart.
+The [public control](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50471535193/job/155733505083)
+withheld a separate 0.2 test SOL deposit before forwarding and verified
+absence after finalized blockhash expiry. The worker must reconstruct
 one market, four leaves and two pending orders. Duplicate registration and
 repeated status reads must leave the counts stable.
 
@@ -88,7 +91,8 @@ must reach the unavailable tool, return no instruction and leave no witness file
 The operator round trip above exercises fills through a separate proof harness.
 The [V70 worker rehearsal](WORKER_REHEARSAL.md) covers the completed operator run,
 including a restart after a confirmed buy, graduation, both fee ledgers,
-SOL exits and an expired order. The [gnark report](GNARK.md)
+SOL exits and an expired order. A [second V70 run](INTERRUPTION.md) recovered
+an interrupted sell without another submission. The [gnark report](GNARK.md)
 tracks the three affected keys separately.
 
 ## Remaining release work

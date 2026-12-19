@@ -63,8 +63,9 @@ build did not have the operator's V70 inputs.
 | ghost-service | `80ff20c72ef0be07dc84f8c7d5f7a947e24d48d53f6fd7138c7ae75263a4afd9` |
 | worker_fixture | `476f3682aa6e55898d73c93d76d67b2c803e040448954f71745f84bc6c877717` |
 
-The run covers recovery **after confirmation**. A process loss between
-submission and confirmation remains a separate [recovery drill](AUDIT_SCOPE.md#recovery-drills).
+The baseline covers recovery **after confirmation**. The second run used
+the same two binaries for the [interrupted sell](INTERRUPTION.md). Both
+cases still need independent [recovery drills](AUDIT_SCOPE.md#recovery-drills).
 The [gnark report](GNARK.md) identifies the affected keys and the remaining
 compatibility question.
 
@@ -74,7 +75,7 @@ compatibility question.
 | --- | --- | --- |
 | [Public proof tests](../tools/proof-review/test_fresh.py) | Signed and anonymous SPR transfers against the pinned loopback prover, SDK verification, negative controls and rollback of an empty application proof | Private V70 application proofs |
 | [Worker model](../tools/proof-review/worker_flow.rs) | Five native market transitions, one refund, nine SPR proofs, recovery of notes and a fresh service checkpoint reader for each market version | Validator acceptance and crash recovery of a running process |
-| [Public worker process](../tools/svm/worker_service.py) | Two pending orders, partial record repair, two restarts, unavailable proof tool and 15 finalized transactions | Confirmed settlement |
+| [Public worker process](../tools/svm/worker_service.py) | Original deposit recovered after lost confirmation, a separate deposit withheld through expiry, two pending orders, partial record repair, two restarts and 15 finalized transactions | Confirmed settlement |
 | [Operator rehearsal](../tools/proof-review/settlement.py) | The worker invokes Xark, submits both fills, both fee claims and a refund. A separate client checks each transition against the ledger and withdraws SOL. | Live governance, privacy against outside observers, independent audit and release approval |
 
 An earlier [22-transaction run](AGAVE_REHEARSAL.md) used the operator's V70
@@ -101,7 +102,7 @@ This fixture does not establish unlinkability.
 | Create and open | Two creation notes become reserves at version 1. The worker prepares the opening and the creator submits it. |
 | Buy | A deposit of 100,000,000,000 graduates the market at 88,576,623,265 quote units. The buyer receives 8,683,893,541 change. Version 2. |
 | Restart | Stop the process after confirmation, append three bytes of an unfinished record and restart. Recover the exact complete prefix, balances and version. A further work request must leave the ledger and signatures unchanged. |
-| Sell | Spend half the acquired ECHO through an anonymous SPR proof and check the remaining shielded ECHO change. The seller receives 55,990,919,307. Version 3. |
+| Sell | Spend half the acquired ECHO through an anonymous SPR proof and check the remaining shielded ECHO change. The seller receives 55,990,919,307. Version 3. In the second run, stop the worker after submission, reconcile the original sell and require zero restart sends. |
 | Claim | Pay the creator 1,341,348,333 and the platform 3,129,812,778. Check both commitments, zero both ledgers and reject repeated payment. Versions 4 and 5. |
 | Withdraw | Spend 27,995,459,653 from the seller payout and 670,674,166 from the creator payout. Check both private change notes, recipient balance and public SOL custody. |
 | Refund | Submit a 100,000,000 deposit with a deadline already past on the disposable ledger. Check the entire amount returns as a shielded SOL note. Market state remains at version 5. |
