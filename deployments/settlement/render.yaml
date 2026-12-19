@@ -1,0 +1,19 @@
+# Separate staging probe. No signer, order service, real worker data or proving inputs.
+services:
+  - type: worker
+    name: ghost-settlement-preflight
+    runtime: python
+    repo: https://github.com/sicutdeusvult/ghost-amm
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      sha256sum --quiet -c docs/review.sha256 &&
+      python3 -I -B deployments/settlement/test_preflight.py
+    startCommand: python3 -I -B -u deployments/settlement/preflight.py
+    disk:
+      name: ghost-disposable-probe
+      mountPath: /var/data/ghost-test
+      sizeGB: 1
