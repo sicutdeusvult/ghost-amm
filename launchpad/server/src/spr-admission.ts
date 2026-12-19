@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { clientIp, sendError } from './http.js';
 import type { ProofBudget } from './proof-budget.js';
+import { releaseAfterDrain } from './relay-drain.js';
 
 const KiB = 1024;
 const MiB = KiB * KiB;
@@ -20,7 +21,7 @@ const INDEXER = new Map([
 type Allocation = { count: number; bytes: number };
 type Forward = (body: Buffer | undefined, proof: boolean) => Promise<void>;
 
-class Capacity {
+export class Capacity {
   constructor(
     private readonly total: number,
     private readonly perClient: number,
@@ -56,7 +57,7 @@ class Capacity {
 
 // Allocate one bounded buffer, including for chunked input. Do not retain an
 // array of arbitrary numbers of chunks or wait for the sender to drain an error.
-function readBody(request: Request, response: Response, bound: number, timeout: number): Promise<Buffer | 400 | 408 | 413> {
+export function readBody(request: Request, response: Response, bound: number, timeout: number): Promise<Buffer | 400 | 408 | 413> {
   const deadline = performance.now() + timeout;
   return new Promise(resolve => {
     const bytes = Buffer.alloc(bound);
@@ -177,22 +178,14 @@ export class SprAdmission {
       giveBack();
       return busy();
     }
-    const release = () => {
-      response.off('finish', release);
-      response.off('close', release);
-      giveBack();
-      shared();
-    };
     try {
       await forward(body, proof);
     } finally {
-      // A disconnect during an upstream call must not free capacity before
-      // that call has stopped. A slow response retains the slot until drained.
-      if (response.writableFinished || response.destroyed || !response.writableEnded) release();
-      else {
-        response.once('finish', release);
-        response.once('close', release);
-      }
+      // The upstream call and downstream write share one reservation.
+      releaseAfterDrain(response, () => {
+        giveBack();
+        shared();
+      });
     }
   }
 }
