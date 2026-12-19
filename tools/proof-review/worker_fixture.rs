@@ -4,7 +4,9 @@
 include!("../src/core.rs");
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use serde_json::{Value, json};
+include!("../src/node.rs");
+include!("../src/door.rs");
+include!("../src/service.rs");
 
 fn public_instruction(ix: &Instruction) -> Value {
     let accounts: Vec<_> = ix.accounts.iter().map(|m| {

@@ -57,16 +57,18 @@ def signed_instruction(raw, name, payer):
     check(message[:3] == b'\x81\x01\x00' and message[4:8] == le(15, 4)
           and message[40] == 1 and 2 <= count <= 64 and 0 < readonly < count
           and at + 20 <= len(message), 'Wrong worker message shape')
-    units = 350_000 if message[at+20+message[at+17]:][:1] == bytes([25]) else 500_000
+    program, n = message[at+16:at+18]
+    size = int.from_bytes(message[at+18:at+20], 'little')
+    start = at+20+n
+    check(start + size == len(message) and size > 690 and message[start] in (24, 25),
+          'Unexpected worker instruction type or size')
+    units = 350_000 if message[start] == 25 else 500_000
     keys = [Pubkey.from_bytes(message[i:i+32]) for i in range(42, at, 32)]
     check(keys[0] == payer and len(set(keys)) == count and
           message[at:at+16] == le(units // 1000) + le(units, 4) + le(64 * 1024 * 1024, 4),
           'Wrong worker payer, accounts or resource budget')
-    program, n = message[at+16:at+18]
-    size = int.from_bytes(message[at+18:at+20], 'little')
-    ids = message[at+20:at+20+n]
+    ids = message[at+20:start]
     check(program < count and keys[program] == vm.GHOST and program >= count - readonly
-          and at + 20 + n + size == len(message) and size > 690
           and set(ids) | {program} == set(range(count)) and program not in ids,
           'Wrong worker program or instruction length')
     metas = [AccountMeta(keys[i], i == 0, i < count - readonly) for i in ids]
@@ -126,6 +128,7 @@ def replay(root, history):
 
 
 def opening(port):
+    print('Preparing V70 opening through the worker.', flush=True)
     result = ask(port, '/opening', SUBJECT)
     check(result.get('said') == 'OPENING' and len(result['instructions']) == 1,
           'Worker did not prepare a V70 opening')
@@ -185,12 +188,19 @@ def signatures(node, payer):
 
 
 def delivery(port, node, payer, known, label, version, ledger):
+    print('Proving and delivering', label.lower(), flush=True)
     response = ask(port, '/work', {})
     prefix = 'claim-' + bytes(MINT).hex()[:8] + '-' + ledger if ledger else r'fill-[0-9]+'
     refund = ledger == 'refund'
     action = 'refund-22' if refund else prefix + '-v' + str(version-1)
     match = re.fullmatch(r'delivered=(' + action + r'-s[0-9]+)', response.get('turn', ''))
-    check(response.get('said') == 'WORKED' and match, 'Unexpected service response for ' + label)
+    if response.get('said') != 'WORKED' or not match:
+        # Keep worker errors, bodies, paths and local RPC details private.
+        reason = response.get('turn', '').split('=', 1)[0]
+        if reason not in ('not_prepared', 'not_landed', 'idle', 'refused', 'set_aside',
+                          'too_little', 'no_address', 'nothing_owed', 'kept_back'):
+            reason = 'unknown'
+        raise vm.CheckFailed(label + ' failed (' + reason + ')')
     found = v.wait_for(lambda: signatures(node, payer) - known, label + ' signature')
     check(len(found) == 1, 'Expected one new worker signature')
     name = found.pop()
@@ -250,11 +260,25 @@ def lifecycle(run, doc, root):
     buy_fees, fees, withdrawals = economics()
     baseline = balance(vm.CUSTODY)
     record = root / 'state/record.bin'
+    spends_seen = {}
 
     def append(row, ix, version, accrued):
         item = dict(data=v.b64(ix.data), slot=row.slot)
         if ix.data[0] == 24:
             item['market'] = v.b64(at(MARKET).data)
+        # Check the individual spend records and their sequence independently
+        # of both the service's spent set and the client replay.
+        if ix.data[0] != 2:
+            count = 3 if row.label in ('Worker buy fill', 'Worker sell fill') else (2 if ix.data[0] == 24 else 1)
+            trailer = ix.data[-(6+count*33):]
+            check(trailer[0] == count and trailer[-5] == 1, 'Wrong spend record layout')
+            for pos in range(1, count*33, 33):
+                key = vm.pool_pda(b'nullifier', bytes(vm.TREE), trailer[pos:pos+32])
+                check(key not in spends_seen and trailer[pos+32] == 0, 'Reused or foreign spend')
+                spent = at(key)
+                check(spent is not None and spent.owner == vm.POOL
+                      and spent.data == bytes([8]) + le(len(spends_seen)+1) + bytes(2), 'Wrong spend record')
+                spends_seen[key] = spent
         history.append(item)
         result = replay(root, history)
         check(result['version'] == version and result['phase'] == int(version >= 2)
@@ -290,7 +314,7 @@ def lifecycle(run, doc, root):
                 check(state['lamports'] == exit_amount and state['recipient'] == str(DEST),
                       'Unexpected SOL withdrawal terms')
         before, user, custody, dest = at(MARKET), balance(vm.USER), balance(vm.CUSTODY), balance(DEST)
-        row = run.send(label, ix, v1=True, evidence=(vm.POOL_CALL,))
+        row = run.send(label, vm.BUDGET, ix, evidence=(vm.POOL_CALL,))
         check(at(MARKET) == before and balance(vm.CUSTODY) == custody + deposit - exit_amount
               and balance(DEST) == dest + exit_amount
               and balance(vm.USER) + deposit + row.fee() + (0 if deposit else TREE_FEE) == user,
@@ -380,7 +404,8 @@ def lifecycle(run, doc, root):
         check(state['next'] == 'done' and state['leaves'] == 24 and status(port, state)['pool_proofs'] == '4'
               and balance(vm.CUSTODY) == baseline + BUY + EXPIRED - sum(withdrawals)
               and balance(DEST) == sum(withdrawals) and signatures(node, payer) == known
-              and len(known) == 6, 'Incomplete ECHO settlement or unexpected balances')
+              and len(known) == 6 and len(spends_seen) == 16 and all(at(k) == a for k, a in spends_seen.items()),
+              'Incomplete ECHO settlement or unexpected balances')
     return dict(worker_restarts=1, worker_transactions=len(known)-1, market_version=state['version'],
                 graduated=state['phase'] == 1, fills=2, creator_fee_lamports=fees[0],
                 platform_fee_lamports=fees[1], seller_exit_lamports=withdrawals[0],

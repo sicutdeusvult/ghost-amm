@@ -408,6 +408,47 @@ fn worker_flow() {
     fs::write(path, serde_json::to_vec(&out).unwrap()).unwrap();
 }
 
+// Only the fields consumed by Service::passed. No fabricated application
+// proof or signed transaction. The validator test handles those separately.
+fn model_checkpoint(op: &Op, pool: &[u8]) -> Vec<u8> {
+    let e = env();
+    let mut outer = vec![24];
+    outer.extend_from_slice(&fresh_of(&statement(&op.app)));
+    let mut inner = vec![tag::RING_TRANSACT];
+    inner.extend_from_slice(pool);
+    groups_bytes(&[InstructionGroup {
+        outer: ParsedInstruction::new(e.app, vec![], outer, 1),
+        inner: vec![ParsedInstruction::new(e.spp, vec![], inner, 2)],
+    }])
+}
+
+// A new service object for each prefix. Replay only the checkpoint reader,
+// which runs after the service has recognized a confirmed instruction group.
+// Verify every version, including the buy that graduates the market.
+fn model_recover(book: &FlowBook, config: &[u8], records: &[(Vec<u8>, u64, State)]) {
+    let dir = PathBuf::from(std::env::var_os("GHOST_WORKER_FIXTURE").unwrap())
+        .with_file_name(format!("checkpoint-{}", records.len()));
+    fs::create_dir(&dir).unwrap();
+    let mut reader = Service::new(FLOW_MASTER, book.platform, dir.join("no-tool"),
+        dir.join("no-market"), dir.join("no-refund"), dir.clone(), 30_000, 1, 0, None, true);
+    reader.listings.push(Listing {
+        market: book.market.clone(), creator_wallet: book.maker.solana, created: 0,
+        creation: vec![], reserve_leaf: None, bps: 300, config: config.to_vec(),
+        doors: 0, state: None, shown: None,
+    });
+    for (record, first, expected) in records {
+        let groups = groups_of_bytes(record).unwrap();
+        assert_eq!(groups.len(), 1);
+        let g = &groups[0];
+        assert_eq!(g.inner.len(), 1);
+        reader.passed(0, &g.outer, &g.inner[0], *first);
+        assert_eq!(reader.listings[0].state, Some(*expected));
+    }
+    assert_eq!(reader.listings[0].state, Some(book.state));
+    assert_eq!(reader.listings[0].doors, book.state.version);
+    fs::remove_dir(&dir).unwrap();
+}
+
 // CI model. Exercise the native relation and the loopback SPR prover with
 // a synthetic fee recipient. No Xark application proof or validator here.
 #[test]
@@ -415,6 +456,8 @@ fn worker_flow_model() {
     let fixture = flow_read("GHOST_WORKER_FIXTURE");
     let mut book = FlowBook::new(wallet([49; 32]).address);
     let prover = local_prover();
+    let mut records = Vec::new();
+    let mut config = Vec::new();
     for (i, kind) in FLOW_STAGES.iter().copied().enumerate() {
         let slot = 100 + i as u64;
         let next = book.next(kind);
@@ -431,7 +474,12 @@ fn worker_flow_model() {
                 let tx = prove_ring(&prover, &op.built.proof_inputs, &spends, None, &Keys(vec![&market_key()]));
                 let raw = tx.serialize().unwrap();
                 let decoded = TransactIxData::deserialize(&raw).unwrap();
-                book.settle(&op, &decoded, &statement(&op.app), slot);
+                let public = statement(&op.app);
+                if records.is_empty() { config.extend_from_slice(&public[..256]); }
+                assert_eq!(config, public[..256]);
+                records.push((model_checkpoint(&op, &raw), book.tree.leaves, op.row.after()));
+                book.settle(&op, &decoded, &public, slot);
+                model_recover(&book, &config, &records);
             }
         }
     }

@@ -27,7 +27,7 @@ HOST = {
 
 FLOW = {
     'worker_spend.rs': '83d0633d4ba1522f91aaa69a121a39e6fa97f846794390d831f1c61f4f14b43a',
-    'worker_flow.rs': '64e0b7cf13d3dfb43a82a927a6eabb7b372464b3e49a326aaf19b4aebd0f63d3',
+    'worker_flow.rs': 'b45fa6941aed484c8acf7d2cb4f14b3685190b7bb76c80a37f8644788655f9ff',
 }
 
 
@@ -36,7 +36,7 @@ def stage_sources(root, dest):
     for name, digest in HOST.items():
         relative = Path('engine/host/src') / name
         f.checked(root / relative, digest, dest / relative)
-    f.checked(HERE / 'worker_fixture.rs', 'aa91b1dbccd6c63f8965bd93e46f96a3595662f3f9bdd1f5f65306983104073a',
+    f.checked(HERE / 'worker_fixture.rs', '7e19c7fd71047dc40c7df704e14521221a2c98c8649632d2655dd655289dfd2e',
               dest / 'engine/host/tests/worker_fixture.rs')
     tests = dest / 'engine/host/tests'
     for name, digest in FLOW.items():
@@ -116,7 +116,7 @@ def model(runtime, env):
     if child.returncode or b'test result: ok. 1 passed' not in child.stdout:
         lines = re.findall(rb'(worker_flow|worker_spend|core)\.rs:([0-9]{1,6}):', child.stdout)
         raise SystemExit('Worker model failed at ' + str([(n.decode(),int(i)) for n,i in lines[:4]]))
-    print('Native worker model passed with loopback SPR proofs. No application proof or ledger in this model.', flush=True)
+    print('Model passed with nine SPR proofs and fresh service checkpoint recovery at versions 1 to 5. No Xark or ledger in this model.', flush=True)
 
 
 def inside():
