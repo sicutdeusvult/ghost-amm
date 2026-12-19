@@ -83,7 +83,7 @@ describe('logical RPC admission', () => {
     vi.spyOn(Date, 'now').mockReturnValue(day);
     const env = readEnv({ SOLANA_RPC_URL: 'http://127.0.0.1:8000/' });
     const browser = globalThis.fetch;
-    const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('[]'));
+    const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(batch(40).map(({ id }) => ({ jsonrpc: '2.0', id, result: 123 }))));
     const site = express().use('/api', proxyRouter(env, new RateLimiter())).listen(0, '127.0.0.1');
     await new Promise(resolve => site.once('listening', resolve));
     try {

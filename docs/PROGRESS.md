@@ -22,11 +22,13 @@ and expiry to the selected mint and side. Buyers see the final terms before
 signing. A changed quote needs a new review. The same check applies to both
 shielded order paths in the client. Private orders remain closed.
 
-**Relay capacity.** The launchpad now reserves input capacity before buffering
-requests to the Rings endpoint. The four ring envelopes have local transport
-tests. The relay limits proof jobs per client and accounts for individual
-RPC operations in each batch. These limits apply to one process. They reset
-on restart. Keep separate spending limits with the provider.
+**Relay capacity.** The launchpad separates uploads from provider requests.
+It limits the time spent reading a body, keeps separate capacity for wallet
+queries, metadata and proofs, and counts provider work even if a request
+fails. The relay checks SDK routes and returns typed data with local browser
+policies. [The test guide](VERIFY.md#launchpad-client-and-server-checks)
+covers both response formats and wallet changes. These limits apply to one
+process. They reset on restart. Keep separate spending limits with the provider.
 
 **Staging.** The [Render monitor](../deployments/settlement/README.md) created
 a synthetic record at 18:27:28 UTC on `f546d38`. After a second deployment,
@@ -34,7 +36,12 @@ a synthetic record at 18:27:28 UTC on `f546d38`. After a second deployment,
 Both deployments reported a rejection by the production storage guard.
 The [dedicated volume kit](../ops/settlement/HOST_VOLUME.md) passed a separate
 [clean ext4 remount and disk-full test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654248/job/155894327817)
-on disposable storage. A real production host still needs qualification.
+on disposable storage. The [guest restart test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50529198009/job/155911605763)
+passed both clean shutdown and a forced reset. Both ext4 journals needed
+recovery after the reset and were clean after restart. A separate
+[encrypted recovery test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50529198009/job/155911606125)
+matched all seven files with the source disk detached. The recovered
+files stayed quarantined. A real production host still needs qualification.
 
 **Hosted prover.** [Encrypted catalog and health checks](HOSTED_ROUTES.md)
 found all four files on SDK 0.9 and none on SDK 0.10. Neither service returned

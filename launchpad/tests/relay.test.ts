@@ -157,9 +157,11 @@ describe('the relay, end to end', () => {
       const chunks: Buffer[] = [];
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
-        forwarded.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        forwarded.push(payload);
+        const answer = ({ id }: { id: string | number }) => ({ jsonrpc: '2.0', id, result: [] });
         response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ jsonrpc: '2.0', id: '1', result: [] }));
+        response.end(JSON.stringify(Array.isArray(payload) ? payload.map(answer) : answer(payload)));
       });
     });
     await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));

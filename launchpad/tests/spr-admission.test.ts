@@ -37,10 +37,22 @@ describe('bounded Rings relay', () => {
     await new Promise(resolve => server.once('listening', resolve));
     const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/helius/v1/spr/';
     const browser = globalThis.fetch;
-    const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('ok'));
-    const post = (name: string, method = name, payload = 'test') => browser(base + name, {
+    const upstream = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/health')
+        ? new Response(new Uint8Array(64), { headers: { 'spr-tee': 'v2', 'content-type': 'application/octet-stream' } })
+        : Response.json({ jsonrpc: '2.0', id: 1, result: [] }));
+    const address = '1'.repeat(32);
+    const valid: Record<string, unknown> = {
+      getEncryptedUtxosByTags: { tags: [address] }, getShieldedTransactionsByTags: { tags: [address] },
+      getShieldedTransactionsByNullifiers: { nullifiers: [address] },
+      getShieldedTransactionsBySignature: { txSignature: '1'.repeat(64) },
+      getMerkleProofs: { treeAccount: address, leaves: [address] },
+      getNonInclusionProofs: { treeAccount: address, leaves: [address] },
+      getUserRecords: { owners: [address] },
+    };
+    const post = (name: string, method = name, params: unknown = valid[name]) => browser(base + name, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { payload } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     });
     try {
       expect((await post('health')).status).toBe(404);
@@ -55,7 +67,9 @@ describe('bounded Rings relay', () => {
         expect(new URL(String(endpoint)).pathname).toBe('/v1/spr/' + name);
         expect(JSON.parse(String(init?.body)).method).toBe(name);
       }
-      const response = await browser(base + 'health', { headers: { 'spr-tee': 'v2' } });
+      const response = await browser(base + 'health', { headers: {
+        'spr-tee': 'v2', 'spr-tee-enc': 'a1'.repeat(1120), 'spr-tee-ciphertext': '01'.repeat(16),
+      } });
       expect(response.status).toBe(200);
       expect(new Headers(upstream.mock.lastCall![1]?.headers).get('spr-tee')).toBe('v2');
       expect(upstream).toHaveBeenCalledTimes(names.length + 1);

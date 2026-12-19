@@ -53,7 +53,7 @@ describe('offline launchpad revalidation', () => {
       });
       const reply = await ticketedFetch(origin, url, init);
       expect(reply.status).toBe(400);
-      expect(await reply.text()).toBe('synthetic');
+      expect(await reply.json()).toMatchObject({ error: { code: 'UPSTREAM' } });
       expect(provider).toHaveBeenCalledOnce();
       const [to, sent] = provider.mock.calls[0]!;
       expect(new URL(String(to)).pathname).toBe('/v1/spr' + route);

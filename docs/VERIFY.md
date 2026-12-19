@@ -57,7 +57,9 @@ Run the focused tests from `launchpad/` after installing the locked dependencies
 ```bash
 npm run typecheck
 npm test -- tests/ghost-engine-opening.test.ts tests/ghost-engine-flows.test.ts \
-  tests/proof-budget.test.ts tests/relay.test.ts tests/upload-capacity.test.ts
+  tests/proof-budget.test.ts tests/relay.test.ts tests/upload-capacity.test.ts \
+  tests/release-controls.test.ts tests/order-session.test.ts tests/relay-output.test.ts \
+  tests/spr-{admission,budget,routes,timeout}.test.ts tests/rpc-budget.test.ts
 ```
 
 The client reconstructs the opening accounts from the configured deployment,
@@ -67,6 +69,23 @@ single-use permits for supported encrypted requests and keeps provider
 dispatches separate from completed encrypted responses. Only the SDK can
 read the inner result. Limits and tickets are local to one server process
 and reset on restart. A scaled deployment needs coordinated accounting.
+
+The wallet clears previous orders and payout facts on a session change.
+Late replies can no longer replace the current order view. The SDK tests
+use synthetic users, mocked providers and loopback requests. They cover
+both encrypted envelopes and exact integer values in JSON replies.
+
+The Rings relay admits the SDK's named indexer methods, health, attestation
+and key discovery. Encrypted job polls require an accepted async submission
+from the same client address for that circuit and wire version. This is a
+local capacity control. Only the provider can authenticate a particular
+job. A process restart or client network change may interrupt polling.
+Check the original operation before considering any retry.
+
+For rollout, test realistic wallet data sizes and slow mobile uploads
+against the configured timeouts. Enforce upstream spending limits and
+trusted client address handling at the deployment boundary. The local
+request weights are engineering estimates. They do not predict billing.
 
 The server bounds RPC concurrency and response bytes. It reserves free space
 for SQLite when saving artwork locally. Existing images are retained. The

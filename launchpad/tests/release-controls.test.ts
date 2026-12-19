@@ -77,8 +77,8 @@ describe('offline release controls', () => {
     const digest = createHash('sha256').update(body).digest('hex');
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
-    const provider = vi.fn(async () => new Response('synthetic'));
-    const hold = async () => { await pending; return new Response('synthetic'); };
+    const provider = vi.fn(async () => new Response(body, { headers: { 'spr-tee': 'v1', 'content-type': 'application/octet-stream' } }));
+    const hold = async () => { await pending; return new Response(body, { headers: { 'spr-tee': 'v1', 'content-type': 'application/octet-stream' } }); };
     provider.mockImplementationOnce(hold).mockImplementationOnce(hold);
     await withRelay(provider, async api => {
       async function permit(ip: string) {
