@@ -64,6 +64,81 @@ describe('one-use encrypted proof permits', () => {
     expect(typeof budget.reserve('next')).toBe('function');
   });
 
+  it('reserves two proof slots per client, retries on busy and releases each slot once', () => {
+    const limiter = new RateLimiter();
+    const counts = vi.spyOn(limiter, 'take');
+    const budget = new ProofBudget(env, limiter);
+    const packet = Buffer.from(body);
+    const permit = (ip: string) => fake(ip, budget.issue(fake(ip))!);
+    const start = (req: Request) => {
+      const finish = budget.dispatch(req, route, packet);
+      if (typeof finish !== 'function') throw Error('missing reservation');
+      return finish;
+    };
+    const first = start(permit('a')), second = start(permit('a'));
+    const waiting = permit('a');
+    expect(budget.dispatch(waiting, route, packet)).toBe('busy');
+    expect(budget.valid(waiting, route, packet)).toBe(true);
+    const others = ['b', 'c', 'd'].flatMap(ip => [start(permit(ip)), start(permit(ip))]);
+    const next = permit('e');
+    expect(budget.dispatch(next, route, packet)).toBe('busy');
+    expect(counts.mock.calls.filter(([key]) => key === 'provider:proof-dispatch')).toHaveLength(8);
+    expect(counts.mock.calls.filter(([key]) => key === 'proof:attempt:a')).toHaveLength(2);
+    second(false);
+    const retry = start(waiting);
+    expect(budget.dispatch(waiting, route, packet)).toBe('invalid');
+    second(false);
+    expect(budget.dispatch(next, route, packet)).toBe('busy');
+    first(true);
+    start(next)(true);
+    retry(true);
+    for (const complete of others) complete(false);
+    start(permit('a'))(true);
+  });
+
+  it('rechecks the permit after preflight and charges the provider once on dispatch', () => {
+    vi.useFakeTimers();
+    const limiter = new RateLimiter();
+    const counts = vi.spyOn(limiter, 'take');
+    const budget = new ProofBudget(env, limiter);
+    const packet = Buffer.from(body);
+    const ticket = budget.issue(fake('a'))!;
+    const req = fake('a', ticket);
+    expect(budget.permitted(req, route)).toBe(true);
+    expect(budget.permitted(fake('b', ticket), route)).toBe(false);
+    expect(budget.permitted(req, route + '/indexed')).toBe(false);
+    expect(budget.valid(req, route, packet)).toBe(true);
+    expect(budget.dispatch(req, route, Buffer.alloc(body.length))).toBe('invalid');
+    vi.advanceTimersByTime(45_000);
+    expect(budget.dispatch(req, route, packet)).toBe('invalid');
+    const fresh = fake('a', budget.issue(fake('a'))!);
+    expect(budget.valid(fresh, route, packet)).toBe(true);
+    expect(budget.valid(fresh, route, packet)).toBe(true);
+    const finish = budget.dispatch(fresh, route, packet);
+    if (typeof finish !== 'function') throw Error('missing reservation');
+    expect(budget.dispatch(fresh, route, packet)).toBe('invalid');
+    finish(false);
+    expect(budget.permitted(fresh, route)).toBe(false);
+    expect(counts.mock.calls.filter(([key]) => key === 'provider:proof-dispatch')).toHaveLength(1);
+  });
+
+  it('keeps the paid dispatch ceiling after a failed delivery and returns a refused slot', () => {
+    vi.useFakeTimers();
+    const budget = new ProofBudget({ ...env, proofsDailyLimit: 1 }, new RateLimiter());
+    const packet = Buffer.from(body);
+    const send = (ip: string) => budget.dispatch(fake(ip, budget.issue(fake(ip))!), route, packet);
+    const finish = send('a');
+    if (typeof finish !== 'function') throw Error('missing reservation');
+    finish(false);
+    expect(send('b')).toBe('provider');
+    expect(send('c')).toBe('provider');
+    vi.advanceTimersByTime(86_400_000);
+    const next = send('a');
+    if (typeof next !== 'function') throw Error('missing reservation');
+    next(true);
+    expect(send('b')).toBe('budget');
+  });
+
   it('checks outer admission and rolls back transport failures without transmitting the permit', async () => {
     const browser = globalThis.fetch;
     let network = false;

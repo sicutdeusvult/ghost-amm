@@ -70,7 +70,7 @@ import { getSplAssetCounterAddress, getSplAssetRegistryAddress } from '@heliusla
 import { AssetRegistry, type IndexedShieldedTransaction, SOL_MINT, Wallet, decryptTransactions } from '@heliuslabs/spr/transaction';
 import { type Address, getAddressDecoder, getAddressEncoder } from '@solana/kit';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type Bought, type BoughtWithNote, type EngineWallet, type KeptTerms, type Launched, type MarketNote, type Sold, type TakenOut, FlowError, HISTORY_PAGE, askForFees, buy, buyWithNote, land, launch, launchCost, limitWithTolerance, openMarket, paid, sell, takeOut, whatBecame } from '../shared/src/ghost-engine/flows.js';
+import { type Bought, type BoughtWithNote, type EngineWallet, type KeptTerms, type Launched, type MarketNote, type Sold, type TakenOut, reviewOrder, FlowError, HISTORY_PAGE, askForFees, buy, buyWithNote, land, launch, launchCost, limitWithTolerance, openMarket, paid, sell, takeOut, whatBecame } from '../shared/src/ghost-engine/flows.js';
 import { COMPUTE_UNITS } from '../shared/src/ghost-engine/instructions.js';
 import { MINT_BYTES, POOL, anybodyMayAddATokenToThePool, launchMintInstructions, poolAccountAddress, poolAccountInstruction, poolConfigAddress, readLaunchMint } from '../shared/src/ghost-engine/mint.js';
 import { shieldedTransactions } from '../shared/src/ghost-engine/notes.js';
@@ -302,7 +302,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     expect(await shown(s, launched.mint, (v) => v === view.valuation)).toBe(view.valuation);
     const own = quoteOfView(view, BPS, 'buy', lamports, LEAST_FEE);
     expect(own.quoted).toBe(true);
-    const done = await buy(wallet, s.ledger, s.site, s.config, launched.mint, lamports, { toleranceBps: 300, goodForSlots: 750n });
+    const done = await buy(wallet, s.ledger, s.site, s.config, launched.mint, lamports, { approved: reviewOrder(launched.mint, 'buy', lamports, await s.site.quote(launched.mint, 'buy', lamports), await s.ledger.slot(), 300, 750n) });
     await s.seen(name, done.signature);
     keep(name, name.slice('order_of_'.length), done);
     count.orders += 1;
@@ -366,7 +366,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     // What is shown is rounded down, so the estimate is below the market's true price: an order with no tolerance names a limit the fill is above.
     expect(valuationOf(state)).toBeGreaterThan(view.valuation);
     expect(fill(state, BPS, 'buy', lamports, own.price)).toBeNull();
-    const done = await buy(s.wallet('stranger', 'own'), s.ledger, s.site, s.config, launched.mint, lamports, { toleranceBps: 0, goodForSlots: SHORT_LIFE });
+    const done = await buy(s.wallet('stranger', 'own'), s.ledger, s.site, s.config, launched.mint, lamports, { approved: reviewOrder(launched.mint, 'buy', lamports, await s.site.quote(launched.mint, 'buy', lamports), await s.ledger.slot(), 0, SHORT_LIFE) });
     leftAlone = done;
     await s.seen('order_left_alone', done.signature);
     const waits = keep('order_left_alone', 'stranger', done);
@@ -488,7 +488,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     if (!own.quoted) return;
     const lamports = await s.ledger.balance(bob.address);
     // Where it does not get through, what was said is said here: the words of the pool's SDK, or of the prover.
-    const done = await sell(bob, s.ledger, s.site, s.config, launched.mint, note, amount, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).catch((error: unknown) => {
+    const done = await sell(bob, s.ledger, s.site, s.config, launched.mint, note, amount, { approved: reviewOrder(launched.mint, 'sell', amount, await s.site.quote(launched.mint, 'sell', amount), await s.ledger.slot(), 300, 750n) }, s.spend()).catch((error: unknown) => {
       throw new Error(`the sale did not get through: ${error instanceof FlowError ? `${error.code} at ${error.step}: ${error.message} What was said: ${error.said || 'nothing more'}` : String(error)}`);
     });
     await s.seen('sale_of_bob', done.signature);
@@ -566,7 +566,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     };
     const lamports = await s.ledger.balance(bob.address);
     const sentBefore = s.sent();
-    const answer = await sell(other, s.ledger, s.site, s.config, launched.mint, rest, rest.amount, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).then(() => null, (error: unknown) => error);
+    const answer = await sell(other, s.ledger, s.site, s.config, launched.mint, rest, rest.amount, { approved: reviewOrder(launched.mint, 'sell', rest.amount, await s.site.quote(launched.mint, 'sell', rest.amount), await s.ledger.slot(), 300, 750n) }, s.spend()).then(() => null, (error: unknown) => error);
     expect(answer, 'a sale that carries something else than its proof must not get through').toBeInstanceOf(FlowError);
     const why = answer as FlowError;
     // The node runs a transaction before it sends it on. The pool's program failed this one there: it was not sent.
@@ -707,7 +707,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     const own = quoteOfView(view, BPS, 'sell', note.amount, LEAST_FEE);
     expect(own.quoted).toBe(true);
     if (!own.quoted) return;
-    const sold = await sell(carol, s.ledger, s.site, s.config, launched.mint, note, note.amount, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).catch((error: unknown) => {
+    const sold = await sell(carol, s.ledger, s.site, s.config, launched.mint, note, note.amount, { approved: reviewOrder(launched.mint, 'sell', note.amount, await s.site.quote(launched.mint, 'sell', note.amount), await s.ledger.slot(), 300, 750n) }, s.spend()).catch((error: unknown) => {
       throw new Error(`the sale did not get through: ${error instanceof FlowError ? `${error.code} at ${error.step}: ${error.message} What was said: ${error.said || 'nothing more'}` : String(error)}`);
     });
     await s.seen('sale_of_carol', sold.signature);
@@ -758,7 +758,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     let view = viewOf(state);
     expect(await shown(s, launched.mint, (v) => v === view.valuation)).toBe(view.valuation);
     const amount = rest.amount / 2n;
-    const sold = await sell(bob, s.ledger, s.site, s.config, launched.mint, rest, amount, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).catch((error: unknown) => {
+    const sold = await sell(bob, s.ledger, s.site, s.config, launched.mint, rest, amount, { approved: reviewOrder(launched.mint, 'sell', amount, await s.site.quote(launched.mint, 'sell', amount), await s.ledger.slot(), 300, 750n) }, s.spend()).catch((error: unknown) => {
       throw new Error(`the sale did not get through: ${error instanceof FlowError ? `${error.code} at ${error.step}: ${error.message} What was said: ${error.said || 'nothing more'}` : String(error)}`);
     });
     await s.seen('sale_again_of_bob', sold.signature);
@@ -786,7 +786,7 @@ describe.skipIf(!ALL)('a launch from nothing, a purchase and a creator\'s fees, 
     if (!own.quoted) return;
     const before = await s.ledger.balance(bob.address);
     const sentBefore = s.sent();
-    const bought = await buyWithNote(bob, s.ledger, s.site, s.config, launched.mint, brought, lamports, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).catch((error: unknown) => {
+    const bought = await buyWithNote(bob, s.ledger, s.site, s.config, launched.mint, brought, lamports, { approved: reviewOrder(launched.mint, 'buy', lamports, await s.site.quote(launched.mint, 'buy', lamports), await s.ledger.slot(), 300, 750n) }, s.spend()).catch((error: unknown) => {
       throw new Error(`the purchase from inside the pool did not get through: ${error instanceof FlowError ? `${error.code} at ${error.step}: ${error.message} What was said: ${error.said || 'nothing more'}` : String(error)}`);
     });
     await s.seen('purchase_with_a_note_of_bob', bought.signature);

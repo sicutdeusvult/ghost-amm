@@ -44,7 +44,7 @@ import { appendFileSync } from 'node:fs';
 import { SOL_MINT } from '@heliuslabs/spr/transaction';
 import type { Address } from '@solana/kit';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type Bought, type KeptTerms, type Launched, type MarketNote, type Sold, FlowError, askForFees, buy, launch, paid, sell, whatBecame } from '../shared/src/ghost-engine/flows.js';
+import { type Bought, type KeptTerms, type Launched, type MarketNote, type Sold, reviewOrder, FlowError, askForFees, buy, launch, paid, sell, whatBecame } from '../shared/src/ghost-engine/flows.js';
 import { COMPUTE_UNITS } from '../shared/src/ghost-engine/instructions.js';
 import { anybodyMayAddATokenToThePool, poolAccountAddress, poolConfigAddress } from '../shared/src/ghost-engine/mint.js';
 import { termsBytes } from '../shared/src/ghost-engine/order.js';
@@ -145,7 +145,7 @@ describe.skipIf(!ALL)('a market that completes its curve, on a ledger', () => {
     const bob = s.wallet('bob', 'own');
     const own = await estimated(s, made.mint, 'buy', FIRST);
     expect([own.graduates, own.change]).toEqual([false, 0n]);
-    const order = await buy(bob, s.ledger, s.site, s.config, made.mint, FIRST, { toleranceBps: 300, goodForSlots: 750n });
+    const order = await buy(bob, s.ledger, s.site, s.config, made.mint, FIRST, { approved: reviewOrder(made.mint, 'buy', FIRST, await s.site.quote(made.mint, 'buy', FIRST), await s.ledger.slot(), 300, 750n) });
     await s.seen('order_of_bob', order.signature);
     keep('order_of_bob', 'bob', order);
     const filled = fill(state, BPS, 'buy', FIRST, order.terms.limit);
@@ -173,7 +173,7 @@ describe.skipIf(!ALL)('a market that completes its curve, on a ledger', () => {
     const own = await estimated(s, launched.mint, 'buy', LARGE);
     expect([own.graduates, own.change > 0n, own.change < LARGE]).toEqual([true, true, true]);
     const lamports = await s.ledger.balance(carol.address);
-    const order = await buy(carol, s.ledger, s.site, s.config, launched.mint, LARGE, { toleranceBps: 300, goodForSlots: 750n }).catch((error: unknown) => {
+    const order = await buy(carol, s.ledger, s.site, s.config, launched.mint, LARGE, { approved: reviewOrder(launched.mint, 'buy', LARGE, await s.site.quote(launched.mint, 'buy', LARGE), await s.ledger.slot(), 300, 750n) }).catch((error: unknown) => {
       throw new Error(`the purchase that completes the curve did not get through: ${told(error)}`);
     });
     await s.seen('order_that_completes_the_curve', order.signature);
@@ -212,7 +212,7 @@ describe.skipIf(!ALL)('a market that completes its curve, on a ledger', () => {
     // A purchase: in a pool nothing completes, and nothing comes back.
     const own = await estimated(s, launched.mint, 'buy', IN_THE_POOL);
     expect([own.graduates, own.change]).toEqual([false, 0n]);
-    const order = await buy(bob, s.ledger, s.site, s.config, launched.mint, IN_THE_POOL, { toleranceBps: 300, goodForSlots: 750n });
+    const order = await buy(bob, s.ledger, s.site, s.config, launched.mint, IN_THE_POOL, { approved: reviewOrder(launched.mint, 'buy', IN_THE_POOL, await s.site.quote(launched.mint, 'buy', IN_THE_POOL), await s.ledger.slot(), 300, 750n) });
     await s.seen('order_in_the_pool', order.signature);
     keep('order_in_the_pool', 'bob', order);
     const bought = fill(state, BPS, 'buy', IN_THE_POOL, order.terms.limit);
@@ -231,7 +231,7 @@ describe.skipIf(!ALL)('a market that completes its curve, on a ledger', () => {
     if (!note) return;
     const amount = note.amount / 2n;
     const estimate = await estimated(s, launched.mint, 'sell', amount);
-    const sale = await sell(bob, s.ledger, s.site, s.config, launched.mint, note, amount, { toleranceBps: 300, goodForSlots: 750n }, s.spend()).catch((error: unknown) => {
+    const sale = await sell(bob, s.ledger, s.site, s.config, launched.mint, note, amount, { approved: reviewOrder(launched.mint, 'sell', amount, await s.site.quote(launched.mint, 'sell', amount), await s.ledger.slot(), 300, 750n) }, s.spend()).catch((error: unknown) => {
       throw new Error(`the sale did not get through: ${told(error)}`);
     });
     await s.seen('sale_in_the_pool', sale.signature);

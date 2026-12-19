@@ -8,9 +8,33 @@ The local validator finalized 25 synthetic transactions, including three
 expected rejections. The worker recovered the original sell without sending
 another transaction. Independent ledger review remains open.
 
-**Staging.** The [Render monitor](../deployments/settlement/README.md) passed
-exclusive locking and scratch I/O. The production guard rejected its managed
-subdirectory. Settlement stays disconnected.
+**Order review.** The wallet pins the quoted amounts, fee, change, price limit
+and expiry to the selected mint and side. Buyers see the final terms before
+signing. A changed quote needs a new review. The same check applies to both
+shielded order paths in the client. Private orders remain closed.
+
+**Relay capacity.** The launchpad now reserves input capacity before buffering
+requests to the Rings endpoint. The four ring envelopes have local transport
+tests. The relay limits proof jobs per client and accounts for individual
+RPC operations in each batch. These limits apply to one process. They reset
+on restart. Keep separate spending limits with the provider.
+
+**Staging.** The [Render monitor](../deployments/settlement/README.md) created
+a synthetic record at 18:27:28 UTC on `f546d38`. After a second deployment,
+`ac2f840` reopened it at 18:36:42 UTC and matched the pre-recorded digest.
+Both deployments reported a rejection by the production storage guard.
+The [dedicated volume kit](../ops/settlement/HOST_VOLUME.md) passed a separate
+[clean ext4 remount and disk-full test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654248/job/155894327817)
+on disposable storage. A real production host still needs qualification.
+
+**Hosted prover.** [Encrypted catalog and health checks](HOSTED_ROUTES.md)
+found all four files on SDK 0.9 and none on SDK 0.10. Neither service returned
+a served circuit list. The [local reader tests](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654248/job/155894328095)
+repeated all seven fresh proofs and six cross-version checks. The
+[validator run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654333/job/155894327770)
+rebuilt the same worker and fixture binaries as the 0944461 rehearsal and
+repeated the 15-transaction deposit control. Hosted delivery and independent
+review are outstanding.
 
 **Worker candidate and live terminal.** The [Recovery tab](https://privacycash.fun/ghost-amm#recovery)
 compares the operator's interrupted sell with a separate withheld deposit control.
