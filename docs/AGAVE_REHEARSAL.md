@@ -1,4 +1,9 @@
-# GHOST on three isolated Agave ledgers
+# GHOST on isolated Agave ledgers
+
+**19 December 2026 · The operator reported a successful synthetic opening.**
+Both deployed images matched on a fresh local validator. The [opening build](https://github.com/sicutdeusvult/ghost-amm/tree/58f3e81cf9b657315ebd3f539f9f3b6e3856fee1/tools/proof-review) finalized 15 transactions with 11 successes and four expected rejections. An empty proof rolled back at slot 101 with code 7435. The valid opening reached version 1 at slot 102 using 345,115 compute units. That run stopped before fills. The gnark version warning remains open. Release remains **BLOCKED**.
+
+## Earlier public controls
 
 **18 December 2026 · ECHO was created and funded locally. It did not open.** No market or transaction was submitted to mainnet. Production settlement and independent review remain outstanding.
 
@@ -51,7 +56,7 @@ python3 -B tools/svm/check_handoff.py --fixtures tools/svm/fixtures/agave --pool
 
 Run the [offline inventory](RELEASE_INPUTS.md) against the original operator release inputs. Verify the complete setup and public platform identity independently. Complete opening, buy and sell fills, graduation, both fee claims, expiry, full refunds, interrupted delivery, service restart and withdrawal on one continuous validator history with the proposed service and both proof systems. Verify the actual prover and indexer endpoints. Keep [admission closed](AUDIT_SCOPE.md#release-decision) until the external review, operational controls and governance decision are in place.
 
-## ECHO opening with both proofs
+## ECHO on a single ledger
 
 The operator reported a successful offline V70 run with 8 fresh market proofs,
 3 fresh refund proofs, 13 new SPR proofs and 3 archived client proofs. Both
@@ -59,8 +64,7 @@ sets of synthetic statements matched. The verifier rejected 11 wrong keys
 and 11 changed transaction hashes. These are separate examples, including
 alternative histories. They do not form a trading ledger.
 
-The [opening rehearsal](../tools/proof-review/echo.py) generates just the
-opening again. The previous proof check discarded the serialized pool transfer.
+The [continuous rehearsal](../tools/proof-review/echo.py) creates a new ledger on every run. It generates a new opening and carries its reserve notes into the buy and sell.
 Here the Rust service functions scan the two creation deposits, construct the
 spend for **one** tree update with **two** leaves, recover the next reserve
 checkpoint, and serialize a fresh SPR transfer. The GHOST proof must match the
@@ -75,12 +79,28 @@ attempt deliberately lacks the GHOST proof. Error 7435 must leave the tree,
 spend records, market and custody unchanged. Public CI ends there, with 14
 finalized receipts and market version zero. It has no V70 proving projects.
 
-Only the operator test then delivers both proofs for the same transfer. Success
-requires 15 finalized receipts, including four expected rejections. It checks
-the transition to version one, the full updated account, four leaves at the
-expected root, both spend records and unchanged public custody. A result of
-`opening_accepted=true` applies only to this synthetic ledger. It cannot
-establish fills, refund execution or production readiness.
+Both modes recover the outputs in Rust, check all six SPR proofs locally and
+check the encoded instructions and account permissions before the opening.
+Only the operator test can supply the four V70 application proofs. It must
+also pass every on-ledger check below. These are **expected results**.
+
+| Step | Check | Market version | Root index | Leaves |
+| --- | --- | ---: | ---: | ---: |
+| Open | Spend the two creation notes | 1 | 2 | 4 |
+| Deposit | Add 400,000,000 synthetic lamports to custody | 1 | 3 | 5 |
+| Buy | Recover 12,779,853,379,885 ECHO base units | 2 | 4 | 8 |
+| Place sell | Spend the entire recovered ECHO note | 2 | 5 | 9 |
+| Sell | Recover 376,359,999 shielded lamports | 3 | 6 | 12 |
+| Place expiring buy | Spend those proceeds at an unfillable limit | 3 | 7 | 13 |
+| Attempt early refund | Require error 7442 and unchanged state | 3 | 7 | 13 |
+| Refund | Recover all 376,359,999 lamports from slot 241 onward | 3 | 8 | 14 |
+
+Success requires 22 unique finalized receipts including five expected
+rejections, 11 distinct spend records, two fills and one refund. The final
+SOL reserve note holds 23,640,002 lamports including fees, one lamport of
+curve rounding and one initial dust lamport. Public custody must stay
+unchanged after the buy deposit. The refund returns a shielded note. This
+test does not withdraw funds or run a long-lived settlement service.
 
 ### Operator invocation
 
@@ -155,11 +175,14 @@ synthetic test. Review the run and its exact source revision. Download
 `ghost-echo-linux-x86_64.zip` from that run without unpacking it. Use the
 `ECHO_EXECUTABLE_SHA256` value printed by that successful job for the inner
 file. The archive digest is separate. The runner requires both arguments,
-checks the executable before use and stops on a mismatch. The same pinned
+checks the executable before use and stops on a mismatch. Use the job's
+`ECHO_STATEMENTS_SHA256` to check the four concatenated public inputs
+independently of the randomized proof bytes. The same pinned
 local Agave, Xark, SPR, V70 and application checks still run.
 
 ```bash
 /usr/bin/python3 -I -B -u tools/proof-review/echo.py --assets "$work/public" \
+  --statements-sha256 "$ECHO_STATEMENTS_SHA256" \
   --harness-zip "$ARCHIVE" --harness-sha256 "$ECHO_EXECUTABLE_SHA256" \
   --v70 "$V70" --v62a "$V62A" --search "$SPR_SEARCH"
 ```

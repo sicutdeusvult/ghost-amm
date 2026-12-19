@@ -43,19 +43,80 @@ class FreshChecks(unittest.TestCase):
         for i, code in ((1, 7003), (11, 1), (12, 1), (13, 7435)):
             rows[i]['code'] = code
         rows[-1]['label'] = 'Reject empty ECHO proof'
+        rows[-1]['slot'] = 101
         report = dict(finalized=14, transactions=rows)
         self.assertFalse(echo.verdict(report, True)['opening_accepted'])
         with self.assertRaises(SystemExit):
             echo.verdict(report, False)
         rows.append(dict(signature='14', code=None, slot=102, label='Open ECHO', units=300_000))
         report['finalized'] = 15
+        with self.assertRaises(SystemExit):
+            echo.verdict(report, False)
+        for label, slot, code in [('Deposit ECHO buy', 103, None), ('Fill ECHO buy', 141, None),
+                                  ('Place ECHO sell', 142, None), ('Fill ECHO sell', 181, None),
+                                  ('Place expiring ECHO buy', 182, None), ('Reject early ECHO refund', 183, 7442),
+                                  ('Refund ECHO buy', 242, None)]:
+            rows.append(dict(signature=str(len(rows)), code=code, slot=slot, label=label, units=100_000))
+        report['finalized'] = 22
         result = echo.verdict(report, False)
-        self.assertEqual((result['market_version'], result['release']), (1, 'BLOCKED'))
-        for key, value in [('signature', '12'), ('slot', 133), ('code', 7435), ('units', 0)]:
-            with patch.dict(rows[-1], {key: value}), self.assertRaises(SystemExit):
+        self.assertEqual((result['market_version'], result['fills'], result['release']), (3, 2, 'BLOCKED'))
+        self.assertTrue(result['early_refund_rollback'] and result['refund_accepted'])
+        for i, key, value in [(14, 'signature', '12'), (14, 'slot', 133), (14, 'code', 7435),
+                              (15, 'slot', 102), (16, 'units', 500001), (17, 'label', 'Wrong'),
+                              (18, 'slot', 179), (19, 'code', 7442), (20, 'code', None),
+                              (20, 'slot', 241), (21, 'units', 0), (21, 'slot', 240)]:
+            with self.subTest(i=i, key=key), patch.dict(rows[i], {key: value}), self.assertRaises(SystemExit):
                 echo.verdict(report, False)
         with patch.dict(rows[13], {'code': None}), self.assertRaises(SystemExit):
             echo.verdict(report, False)
+
+    @patch('builtins.print')
+    def test_roundtrip_handoff(self, _print):
+        stage, work, out = (self.root / p for p in ('stage', 'work', 'out'))
+        out.mkdir()
+        fields = [bytes([i + 1]) * (192 if i == 3 else 1056) for i in range(4)]
+        for i, raw in enumerate(fields):
+            src = work / str(i)
+            src.mkdir(parents=True)
+            (src / 'expected.le').write_bytes(raw)
+            (src / 'synthetic.json').write_text('private')
+            for name in (echo.SIZES if i == 0 else echo.TRADE_FILES):
+                length = echo.SIZES[name] if i == 0 else (238 if name.endswith('accounts') else 32)
+                (src / name).write_bytes(bytes(length))
+        digest = hashlib.sha256(b''.join(fields)).hexdigest()
+        with patch.object(echo, 'STATEMENT', hashlib.sha256(fields[0]).hexdigest()), \
+                patch.object(echo.f, 'xark') as tool:
+            echo.export_cases(stage, work, out, True)
+            tool.assert_not_called()
+            self.assertFalse(list(out.rglob('synthetic.json')))
+            echo.check_statements(out, True, digest)
+            with self.assertRaises(SystemExit):
+                echo.check_statements(out, False, digest)
+            with self.assertRaises(SystemExit):
+                echo.check_statements(out, True, '0' * 64)
+            (out / '2/wire').write_bytes(bytes(256) + fields[1])
+            with self.assertRaises(SystemExit):
+                echo.check_statements(out, True, digest)
+            (work / '3/order_root').write_bytes(bytes(31))
+            second = self.root / 'second'
+            second.mkdir()
+            with self.assertRaises(SystemExit):
+                echo.export_cases(stage, work, second, True)
+            (work / '3/order_root').write_bytes(bytes(32))
+            vk = stage / 'deployments/mainnet/verifier'
+            vk.mkdir(parents=True)
+            for name, length in [('market', 2624), ('refund', 896)]:
+                (vk / (name + '.verifying_key.solana.bin')).write_bytes(bytes(length))
+            def proof(tool, project, src, code, expected):
+                self.assertEqual(project.name, 'refund' if code == 'r' else 'market')
+                return bytes(896 if code == 'r' else 2624), bytes([1]) * 256 + expected
+            third = self.root / 'third'
+            third.mkdir()
+            with patch.object(echo.f, 'prove_one', side_effect=proof) as prover:
+                echo.export_cases(stage, work, third, False)
+                self.assertEqual([x.args[3] for x in prover.call_args_list], list('mmmr'))
+                echo.check_statements(third, False, digest)
+                self.assertFalse(list(third.rglob('synthetic.json')))
 
     def test_echo_public_sources_and_isolation(self):
         stage = self.root / 'stage'

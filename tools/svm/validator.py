@@ -254,8 +254,8 @@ class Run(vm.Trial):
         if v1:
             if len(instructions) == 2 and instructions[0].data[0] == 4:
                 units = 260_000
-            if len(instructions) == 1 and instructions[0].program_id == vm.GHOST and instructions[0].data[:1] == bytes([24]):
-                units = 500_000
+            if len(instructions) == 1 and instructions[0].program_id == vm.GHOST:
+                units = {b'\x18': 500_000, b'\x19': 350_000}.get(instructions[0].data[:1], units)
             config = TransactionConfig(compute_unit_limit=units, loaded_accounts_data_size_limit=64 * 1024 * 1024,
                                        priority_fee=units // 1000)
             msg = MessageV1.try_compile(signer.pubkey(), instructions, block, config)

@@ -1,9 +1,10 @@
-"""One disposable ECHO opening. Proofs and validator have separate private networks."""
+"""One disposable ECHO opening, buy, sell and refund. All funds are synthetic."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import socket
@@ -18,12 +19,14 @@ sys.path.insert(0, str(HERE))
 import fresh as f
 from fresh import checked, need, plain, read_exact
 
-OPENING = '8ad5276f881a5952f6771bfb9cafb19b38d2e16b96a4ddeb10844fc3ef990921'
+OPENING = '2e838f04ec70155a5a9f52626e21fde1235592aa8556ce68d763c4d5efc556df'
 STATEMENT = '822117e327fda5005472365a22b894dff6aec9bf8aff25264a3db67267a29b03'
 POOL = '1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4'
 GHOST = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
 SIZES = dict(host_data=1431, host_accounts=340, transfer=741, nullifiers=64, postroot=32, preroot=32)
 MAX_HARNESS = 96 * 1024 * 1024
+CASES = ('opening', 'buy', 'sell', 'refund')
+TRADE_FILES = ('order_accounts', 'order_data', 'order_root', 'host_accounts', 'host_data', 'postroot')
 
 
 def install_harness(archive, sha256, target):
@@ -103,60 +106,122 @@ def rust_opening(stage, tmp):
     env = dict(f.ENV, GHOST_FIXTURE_CREATION=str(stage / 'tools/svm/fixtures/creation.json'),
                GHOST_FIXTURE_CONSTANTS=str(stage / 'deployments/mainnet/constants.json'),
                GHOST_SYNTHETIC_TMP=str(work))
-    f.run([stage / 'fresh', '--ignored', '--test-threads=1', '--exact', 'echo_opening'],
-          env, b'test result: ok. 1 passed', 'ECHO Rust opening failed.')
+    result = subprocess.run([stage / 'fresh', '--ignored', '--test-threads=1', '--exact', 'echo_opening'],
+                            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=600)
+    if result.returncode or b'test result: ok. 1 passed' not in result.stdout:
+        # Restrict the failure report to public fixture locations. No raw proof or witness output.
+        lines = re.findall(rb'\b(opening|core|pool|fresh)\.rs:([0-9]{1,6}):', result.stdout)
+        locations = [name.decode() + '.rs line ' + str(int(line)) for name, line in lines[:3]]
+        raise SystemExit('ECHO Rust rehearsal failed. ' + ', '.join(locations))
     expected = read_exact(work / '0/expected.le', 1056)
     need(hashlib.sha256(expected).hexdigest() == STATEMENT, 'Unrecognized opening statement.')
-    print('ECHO statement, deposit commitments and recovered reserves matched.', flush=True)
+    need({p.name for p in work.iterdir()} == {'0', '1', '2', '3'},
+         'Expected the round-trip executable with four ECHO cases.')
+    print('ECHO opening, both fills and full refund matched the synthetic amounts in Rust.', flush=True)
     return expected
+
+
+def export_cases(stage, work, out, control):
+    """Keep witnesses local. Only pass allowlisted public instructions to the validator."""
+    tool = None if control else f.xark(stage)
+    for i, label in enumerate(CASES):
+        src = work / str(i)
+        dst = out if i == 0 else out / str(i)
+        code, name, size, key_size = ('r', 'refund', 192, 896) if i == 3 else ('m', 'market', 1056, 2624)
+        expected = read_exact(src / 'expected.le', size)
+        if control:
+            wire = bytes(256) + expected
+        else:
+            print('Generating and verifying V70 proof for ECHO ' + label + '.', flush=True)
+            vk, wire = f.prove_one(tool, stage / 'projects' / name, src, code, expected)
+            key = stage / f'deployments/mainnet/verifier/{name}.verifying_key.solana.bin'
+            need(vk == read_exact(key, key_size), 'Wrong GHOST verifier for ' + label + '.')
+        if i == 0:
+            for filename, length in SIZES.items():
+                (dst / filename).write_bytes(read_exact(src / filename, length))
+        else:
+            dst.mkdir(mode=0o700)
+            for filename in TRADE_FILES:
+                path = src / filename
+                length = plain(path).stat().st_size
+                if filename.endswith('root'):
+                    need(length == 32, 'Wrong tree root size.')
+                elif filename.endswith('accounts'):
+                    need(0 < length <= 34 * 16 and length % 34 == 0, 'Wrong account list size.')
+                else:
+                    need(0 < length <= 2482, 'Unexpected ECHO instruction size.')
+                (dst / filename).write_bytes(read_exact(path, length))
+        (dst / 'wire').write_bytes(wire)
+
+
+def check_statements(handoff, control, expected=None):
+    """Compare only public inputs. Proof bytes may vary between runs."""
+    digest = hashlib.sha256()
+    for i in range(len(CASES)):
+        directory = handoff if i == 0 else handoff / str(i)
+        wire = read_exact(directory / 'wire', 256 + (192 if i == 3 else 1056))
+        need((wire[:256] == bytes(256)) == control, 'Wrong ECHO proof mode.')
+        if i == 0:
+            need(hashlib.sha256(wire[256:]).hexdigest() == STATEMENT, 'Wrong ECHO opening statement.')
+        digest.update(wire[256:])
+    value = digest.hexdigest()
+    need(expected is None or value == expected, 'ECHO public statements differ from the reviewed build.')
+    print('ECHO_STATEMENTS_SHA256=' + value, flush=True)
 
 
 def prove(control):
     need({name for _, name in socket.if_nameindex()} == {'lo'} and not Path('/mnt/c').exists(),
          'Private loopback unavailable.')
     stage, tmp, out = Path('/stage'), Path('/tmp'), Path('/out')
-    work = tmp / 'echo/0'
+    work = tmp / 'echo'
     if control:
         # CI has no operator projects. The validator must reject an empty application proof.
         warning = f.generate(rust_opening)
-        expected = read_exact(work / 'expected.le', 1056)
+        expected = read_exact(work / '0/expected.le', 1056)
         need(expected == read_exact(tmp / 'sdk_order_handoff/0/expected.le', 1056),
              'The two opening statements differ.')
-        wire = bytes(256) + expected
     else:
         gate = runpy.run_path(str(stage / 'tools/v68a_local.py'))
         helper = runpy.run_path(str(stage / 'tools/prover_smoke.py'))
         audit = runpy.run_path(str(stage / 'spr/check.py'))
         with gate['active_prover'](stage / 'spr', audit, helper) as warning:
-            expected = rust_opening(stage, tmp)
-        print('Generating the V70 market proof for this opening.', flush=True)
-        vk, wire = f.prove_one(f.xark(stage), stage / 'projects/market', work, 'm', expected)
-        need(vk == read_exact(stage / 'deployments/mainnet/verifier/market.verifying_key.solana.bin', 2624),
-             'Wrong GHOST verifier.')
-    # The witness stays in private tmpfs. The next process never mounts the prover or projects.
-    for name, size in SIZES.items():
-        (out / name).write_bytes(read_exact(work / name, size))
-    (out / 'wire').write_bytes(wire)
+            rust_opening(stage, tmp)
+    export_cases(stage, work, out, control)
     (out / 'warning').write_bytes(b'1' if warning else b'0')
 
 
 def verdict(report, control):
     rows = report['transactions']
-    n = 14 if control else 15
+    n = 14 if control else 22
     need(len(rows) == report['finalized'] == n and len({r['signature'] for r in rows}) == n,
          'Incomplete ECHO receipts.')
-    need([r['code'] for r in rows if r['code'] is not None] == [7003, 1, 1, 7435],
+    need([r['code'] for r in rows[:14] if r['code'] is not None] == [7003, 1, 1, 7435],
          'Unexpected ECHO rejections.')
     rejected = rows[13]
     need(rejected['label'] == 'Reject empty ECHO proof' and rejected['code'] == 7435,
          'Missing opening rollback.')
     if not control:
-        row = rows[-1]
-        need(row['label'] == 'Open ECHO' and row['code'] is None and 100 <= row['slot'] <= 132
-             and 0 < row['units'] <= 500_000, 'Missing finalized ECHO opening.')
+        checks = (
+            ('Open ECHO', None, 100, 132, 500_000),
+            ('Deposit ECHO buy', None, 100, 172, 200_000),
+            ('Fill ECHO buy', None, 140, 172, 500_000),
+            ('Place ECHO sell', None, 140, 212, 280_000),
+            ('Fill ECHO sell', None, 180, 212, 500_000),
+            ('Place expiring ECHO buy', None, 180, 240, 280_000),
+            ('Reject early ECHO refund', 7442, 180, 240, 350_000),
+            ('Refund ECHO buy', None, 241, 9000, 350_000),
+        )
+        previous = rejected['slot']
+        for row, (label, code, first, last, budget) in zip(rows[14:], checks, strict=True):
+            need(row['label'] == label and row['code'] == code and first <= row['slot'] <= last
+                 and previous < row['slot'] and 0 < row['units'] <= budget,
+                 'Missing or invalid finalized receipt for ' + label + '.')
+            previous = row['slot']
     return dict(validator_executed=True, synthetic=True, finalized=n, empty_proof_rollback=True,
-                market_version=0 if control else 1, opening_accepted=not control,
-                fills_tested=False, release='BLOCKED')
+                market_version=0 if control else 3, opening_accepted=not control,
+                fills_tested=not control, fills=0 if control else 2, early_refund_rollback=not control,
+                refund_accepted=not control, release='BLOCKED')
 
 
 def validate(control, startup_only=False):
@@ -210,11 +275,12 @@ def ledger_step(runtime, control, handoff=None):
         isolated(mounts, '/runtime/echo.py', 'startup' if handoff is None else 'validate', control)
 
 
-def execute(stage, runtime, control):
+def execute(stage, runtime, control, expected=None):
     handoff = stage.parent / 'handoff'
     handoff.mkdir(mode=0o700)
     proof = ['--ro-bind', stage, '/stage', '--bind', handoff, '/out']
     isolated(proof, '/stage/echo.py', 'prove', control)
+    check_statements(handoff, control, expected)
     ledger_step(runtime, control, handoff)
 
 
@@ -223,12 +289,13 @@ def main():
     parser.add_argument('--startup-only', action='store_true', help='Check Agave and both images without proving')
     parser.add_argument('--harness-zip', type=Path, help='Original ECHO Linux x86-64 artifact ZIP from reviewed CI')
     parser.add_argument('--harness-sha256', help='Pinned SHA-256 of fresh from that job, independent of the ZIP')
+    parser.add_argument('--statements-sha256', help='Compare all four ECHO public statements with a reviewed run')
     for name in ('assets', 'v70', 'v62a', 'search'):
         parser.add_argument('--' + name, type=Path, required=name in ('assets', 'v62a'))
     args = parser.parse_args()
     if (args.harness_zip is None) != (args.harness_sha256 is None):
         parser.error('Supply --harness-zip and --harness-sha256 together')
-    if args.startup_only and args.harness_zip is not None:
+    if args.startup_only and (args.harness_zip is not None or args.statements_sha256 is not None):
         parser.error('Startup-only does not run a Rust test')
     if not args.startup_only and not (args.v70 and args.search):
         parser.error('Full rehearsal requires --v70 and --search')
@@ -260,7 +327,7 @@ def main():
             print('Building ECHO test offline.', flush=True)
             f.compile_host(stage, source.parent / 'cargo/registry', session / 'build')
         f.stage_spr(stage, search)
-        execute(stage, runtime, False)
+        execute(stage, runtime, False, args.statements_sha256)
 
 
 if __name__ == '__main__':

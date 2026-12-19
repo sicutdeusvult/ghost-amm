@@ -91,6 +91,106 @@ class EchoTest(unittest.TestCase):
             with self.assertRaises(vm.CheckFailed):
                 o.successor(self.state, self.fields, slot)
 
+    def roundtrip(self):
+        def packed(keys):
+            return b''.join(bytes(a.pubkey) + bytes([a.is_signer, a.is_writable]) for a in keys)
+
+        def transfer(cursor, n, fields=None):
+            hidden = fields is None
+            data = vm.le(1_900_000_000) + bytes(52) + bytes([n])
+            for i in range(n):
+                output = fields[17+i][::-1] if n == 3 and i < 2 else bytes([45]) * 32
+                size = 149 if hidden else 121
+                data += output + bytes(33) + bytes([1]) + vm.le(size, 2) + bytes(size)
+            txid = bytes(32) if hidden else fields[19 if n == 3 else 4][::-1]
+            data += bytes(1) + txid + bytes([3 if hidden else 1, 0, n, n+1, 3])
+            data += bytes(97 if hidden else 0) + bytes(192) + bytes([n])
+            keys = []
+            for i in range(n):
+                nullifier = bytes([cursor * 10 + i]) * 32
+                data += nullifier + bytes(1)
+                keys.append(vm.rw(vm.pool_pda(b'nullifier', bytes(vm.TREE), nullifier)))
+            return data + bytes([1, cursor, 0, 0, 0]), keys
+
+        (self.folder / 'preroot').write_bytes(vm.le(1, 32))
+        (self.folder / 'postroot').write_bytes(vm.le(2, 32))
+        pool = [vm.sign(vm.USER), vm.rw(vm.TREE), vm.ro(vm.POOL), vm.ro(vm.SYSTEM), vm.ro(vm.RING), vm.rw(vm.TREE)]
+        previous = self.fields
+        for i in (1, 2, 3):
+            d = self.folder / str(i)
+            d.mkdir()
+            (d / 'order_root').write_bytes(vm.le(2*i+1, 32))
+            (d / 'postroot').write_bytes(vm.le(2*i+2, 32))
+            if i == 1:
+                order = bytes([2, 18, 1, 0, 1, 0]) + bytes(64) + vm.le(400_000_000)
+                order += vm.le(1, 32) + bytes(49) + vm.le(156, 2) + bytes(156)
+                keys = [pool[1], pool[0], pool[4], pool[2], pool[3], vm.rw(vm.CUSTODY)]
+            else:
+                body, spends = transfer(2*i, 1)
+                order, keys = bytes([3, 19]) + body, pool + spends
+            (d / 'order_data').write_bytes(order)
+            (d / 'order_accounts').write_bytes(packed(keys))
+            if i < 3:
+                fields = [vm.le(50*i+j, 32) for j in range(33)]
+                fields[:9] = previous[:8] + [previous[9]]
+                fields[10:15] = [vm.le(k, 32) for k in (0, 0, i, 100+40*i, 132+40*i)]
+                fields[15:17] = previous[17:19]
+                fields[20] = previous[21]
+                head = bytes([24]) + fields[9] + bytes(1) + fields[13][:8] + fields[14][:8] + b''.join(fields[21:])
+                previous = fields
+            else:
+                fields = previous[:2] + [previous[4], vm.le(241, 32), vm.le(40, 32), vm.le(41, 32)]
+                head = bytes([25]) + bytes(vm.MINT) + vm.le(241) + fields[5]
+            tx, spends = transfer(2*i+1, 3 if i < 3 else 1, fields)
+            keys = ([vm.rw(vm.MARKET)] if i < 3 else []) + pool + spends + [vm.ro(vm.MARKET)]
+            (d / 'wire').write_bytes(bytes([7]) * 256 + b''.join(fields))
+            (d / 'host_data').write_bytes(head + bytes(256) + tx)
+            (d / 'host_accounts').write_bytes(packed(keys))
+
+    def test_roundtrip_preflight(self):
+        self.roundtrip()
+        args = (self.folder, vm.MARKET, vm.MINT, self.fields)
+        legs = o.check_roundtrip(*args, False)
+        self.assertEqual([len(s.spends) for s in legs], [3, 3, 1])
+        self.assertEqual([s.settlement.data[0] for s in legs], [24, 24, 25])
+        self.assertEqual([s.order.data[0] for s in legs], [2, 3, 3])
+        self.assertEqual(legs[2].settlement.data[73:329], bytes([7])*256)
+        with self.assertRaises(vm.CheckFailed):
+            o.check_roundtrip(*args, True)
+        for path, pos in [('1/order_data', 70), ('1/order_accounts', 32), ('1/host_data', 434),
+                          ('2/wire', 256+8*32), ('2/wire', 256+20*32), ('2/order_data', -4),
+                          ('2/host_data', -4), ('2/host_accounts', 33), ('3/host_data', 33),
+                          ('3/wire', 256), ('3/order_data', -39), ('3/postroot', 0)]:
+            p = self.folder / path
+            original = p.read_bytes()
+            data = bytearray(original)
+            data[pos] ^= 1 if path != '3/postroot' else 8
+            p.write_bytes(data)
+            with self.subTest(path=path, pos=pos), self.assertRaises(vm.CheckFailed):
+                o.check_roundtrip(*args, False)
+            p.write_bytes(original)
+        for i in range(1, 4):
+            p = self.folder / str(i) / 'wire'
+            p.write_bytes(bytes(256) + p.read_bytes()[256:])
+        self.assertEqual(len(o.check_roundtrip(*args, True)), 3)
+        with self.assertRaises(vm.CheckFailed):
+            o.check_roundtrip(*args, False)
+
+    def test_both_fills_preserve_opening(self):
+        self.roundtrip()
+        legs = o.check_roundtrip(self.folder, vm.MARKET, vm.MINT, self.fields, False)
+        before = o.successor(self.state, self.fields, 102)
+        for first, leg, version in [(140, legs[0], 2), (180, legs[1], 3)]:
+            for slot in (first-1, first+33):
+                with self.assertRaises(vm.CheckFailed):
+                    o.fill_successor(before, leg.fields, slot)
+            after = o.fill_successor(before, leg.fields, first+32)
+            self.assertEqual(after[264:280], vm.le(version) + bytes(8))
+            self.assertEqual(after[664:688], vm.le(first+32) + vm.le(77) + vm.le(102))
+            with self.assertRaises(vm.CheckFailed):
+                o.fill_successor(after, leg.fields, first+32)
+            before = after
+
 
 if __name__ == '__main__':
     unittest.main()
