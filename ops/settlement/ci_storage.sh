@@ -37,7 +37,7 @@ cleanup() {
     if [[ -d $mnt ]]; then
         rmdir -- "$mnt" 2>/dev/null || fail 'Scratch mount point still in use.'
     fi
-    rm -f -- "$disk" "$tmp/report" "$tmp/contender"
+    rm -f -- "$disk" "$tmp/report" "$tmp/contender" "$tmp/receipt" "$tmp/prepare" "$tmp/verified"
     rmdir -- "$tmp"
     exit "$rc"
 }
@@ -66,6 +66,13 @@ mkdir -- "$base" "$work"
 printf '%s\n' "$id_hex" >"$base/volume-id"
 sync -f "$mnt"
 args=(--mount "$mnt" --volume-id "$id_hex" --min-free-bytes 1048576)
+
+remount_image() {
+    sudo -n /usr/bin/umount -- "$mnt"
+    ! mountpoint -q -- "$mnt" || fail 'Scratch image did not detach.'
+    sudo -n /usr/bin/mount -t ext4 -o loop,nosuid,nodev,noexec,rw -- "$disk" "$mnt"
+    mountpoint -q -- "$mnt" && [[ -O $mnt ]] || fail 'Scratch image failed remount verification.'
+}
 
 start_monitor() {
     # Truncate synchronously so a new monitor cannot inherit the prior READY.
@@ -100,8 +107,28 @@ expect_exit() {
 }
 
 /usr/bin/python3 -I -B "$here/test_qualify_volume.py"
+/usr/bin/python3 -I -B "$here/test_host_volume.py"
 /usr/bin/python3 -I -B "$here/qualify_volume.py" "${args[@]}"
 echo 'Independent lock contention and sync/rename/readback after child exit passed on disposable ext4.'
+
+host=(/usr/bin/python3 -I -B "$here/host_volume.py")
+drill=("${args[@]}" --receipt "$tmp/receipt" --expect remount)
+"${host[@]}" prepare "${drill[@]}" >"$tmp/prepare"
+hash=$(/usr/bin/python3 -I -B -c 'import json,sys; print(json.load(sys.stdin)["receipt_sha256"])' <"$tmp/prepare")
+[[ $hash =~ ^[0-9a-f]{64}$ && $(sha256sum -- "$tmp/receipt" | cut -d' ' -f1) == "$hash" ]] ||
+    fail 'Unexpected independent receipt hash.'
+check=("${host[@]}" verify "${drill[@]}" --receipt-sha256 "$hash")
+rc=0
+"${check[@]}" >"$tmp/contender" || rc=$?
+[[ $rc == 2 ]] && grep -Fq '"result": "mount_unchanged"' "$tmp/contender" ||
+    fail 'Host check did not refuse verification before detach.'
+remount_image
+"${check[@]}" >"$tmp/verified"
+grep -Fq '"result": "same_boot_remount_readback_passed"' "$tmp/verified" &&
+    grep -Fq '"release": "BLOCKED"' "$tmp/verified" &&
+    grep -Fq '"boot_changed": false' "$tmp/verified" ||
+    fail 'Unexpected host readback result.'
+echo 'Independent receipt passed only after clean same-boot remount of disposable ext4.'
 
 start_monitor initial
 rc=0
@@ -123,10 +150,8 @@ inventory() {
     sha256sum -- "$base/volume-id" "$work/"{record.bin,journal.tsv,addresses.txt,claims.txt}
 }
 before=$(inventory)
-sudo -n /usr/bin/umount -- "$mnt"
-! mountpoint -q -- "$mnt" || fail 'Scratch image did not detach.'
-sudo -n /usr/bin/mount -t ext4 -o loop,nosuid,nodev,noexec,rw -- "$disk" "$mnt"
-mountpoint -q -- "$mnt" && [[ -O $mnt && $(inventory) == "$before" ]] ||
+remount_image
+[[ $(inventory) == "$before" ]] ||
     fail 'Scratch image readback failed after remount.'
 echo 'Volume identity and four synthetic state files matched after clean remount.'
 

@@ -1,0 +1,188 @@
+{
+  "scope": "Read-only observation. No proofs requested.",
+  "chain": {
+    "activated": false,
+    "authority_rail": false,
+    "checked_at": 1797704403,
+    "error": null,
+    "healthy": true,
+    "paused": false,
+    "profile": "mainnet-482586541",
+    "providers": {
+      "api.mainnet-beta.solana.com": {
+        "block_time": 1797704397,
+        "head": 483499556,
+        "slot": 483499577
+      },
+      "solana-rpc.publicnode.com": {
+        "block_time": 1797704397,
+        "head": 483499554,
+        "slot": 483499576
+      }
+    },
+    "release": "BLOCKED",
+    "release_authorized": false,
+    "schema": 1,
+    "state": "pending"
+  },
+  "observations": [
+    {
+      "schema": 1,
+      "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+      "started": 1797704332,
+      "requests": [
+        {
+          "label": "policy",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "attestation",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        },
+        {
+          "label": "catalog",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "runtime",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        }
+      ],
+      "attested": true,
+      "proof_requested": false,
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.9.0-alpha",
+      "wire": "v1",
+      "pcr0": "5d5b9e4c051c99c21c2553419850c36ea2c1889cc406fe5d92f264a2a89b3b65f9cc57df82c47db8d143db74df0cff98",
+      "before": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "entries": 136,
+      "artifacts": {
+        "transfer_eddsa_ring_1_2.key": {
+          "sha256": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+          "size": 89967710
+        },
+        "transfer_ring_1_2.key": {
+          "sha256": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+          "size": 9278456
+        },
+        "transfer_ring_2_4.key": {
+          "sha256": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+          "size": 17437749
+        },
+        "transfer_ring_3_4.key": {
+          "sha256": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd",
+          "size": 25460471
+        }
+      },
+      "runtime": "default_key_loaded",
+      "after": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "finished": 1797704341
+    },
+    {
+      "schema": 1,
+      "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+      "started": 1797704332,
+      "requests": [
+        {
+          "label": "policy",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "attestation",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        },
+        {
+          "label": "catalog",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "runtime",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        }
+      ],
+      "attested": true,
+      "proof_requested": false,
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.10.0-alpha",
+      "wire": "v2",
+      "pcr0": "49ff983826e530f84e32e3388d9ff8edd87651456f652f404f11117e0f142fadf03da6e03dd182a678c4f4a5b625d47a",
+      "before": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "entries": 41,
+      "artifacts": {
+        "transfer_eddsa_ring_1_2.key": null,
+        "transfer_ring_1_2.key": null,
+        "transfer_ring_2_4.key": null,
+        "transfer_ring_3_4.key": null
+      },
+      "runtime": "runtime_missing",
+      "after": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "finished": 1797704341
+    }
+  ]
+}

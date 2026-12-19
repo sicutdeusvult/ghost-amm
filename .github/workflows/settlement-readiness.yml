@@ -5,6 +5,10 @@ on:
     paths:
       - .github/workflows/settlement-readiness.yml
       - ops/settlement/**
+      - deployments/settlement/**
+      - tools/build_storage_kit.py
+      - tools/hosted_routes.py
+      - tools/test_hosted_routes.py
       - docs/evidence/gnark-readers-*.json
       - docs/evidence/gnark-proofs-*.json
       - tools/restore_spr.py
@@ -25,12 +29,30 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --quiet -c docs/review.sha256
+          /usr/bin/python3 -I -B deployments/settlement/test_preflight.py
+          node --check ops/settlement/hosted.mjs
+          /usr/bin/python3 -I -B tools/test_hosted_routes.py
           systemd-analyze verify ops/settlement/ghost-storage.service
           /usr/bin/python3 -I -B ops/settlement/test_guard.py
           /usr/bin/python3 -I -B ops/settlement/test_storage_monitor.py -v 2>&1 | tee "$RUNNER_TEMP/storage-tests"
           if grep -qi skipped "$RUNNER_TEMP/storage-tests"; then exit 1; fi
           /usr/bin/python3 -I -B ops/settlement/test_v70_result.py
           bash ops/settlement/ci_storage.sh
+      - name: Reproduce and exercise the offline host kit outside the checkout
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d "$RUNNER_TEMP/kit.XXXXXXXX")
+          for name in ghost-volume-check duplicate; do
+            python3 -I -B tools/build_storage_kit.py "$out/$name.zip"
+          done
+          cd "$out"
+          cmp ghost-volume-check.zip duplicate.zip
+          python3 -I -B -m zipfile -e ghost-volume-check.zip unpacked
+          cd unpacked
+          sha256sum -c SHA256SUMS
+          python3 -I -B test_guard.py
+          python3 -I -B test_qualify_volume.py
+          python3 -I -B test_host_volume.py
   readers:
     runs-on: ubuntu-24.04
     timeout-minutes: 12

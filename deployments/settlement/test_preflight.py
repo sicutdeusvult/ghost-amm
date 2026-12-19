@@ -202,6 +202,14 @@ class Preflight(unittest.TestCase):
                 sample()
             self.assertEqual(os.listdir(self.mount), [])
 
+    def test_selected_disk_is_already_enrolled(self):
+        self.assertRegex(p.EXPECTED_RECEIPT, "^[0-9a-f]{64}$")
+        disk = os.open(self.mount, p.guard.DIR)
+        self.addCleanup(os.close, disk)
+        with self.assertRaisesRegex(p.guard.Hold, "missing_marker"):
+            p.readback(disk, p.guard.mount_id(disk), p.EXPECTED_RECEIPT, enroll=True)
+        self.assertEqual(os.listdir(self.mount), [])
+
     def test_marker_never_adopts_an_interrupted_or_linked_file(self):
         disk = os.open(self.mount, p.guard.DIR)
         self.addCleanup(os.close, disk)
