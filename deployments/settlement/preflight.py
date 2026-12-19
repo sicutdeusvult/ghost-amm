@@ -1,5 +1,6 @@
 """Render preflight for a separate, disposable disk. No settlement entry point."""
 from contextlib import contextmanager
+import ctypes
 import errno
 import fcntl
 import hashlib
@@ -27,12 +28,16 @@ STAGING_SERVICE = "d8472a827820e97c35ce3ce60a9376a55fc4568e35db6d4074e2d563e2530
 MARKER = ".ghost-synthetic-v1"
 # Disposable service receipt recorded at 2026-12-19T18:27:28Z on f546d38.
 EXPECTED_RECEIPT = "1f42a314d4cc8e7e03d6d03bbc52a531cd765e866a797165755c4deb64e5ec4d"
+CHECKPOINT = ".ghost-synthetic-ledger-v1"
+# Enrollment build only. Pin the observed checkpoint_sha256 on the next deployment.
+EXPECTED_CHECKPOINT = None
 REASONS = frozenset({
     "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
     "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
     "unprivileged_mount_required", "short_write", "readback", "no_arguments_allowed",
     "managed_layout_mismatch", "unsafe_scratch", "lock_not_exclusive",
     "staging_receipt", "missing_marker", "invalid_marker", "child_check_failed",
+    "invalid_checkpoint", "missing_checkpoint", "checkpoint_receipt", "checkpoint_publish",
 })
 
 
@@ -137,6 +142,94 @@ def readback(disk, mid, expected=None, *, enroll=False):
         os.close(scratch)
 
 
+def fixture(marker, nonce):
+    """Disposable recovery fixture. No worker formats, keys or real transactions."""
+    ident = nonce.hex()
+    payload = f"synthetic|{marker}|{ident}|halted".encode("ascii")
+    return {
+        "genesis": nonce,
+        "record.bin": len(payload).to_bytes(4, "little") + payload + hashlib.sha256(payload).digest(),
+        "journal.tsv": f"1\t{ident}\tpending\n2\t{ident}\treconciled\n".encode("ascii"),
+        "claims.txt": f"{ident} synthetic-claim-consumed\n".encode("ascii"),
+        "addresses.txt": b"synthetic-source\nsynthetic-sink\n",
+        "delivery.json": json.dumps({"synthetic": ident, "retry": False}).encode("ascii"),
+        "limits.json": b'{"halted":true,"max_orders":0}',
+    }
+
+
+def inventory(files):
+    rows = sorted((name, hashlib.sha256(data).hexdigest()) for name, data in files.items())
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+@contextmanager
+def checkpoint_directory(disk, mid, name):
+    directory = os.open(name, guard.DIR, dir_fd=disk)
+    try:
+        info = os.fstat(directory)
+        guard.require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) in (0o700, 0o2700)
+                      and guard.mount_id(directory) == mid, "invalid_checkpoint")
+        yield directory
+        guard.require(os.path.samestat(info, os.stat(CHECKPOINT, dir_fd=disk, follow_symlinks=False)),
+                      "invalid_checkpoint")
+    finally:
+        os.close(directory)
+
+
+def publish(disk, mid, files):
+    # Keep incomplete generations for inspection. Never overwrite another entry.
+    name = ".staging-" + secrets.token_hex(24)
+    os.mkdir(name, 0o700, dir_fd=disk)
+    os.fsync(disk)
+    with checkpoint_directory(disk, mid, name) as directory:
+        guard.require(not os.listdir(directory), "invalid_checkpoint")
+        for entry, data in files.items():
+            guard.write_synced(directory, entry, data)
+        guard.require(os.path.samestat(os.fstat(directory), os.stat(name, dir_fd=disk, follow_symlinks=False)),
+                      "invalid_checkpoint")
+        rename = getattr(ctypes.CDLL(None), "renameat2", None)
+        guard.require(rename is not None, "checkpoint_publish")
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        guard.require(rename(disk, os.fsencode(name), disk, os.fsencode(CHECKPOINT), 1) == 0,
+                      "checkpoint_publish")  # RENAME_NOREPLACE
+        os.fsync(disk)
+
+
+def read_entry(directory, mid, name, size):
+    fd = os.open(name, guard.READ, dir_fd=directory)
+    try:
+        info = guard.owned(fd, False)
+        guard.require(info.st_size == size and guard.mount_id(fd) == mid, "invalid_checkpoint")
+        data = os.read(fd, size + 1)
+        guard.require(len(data) == size and
+                      os.path.samestat(info, os.stat(name, dir_fd=directory, follow_symlinks=False)),
+                      "invalid_checkpoint")
+        return data
+    finally:
+        os.close(fd)
+
+
+def checkpoint(disk, mid, marker, expected, *, enroll=False):
+    created = CHECKPOINT not in os.listdir(disk)
+    if created:
+        guard.require(enroll and expected is None, "missing_checkpoint")
+        files = fixture(marker, secrets.token_bytes(32))
+        expected = inventory(files)
+        publish(disk, mid, files)
+    with checkpoint_directory(disk, mid, CHECKPOINT) as directory:
+        entries = set(os.listdir(directory))
+        guard.require("genesis" in entries, "invalid_checkpoint")
+        files = fixture(marker, read_entry(directory, mid, "genesis", 32))
+        guard.require(entries == files.keys(), "invalid_checkpoint")
+        for name, data in files.items():
+            guard.require(read_entry(directory, mid, name, len(data)) == data, "invalid_checkpoint")
+        guard.require(set(os.listdir(directory)) == entries, "invalid_checkpoint")
+        digest = inventory(files)
+        guard.require(expected is None or digest == expected, "checkpoint_receipt")
+    return digest, created, len(files)
+
+
 def validate(fd, mount, continuity=False):
     try:
         mid = guard.verify_mount(mount, fd)
@@ -153,6 +246,8 @@ def validate(fd, mount, continuity=False):
     allowed = {"lost+found"}
     if continuity and kind == "managed_subdirectory":
         allowed.add(MARKER)
+        if EXPECTED_RECEIPT is not None:
+            allowed.add(CHECKPOINT)
     guard.require(set(os.listdir(fd)) <= allowed, "unexpected_files")
     fs = os.fstatvfs(fd)
     guard.require(not fs.f_flag & os.ST_RDONLY and fs.f_favail > 0
@@ -171,11 +266,17 @@ def volume(mount, evidence=None):
         continuity = evidence is not None and selected() and mount == MOUNT
         mid, kind = validate(disk, mount, continuity)
         receipt = None
+        digest = None
         if continuity:
             guard.require(kind == "managed_subdirectory", "managed_layout_mismatch")
             receipt, created = readback(disk, mid, EXPECTED_RECEIPT, enroll=True)
             evidence.update(marker_sha256=receipt, marker_origin="created" if created else "reopened",
                             receipt_pinned=EXPECTED_RECEIPT is not None)
+            if EXPECTED_RECEIPT is not None:
+                digest, created, count = checkpoint(disk, mid, receipt, EXPECTED_CHECKPOINT, enroll=True)
+                evidence.update(checkpoint_sha256=digest, checkpoint_files=count,
+                                checkpoint_origin="created" if created else "reopened",
+                                checkpoint_pinned=EXPECTED_CHECKPOINT is not None)
 
         def probe():
             fd = os.open(mount, guard.DIR)
@@ -194,6 +295,8 @@ def volume(mount, evidence=None):
                     guard.probe(disk)
                 if receipt:
                     readback(fd, mid, receipt)
+                if digest:
+                    checkpoint(fd, mid, receipt, digest)
                 guard.require(validate(disk, mount, continuity) == (mid, kind), "mount_changed")
                 return kind
             finally:

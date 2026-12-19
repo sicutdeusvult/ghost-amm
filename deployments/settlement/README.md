@@ -6,7 +6,7 @@ This [Blueprint](render.yaml) runs one **paid** background worker in Frankfurt w
 
 The [foreground process](preflight.py) has no HTTP listener, inbound queue, wallet, signing credential, transaction method or override to enable settlement. Its only network operations are the [observer's](../../ops/settlement/OBSERVER.md) read-only requests to two fixed mainnet RPCs. It does not retrieve provider secrets or make a proof request. Do not configure production environment groups or secret files.
 
-The worker enrolls an empty staging disk at `/var/data/ghost-test` with at least 256 MiB available. On the selected staging service the only persistent probe data is a 64-byte synthetic marker. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
+The worker checks a staging disk at `/var/data/ghost-test` with at least 256 MiB available. The selected staging service retains a pinned 64-byte marker and a separate seven-file synthetic checkpoint. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own temporary scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
 
 On 19 December 2026 the Frankfurt worker observed a root-owned, mode 2775 ext4 subdirectory. The dedicated volume guard rejects this mount. This makes the current disk ineligible for settlement. The staging process can separately test disposable I/O on this specific layout in a new private subdirectory. It refuses to use other subdirectory layouts. It never writes application state, changes permissions, or passes the disk to a worker. The production guard is unchanged. Every status includes `production_storage_qualified=false`.
 
@@ -36,6 +36,29 @@ on the new deployment. A periodic log line alone does not demonstrate a
 restart. A fresh enrollment cannot stand in for continuity. A rollback to a
 build that predates the marker refuses the disk. Preserve the marker for
 review. This check never qualifies a managed subdirectory for settlement.
+
+## Multi-file recovery rehearsal
+
+The selected service checks the original pinned marker before touching the
+checkpoint. The enrollment build (`EXPECTED_CHECKPOINT = None`) can create a
+missing checkpoint at startup only. It writes a fresh test identifier, framed
+record, journal, claims, synthetic addresses, delivery result and halted limits.
+It syncs all entries in a private directory and publishes the directory using
+Linux `RENAME_NOREPLACE`. No entry in the original marker is changed.
+
+Record `checkpoint_sha256` from the deployment with `checkpoint_origin=created`.
+Pin that digest in `EXPECTED_CHECKPOINT` in the next build. On a distinct
+deployment require the same marker and checkpoint digests, `checkpoint_files=7`,
+`checkpoint_origin=reopened` and `checkpoint_pinned=true`. Each probe reopens
+all files and checks their contents, permissions, mount and inventory. A missing
+or changed file stops the process. An interrupted staging directory also stops
+the next startup. A new enrollment cannot establish continuity.
+
+This tests plain synthetic files across deployments. It does not test encrypted
+worker state, restore from backup, volume isolation or production recovery.
+If the check fails, suspend the staging probe and preserve the disk. Use a
+reviewed build with the same pins to resume. Older marker-only builds reject
+the extra directory. Never reset a pin or delete evidence to make a check pass.
 
 ## Review and rollback
 
