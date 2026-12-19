@@ -26,8 +26,8 @@ HOST = {
 
 
 FLOW = {
-    'worker_spend.rs': '4da9bbf8e5a2d74c9a1f440f70141da015a342b9d1d1f378a72060a85c2c81db',
-    'worker_flow.rs': '002bcd3dbdf732390ab7ed0360c858556dac42b21e7007a0bd97468592a1b74d',
+    'worker_spend.rs': '83d0633d4ba1522f91aaa69a121a39e6fa97f846794390d831f1c61f4f14b43a',
+    'worker_flow.rs': '64e0b7cf13d3dfb43a82a927a6eabb7b372464b3e49a326aaf19b4aebd0f63d3',
 }
 
 
@@ -88,24 +88,24 @@ def verdict(report):
 
 LABELS = ['Fund worker', 'Worker opening', 'Buy deposit', 'Worker buy fill', 'Sell order',
           'Worker sell fill', 'Worker creator claim', 'Worker platform claim',
-          'Seller SOL withdrawal', 'Creator SOL withdrawal']
-EXPECTED = dict(worker_restarts=1, worker_transactions=4, market_version=5, graduated=True, fills=2,
+          'Seller SOL withdrawal', 'Creator SOL withdrawal', 'Expired deposit', 'Worker refund']
+EXPECTED = dict(worker_restarts=1, worker_transactions=5, market_version=5, graduated=True, fills=2,
                 creator_fee_lamports=1341348333, platform_fee_lamports=3129812778,
                 seller_exit_lamports=27995459653, creator_exit_lamports=670674166,
-                duplicate_claims_rejected=2, leaves=22)
+                duplicate_claims_rejected=2, refunded_lamports=100000000, leaves=24)
 
 
 def settled(report):
     rows = report['transactions']
-    need(report['mode'] == 'settle' and report['finalized'] == len(rows) == 23
-         and len({r['signature'] for r in rows}) == 23
+    need(report['mode'] == 'settle' and report['finalized'] == len(rows) == 25
+         and len({r['signature'] for r in rows}) == 25
          and [r['code'] for r in rows[:13] if r['code'] is not None] == [7003, 1, 1]
          and [r['label'] for r in rows[13:]] == LABELS
          and all(r['code'] is None and 0 < r['units'] <= 500_000 for r in rows[13:])
          and all(left['slot'] < right['slot'] for left, right in zip(rows[12:], rows[13:]))
          and report['settlement'] == EXPECTED, 'Unexpected finalized settlement receipts or accounting.')
-    return dict(synthetic=True, validator_executed=True, finalized=23, expected_rejections=3,
-                settlement_proofs=5, release='BLOCKED', **report['settlement'])
+    return dict(synthetic=True, validator_executed=True, finalized=25, expected_rejections=3,
+                settlement_proofs=6, release='BLOCKED', **report['settlement'])
 
 
 def model(runtime, env):

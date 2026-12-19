@@ -27,9 +27,18 @@ class Diagnostics(unittest.TestCase):
     def test_mismatch_and_redaction(self):
         log = b"\x1b[32mprivate/ignored 0.19.1\x1b[0m\n" + MESSAGE + READY
         self.assertEqual(gnark.summary(log), dict(
-            mismatch=True, warning_count=1, warning_versions=["0.16.3", "0.16.4"]))
+            mismatch=True, warning_count=1, reported_binary="0.16.4", reported_object="0.16.3",
+            warning_versions=["0.16.3", "0.16.4"]))
         self.assertTrue(gnark.summary(gnark.WARNING + b"\n" + READY)["mismatch"])
         self.assertFalse(gnark.summary(READY)["mismatch"])
+
+    def test_version_fields_are_named_and_unambiguous(self):
+        swapped = gnark.summary(gnark.WARNING + b' object=0.16.4 binary=0.16.3\n' + READY)
+        self.assertEqual(swapped['reported_binary'], '0.16.3')
+        self.assertEqual(swapped['reported_object'], '0.16.4')
+        ambiguous = gnark.summary(MESSAGE + MESSAGE.replace(b"0.16.4", b"0.16.5") + READY)
+        self.assertIsNone(ambiguous['reported_binary'])
+        self.assertTrue(ambiguous['mismatch'])
 
     def test_unreliable_output_rejected(self):
         for log in (b"", MESSAGE, READY * 2, READY.replace(b"1", b"4"), b"x" * gnark.LIMIT + READY):
@@ -65,6 +74,11 @@ class Diagnostics(unittest.TestCase):
                 self.assertTrue(report["markers_explain_warnings"])
                 self.assertTrue(report["gnark_version_warning"])
                 self.assertEqual(report["release"], "BLOCKED")
+                (root / "prover").write_bytes(b"")
+                self.assertEqual(gnark.inspect_inventory(root, audit)["gnark_binary"], "0.16.4")
+                (root / "prover").write_bytes(BUILD.replace(b"0.16.4", b"0.16.3"))
+                self.assertIsNone(gnark.inspect_inventory(root, audit)["gnark_binary"])
+                (root / "prover").write_bytes(BUILD)
                 (root / "keys" / name).write_bytes(b"0.16.3 0.16.4")
                 report = gnark.inspect_inventory(root, audit)
                 self.assertFalse(report["markers_explain_warnings"])

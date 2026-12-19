@@ -56,7 +56,14 @@ def summary(data):
     loaded = re.findall(rb"Successfully preloaded all keys[^\n]*?\bcount=(\d+)\b", clean)
     need(loaded == [b"1"], "Expected exactly one preloaded key.")
     warnings = [line for line in clean.splitlines() if WARNING in line]
+    def diagnostic_field(field):
+        # gnark CheckSerializationHeader emits binary and object as named
+        # fields. Never guess which is which from sorted version numbers.
+        values = {v.decode() for line in warnings for v in re.findall(
+            rb'(?:^|[ ,{])"?' + field + rb'"?[:=] *"?v?(' + VERSION + rb')(?=[" ,}]|$)', line)}
+        return next(iter(values)) if len(values) == 1 else None
     return dict(mismatch=bool(warnings), warning_count=len(warnings),
+                reported_binary=diagnostic_field(b"binary"), reported_object=diagnostic_field(b"object"),
                 warning_versions=versions(b"\n".join(warnings)))
 
 
@@ -113,9 +120,14 @@ def inspect_inventory(root, audit):
         row["key_version_markers"] = versions((root / "keys" / name).read_bytes())
         rows[name] = row
     affected = sum(row["mismatch"] for row in rows.values())
+    declared = {row["reported_binary"] for row in rows.values() if row["mismatch"]}
+    if binary:
+        declared.add(binary)
+    binary = next(iter(declared)) if len(declared) == 1 and None not in declared else None
     corroborated = bool(binary) and all(
         len(row["key_version_markers"]) == 1 and
-        (row["key_version_markers"][0] != binary) == row["mismatch"]
+        (row["key_version_markers"][0] != binary) == row["mismatch"] and
+        (not row["mismatch"] or row["reported_object"] == row["key_version_markers"][0])
         for row in rows.values())
     return dict(gnark_binary=binary, keys=rows, mismatched_keys=affected,
                 markers_explain_warnings=corroborated,

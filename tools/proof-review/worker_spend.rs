@@ -1,18 +1,18 @@
 // Included in worker_fixture.rs. Only disposable wallets, ECHO assets and a
 // loopback prover. The synthetic creator also signs as the fee payer, even
 // where the owner's authorization uses the anonymous SPR circuit.
-fn flow_buy(e: &Env, creator: &Wallet, m: &Market) -> Instruction {
+fn flow_buy(e: &Env, creator: &Wallet, m: &Market, expired: bool) -> Instruction {
     let order = Order {
-        side: SIDE_BUY, limit: 1_000_000_000_000, expiry: 9001,
-        nonce: 901, pay: creator.address,
+        side: SIDE_BUY, limit: 1_000_000_000_000, expiry: if expired { 64 } else { 9001 },
+        nonce: if expired { 903 } else { 901 }, pay: creator.address,
     };
-    let blind = fe(1_901);
+    let blind = fe(if expired { 1_903 } else { 1_901 });
     let asset = RingAssetDeposit {
         asset: DepositAsset::Sol,
-        amount: 100_000_000_000,
-        view_tag: fe(2_901),
+        amount: if expired { 100_000_000 } else { 100_000_000_000 },
+        view_tag: fe(if expired { 2_904 } else { 2_901 }),
         encrypted: deposit_body(
-            &creator.keys, &order.hash(), &m.address, [101; 16], &order_body(&blind, &order),
+            &creator.keys, &order.hash(), &m.address, [if expired { 102 } else { 101 }; 16], &order_body(&blind, &order),
         ),
         owner_utxo_hash: owner_utxo_hash(&m.address.owner_hash().unwrap(), &blind).unwrap(),
         ring_data_hash: order.hash(),

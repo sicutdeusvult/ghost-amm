@@ -13,13 +13,14 @@ from solders.signature import Signature
 from solders.system_program import TransferParams, transfer
 
 from launch import instruction, launch
-from opening import MARKERS
+from opening import MARKERS, _transfer
 import rehearse as vm
 from rehearse import check, le, ro, rw, sign
 import validator as v
 from worker_service import ask, worker
 
 BUY = 100_000_000_000
+EXPIRED = 100_000_000
 FUND = 1_000_000_000
 TREE_FEE = 5_000
 MINT = Pubkey.create_with_seed(vm.USER, '44' * 16, vm.TOKEN)
@@ -27,7 +28,7 @@ MARKET = Pubkey.find_program_address([b'ghost-v49-market', bytes(MINT)], vm.GHOS
 DEST = vm.synthetic(96).pubkey()
 SUBJECT = {'market': bytes(MINT).hex()}
 STEPS = ('fund', 'open', 'buy', 'fill_buy', 'sell', 'fill_sell', 'creator', 'platform',
-         'withdraw_seller', 'withdraw_creator', 'done')
+         'withdraw_seller', 'withdraw_creator', 'expired', 'refund', 'done')
 
 
 def economics():
@@ -56,9 +57,10 @@ def signed_instruction(raw, name, payer):
     check(message[:3] == b'\x81\x01\x00' and message[4:8] == le(15, 4)
           and message[40] == 1 and 2 <= count <= 64 and 0 < readonly < count
           and at + 20 <= len(message), 'Wrong worker message shape')
+    units = 350_000 if message[at+20+message[at+17]:][:1] == bytes([25]) else 500_000
     keys = [Pubkey.from_bytes(message[i:i+32]) for i in range(42, at, 32)]
     check(keys[0] == payer and len(set(keys)) == count and
-          message[at:at+16] == le(500) + le(500_000, 4) + le(64 * 1024 * 1024, 4),
+          message[at:at+16] == le(units // 1000) + le(units, 4) + le(64 * 1024 * 1024, 4),
           'Wrong worker payer, accounts or resource budget')
     program, n = message[at+16:at+18]
     size = int.from_bytes(message[at+18:at+20], 'little')
@@ -77,16 +79,21 @@ def self_test():
     payer = key.pubkey()
     config = v.TransactionConfig(compute_unit_limit=500_000, loaded_accounts_data_size_limit=64 * 1024 * 1024,
                                  priority_fee=500)
-    def generate(program):
-        ix = Instruction(program, bytes([24]) + bytes(999), [rw(MARKET), sign(payer), ro(vm.POOL), rw(MARKET)])
+    def generate(program, tag=24):
+        ix = Instruction(program, bytes([tag]) + bytes(999), [rw(MARKET), sign(payer), ro(vm.POOL), rw(MARKET)])
         msg = v.MessageV1.try_compile(payer, [ix], v.Hash.default(), config)
         tx = v.VersionedTransaction(msg, [key])
         return ix, bytes(tx), str(tx.signatures[0])
     ix, raw, name = generate(vm.GHOST)
     parsed = signed_instruction(raw, name, payer)
     check(parsed.accounts == ix.accounts and parsed.data == ix.data, 'Worker V1 parser disagrees with compiler')
-    _, other, second = generate(vm.POOL)
-    for args in [(raw, name, vm.USER), (raw, second, payer), (other, second, payer),
+    _, wrong_budget, bad_name = generate(vm.GHOST, 25)
+    config = v.TransactionConfig(compute_unit_limit=350_000, loaded_accounts_data_size_limit=64 * 1024 * 1024,
+                                 priority_fee=350)
+    refund, encoded, refund_id = generate(vm.GHOST, 25)
+    check(signed_instruction(encoded, refund_id, payer).data == refund.data, 'Refund V1 budget mismatch')
+    _, other, second = generate(vm.POOL, 25)
+    for args in [(wrong_budget, bad_name, payer), (raw, name, vm.USER), (raw, second, payer), (other, second, payer),
                  (raw[:100] + bytes([raw[100] ^ 1]) + raw[101:], name, payer)]:
         try:
             signed_instruction(*args)
@@ -180,7 +187,9 @@ def signatures(node, payer):
 def delivery(port, node, payer, known, label, version, ledger):
     response = ask(port, '/work', {})
     prefix = 'claim-' + bytes(MINT).hex()[:8] + '-' + ledger if ledger else r'fill-[0-9]+'
-    match = re.fullmatch(r'delivered=(' + prefix + '-v' + str(version-1) + r'-s[0-9]+)', response.get('turn', ''))
+    refund = ledger == 'refund'
+    action = 'refund-22' if refund else prefix + '-v' + str(version-1)
+    match = re.fullmatch(r'delivered=(' + action + r'-s[0-9]+)', response.get('turn', ''))
     check(response.get('said') == 'WORKED' and match, 'Unexpected service response for ' + label)
     found = v.wait_for(lambda: signatures(node, payer) - known, label + ' signature')
     check(len(found) == 1, 'Expected one new worker signature')
@@ -189,12 +198,16 @@ def delivery(port, node, payer, known, label, version, ledger):
                                                               'maxSupportedTransactionVersion': 1}]), label)
     raw = b64decode(tx['transaction'][0], validate=True)
     ix = signed_instruction(raw, name, payer)
-    check_door(ix, payer, 2 if ledger else 3, 1)
-    evidence = MARKERS[:-1] + (f'GHOST_V49_STATE_WRITTEN version={version} phase=1',)
-    if version == 2:
-        evidence += ('GHOST_V49_GRADUATED',)
+    if refund:
+        evidence = ('GHOST_V49_REFUND_PROOF_ACCEPTED', vm.POOL_CALL, 'GHOST_V49_REFUND_SETTLED')
+    else:
+        check_door(ix, payer, 2 if ledger else 3, 1)
+        evidence = MARKERS[:-1] + (f'GHOST_V49_STATE_WRITTEN version={version} phase=1',)
+        if version == 2:
+            evidence += ('GHOST_V49_GRADUATED',)
     row = v.receipt(tx, label, raw, name, None, evidence)
-    check(row.fee() == 5500 and 0 < row.units <= 500_000, 'Wrong worker fees or resource use')
+    limit = 350_000 if refund else 500_000
+    check(row.fee() == 5000 + limit//1000 and 0 < row.units <= limit, 'Wrong worker fees or resource use')
     node.receipts.append(row)
     node.errors[name] = None
     known.add(name)
@@ -346,11 +359,29 @@ def lifecycle(run, doc, root):
                   'Settled fee ledger could be paid twice')
         state = wallet_step(port, state, 'Seller SOL withdrawal', 5, (0, 0), exit_amount=withdrawals[0])
         state = wallet_step(port, state, 'Creator SOL withdrawal', 5, (0, 0), exit_amount=withdrawals[1])
-        check(state['next'] == 'done' and state['leaves'] == 22 and status(port, state)['pool_proofs'] == '3'
-              and balance(vm.CUSTODY) == baseline + BUY - sum(withdrawals)
+        # Deposit an order with a deadline before this local ledger's first trade.
+        # It can only exercise the refund branch of the service.
+        state = wallet_step(port, state, 'Expired deposit', 5, (0, 0), deposit=EXPIRED)
+        before, funds, custody = at(MARKET), balance(payer), balance(vm.CUSTODY)
+        row, ix, proof = delivery(port, node, payer, known, 'Worker refund', 5, 'refund')
+        wire = vm.load(root / 'state' / (proof + '.export') / 'instruction_data.bin', 448, None)
+        fields = [wire[i:i+32] for i in range(256, len(wire), 32)]
+        check(len(wire) == 448 and row.slot >= 65 and wire[:256] != bytes(256)
+              and fields[:2] == [before.data[8:40], before.data[40:72]]
+              and fields[2:4] == [before.data[136:168], le(65, 32)]
+              and ix.data[:329] == bytes([25]) + bytes(MINT) + le(65) + fields[5] + wire[:256],
+              'Refund proof did not match the expired ECHO order')
+        spends = _transfer(ix.data[329:], state['cursor'], refund=True, fields=fields)
+        check(ix.accounts == [sign(payer), rw(vm.TREE), ro(vm.POOL), ro(vm.SYSTEM), ro(vm.RING),
+                              rw(vm.TREE), *map(rw, spends), ro(MARKET)]
+              and at(MARKET) == before and balance(payer) + row.fee() + TREE_FEE == funds
+              and balance(vm.CUSTODY) == custody, 'Refund changed reserve or custody state')
+        state = append(row, ix, 5, (0, 0))
+        check(state['next'] == 'done' and state['leaves'] == 24 and status(port, state)['pool_proofs'] == '4'
+              and balance(vm.CUSTODY) == baseline + BUY + EXPIRED - sum(withdrawals)
               and balance(DEST) == sum(withdrawals) and signatures(node, payer) == known
-              and len(known) == 5, 'Incomplete ECHO settlement or unexpected balances')
+              and len(known) == 6, 'Incomplete ECHO settlement or unexpected balances')
     return dict(worker_restarts=1, worker_transactions=len(known)-1, market_version=state['version'],
                 graduated=state['phase'] == 1, fills=2, creator_fee_lamports=fees[0],
                 platform_fee_lamports=fees[1], seller_exit_lamports=withdrawals[0],
-                creator_exit_lamports=withdrawals[1], duplicate_claims_rejected=2, leaves=state['leaves'])
+                creator_exit_lamports=withdrawals[1], duplicate_claims_rejected=2, refunded_lamports=EXPIRED, leaves=state['leaves'])

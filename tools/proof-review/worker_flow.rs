@@ -2,9 +2,9 @@
 // from successful instructions, independent of the worker's record and cache.
 // All spending keys here are public throwaway fixture constants.
 const FLOW_MASTER: [u8; 32] = [83; 32];
-const FLOW_STAGES: [&str; 11] = [
+const FLOW_STAGES: [&str; 13] = [
     "fund", "open", "buy", "fill_buy", "sell", "fill_sell", "creator",
-    "platform", "withdraw_seller", "withdraw_creator", "done",
+    "platform", "withdraw_seller", "withdraw_creator", "expired", "refund", "done",
 ];
 const FLOW_MINT: &str = "4kMqpYdPsqi9AEzVuJMqQCn4kKY57QWXjxWQ3Rr6t9M6";
 
@@ -85,9 +85,11 @@ impl FlowBook {
             let plain = open_entry(&self.worker.keys, &entry).unwrap();
             let index = self.tree.leaves;
             let n = if buy {
-                assert_eq!((d.asset_index, d.amount), (0, 100_000_000_000));
+                let expired = self.state.version == 5;
+                assert_eq!((d.asset_index, d.amount), (0, if expired { 100_000_000 } else { 100_000_000_000 }));
                 let (n, order) = scan_deposit(&plain, &self.market.address, Mint::SOL, &entry, index).unwrap();
                 assert_eq!((order.side, order.pay), (SIDE_BUY, self.maker.address));
+                assert_eq!(order.expiry, if expired { 64 } else { 9001 });
                 self.order = Some(order);
                 n
             } else {
@@ -296,6 +298,44 @@ impl FlowBook {
         self.settle(&op, &tx, &checkpoint, slot);
     }
 
+    fn refund(&mut self, data: Option<&[u8]>, slot: u64) {
+        let spent = self.reserves.pop().unwrap();
+        let order = self.order.take().unwrap();
+        assert_eq!((order.expiry, spent.leaf_index, spent.utxo.amount), (64, 22, 100_000_000));
+        assert!(slot > order.expiry && self.state.version == 5);
+        let tx = if let Some(data) = data {
+            assert_eq!(data[0], 25);
+            assert_eq!(data[1..33], self.market.base);
+            assert_eq!(n64(&data[33..41]), order.expiry + 1);
+            let payload = carried(data).unwrap();
+            assert!(payload[..PROOF_BYTES].iter().any(|b| *b != 0));
+            let tx = TransactIxData::deserialize(&payload[PROOF_BYTES..]).unwrap();
+            let recovered = refunded_note(&data[41..73], &tx.private_tx_hash,
+                field(&spent.utxo.blinding), &self.maker, Mint::SOL, spent.utxo.amount,
+                &tx.outputs[0].utxo_hash, self.tree.leaves).unwrap();
+            assert_eq!(recovered.nullifier, self.wallet_note(&tx, 0, Mint::SOL, spent.utxo.amount).nullifier);
+            tx
+        } else {
+            // Public model only. The operator path reads the confirmed refund.
+            let seed = service_seed(&FLOW_MASTER, &self.market.solana.to_bytes(), u64::MAX, slot, &spent.utxo_hash);
+            let r = refund_of(&order, &spent, &self.market, &self.worker, None, order.expiry + 1,
+                              &self.worker.solana, seed, self.tree.leaves);
+            refund_relation(&r.app);
+            let proofs = spend_proofs(std::slice::from_ref(&spent), &self.tree, self.cursor, self.tree.nf.root());
+            let tx = prove_ring(&local_prover(), &r.built.proof_inputs, &proofs, None, &Keys(vec![&market_key()]));
+            assert_eq!(tx.private_tx_hash, r.built.hash);
+            let statement = refund_statement(&r.app);
+            let recovered = refunded_note(&statement[160..], &tx.private_tx_hash, field(&spent.utxo.blinding),
+                &self.maker, Mint::SOL, spent.utxo.amount, &tx.outputs[0].utxo_hash, self.tree.leaves).unwrap();
+            assert_eq!(recovered.nullifier, self.wallet_note(&tx, 0, Mint::SOL, spent.utxo.amount).nullifier);
+            tx
+        };
+        assert!(tx.interface_transfers.is_empty() && tx.messages.is_empty());
+        assert_eq!((tx.inputs.len(), tx.outputs.len()), (1, 1));
+        assert_eq!(tx.inputs[0].nullifier_hash, spent.nullifier);
+        self.append(&tx, slot);
+    }
+
     fn next(&self, kind: &str) -> Value {
         let e = env();
         let mut out = json!({
@@ -307,7 +347,11 @@ impl FlowBook {
         let ix = match kind {
             "buy" => {
                 out["lamports"] = json!(100_000_000_000u64);
-                flow_buy(&e, &self.maker, &self.market)
+                flow_buy(&e, &self.maker, &self.market, false)
+            }
+            "expired" => {
+                out["lamports"] = json!(100_000_000u64);
+                flow_buy(&e, &self.maker, &self.market, true)
             }
             "sell" => flow_sell(&e, &self.maker, &self.market, self.bought.as_ref().unwrap(),
                                 &self.tree, self.cursor),
@@ -323,7 +367,7 @@ impl FlowBook {
                 assert_eq!(self.state, State {
                     x: [605_448_361_029_772, 30_854_026_041, 0, 0], phase: POOL, version: 5,
                 });
-                assert_eq!((self.tree.leaves, self.spent.len()), (22, 15));
+                assert_eq!((self.tree.leaves, self.spent.len()), (24, 16));
                 assert!(self.bought.is_none() && self.sale.is_none() && self.fees.is_none());
                 return out
             }
@@ -352,7 +396,8 @@ fn worker_flow() {
         let slot = action["slot"].as_u64().unwrap();
         let data = flow_bytes(&action["data"]);
         match FLOW_STAGES[i] {
-            "fund" | "buy" => book.deposit(&data, slot, i == 2),
+            "fund" | "buy" | "expired" => book.deposit(&data, slot, i != 0),
+            "refund" => book.refund(Some(&data), slot),
             kind @ ("sell" | "withdraw_seller" | "withdraw_creator") => book.wallet_action(kind, &data, slot),
             kind => book.replay_market(kind, &data, &flow_bytes(&action["market"]), slot),
         }
@@ -376,9 +421,10 @@ fn worker_flow_model() {
         let read_ix = || flow_bytes(&next["instruction"]["data"]);
         match kind {
             "fund" => book.deposit(&flow_bytes(&fixture["deposit"]["data"]), slot, false),
-            "buy" => book.deposit(&read_ix(), slot, true),
+            "buy" | "expired" => book.deposit(&read_ix(), slot, true),
+            "refund" => book.refund(None, slot),
             "sell" | "withdraw_seller" | "withdraw_creator" => book.wallet_action(kind, &read_ix(), slot),
-            "done" => assert_eq!(book.cursor, 10),
+            "done" => assert_eq!(book.cursor, 12),
             _ => {
                 let op = book.operation(kind, [slot, slot + 32]);
                 let spends = spend_proofs(&op.inputs, &book.tree, book.cursor, book.tree.nf.root());
