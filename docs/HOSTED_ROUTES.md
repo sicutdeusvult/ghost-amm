@@ -63,5 +63,9 @@ each exact file. Verify one synthetic proof per shape on the intended
 verified pool build in isolation before production review. The checker has
 no release switch. Every result keeps settlement blocked.
 
+For four returned synthetic results, follow the [proof response
+verification guide](HOSTED_PROOFS.md). Keep the provider's route,
+build and provenance evidence separate from the local verifier output.
+
 Run the offline regression tests with
 `python3 -I -B tools/test_hosted_routes.py`.

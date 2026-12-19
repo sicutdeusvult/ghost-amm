@@ -3,9 +3,12 @@
 set -euo pipefail
 umask 077
 ulimit -c 0
-[[ $# == 1 && -d $1 ]] || { echo 'Expected the directory with the four public SPR keys.' >&2; exit 1; }
+[[ ( $# == 1 || ( $# == 3 && $2 == --responses && -d $3 && ! -L $3 ) ) && -d $1 ]] ||
+  { echo 'Usage: check.sh KEY_DIR [--responses RESPONSE_DIR]' >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd -P)"
+tools="$(cd "$here/../../../../tools" && pwd -P)"
 keys="$(cd "$1" && pwd -P)"
+if [[ $# == 3 ]]; then responses="$(cd -- "$3" && pwd -P)"; fi
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 cd "$sandbox"
@@ -39,4 +42,14 @@ build new "$new" 53c90ba0b7c5ca731727745c5e0eba626de5422f \
 mkdir inputs out
 env -i GOMAXPROCS=4 TMPDIR="$sandbox" AEGLOS_FIXTURES="$sandbox/inputs" ./fixture.test \
   -test.run '^TestGhostSyntheticInputs$' -test.timeout 2m >&2
-/usr/bin/python3 -I -B "$here/check.py" "$keys"
+verify=(/usr/bin/python3 -I -B "$tools/verify_hosted_proofs.py" --keys "$keys"
+  --verifier-sha256 "$(sha256sum new-check | cut -d' ' -f1)")
+if [[ $# == 3 ]]; then
+  "${verify[@]}" --responses "$responses"
+else
+  /usr/bin/python3 -I -B "$here/check.py" "$keys" >report.json
+  mkdir replies
+  cp out/*.key.json replies/
+  "${verify[@]}" --responses "$sandbox/replies" --self-test >&2
+  cat report.json
+fi

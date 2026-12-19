@@ -9,6 +9,8 @@ on:
       - tools/build_storage_kit.py
       - tools/hosted_routes.py
       - tools/test_hosted_routes.py
+      - tools/verify_hosted_proofs.py
+      - tools/test_verify_hosted_proofs.py
       - docs/evidence/gnark-readers-*.json
       - docs/evidence/gnark-proofs-*.json
       - tools/restore_spr.py
@@ -16,6 +18,20 @@ on:
 permissions:
   contents: read
 jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check synthetic disk state across clean and forced offline guest restarts
+        env:
+          GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c docs/review.sha256
+          bash ops/settlement/ci_boot.sh
   storage:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -32,22 +48,35 @@ jobs:
           /usr/bin/python3 -I -B deployments/settlement/test_preflight.py
           node --check ops/settlement/hosted.mjs
           /usr/bin/python3 -I -B tools/test_hosted_routes.py
+          /usr/bin/python3 -I -B tools/test_verify_hosted_proofs.py
           systemd-analyze verify ops/settlement/ghost-storage.service
           /usr/bin/python3 -I -B ops/settlement/test_guard.py
           /usr/bin/python3 -I -B ops/settlement/test_storage_monitor.py -v 2>&1 | tee "$RUNNER_TEMP/storage-tests"
           if grep -qi skipped "$RUNNER_TEMP/storage-tests"; then exit 1; fi
           /usr/bin/python3 -I -B ops/settlement/test_v70_result.py
           bash ops/settlement/ci_storage.sh
+          bash ops/settlement/ci_backup.sh
       - name: Reproduce and exercise the offline host kit outside the checkout
         run: |
           set -euo pipefail
           out=$(mktemp -d "$RUNNER_TEMP/kit.XXXXXXXX")
           for name in ghost-volume-check duplicate; do
             python3 -I -B tools/build_storage_kit.py "$out/$name.zip"
+            python3 -I -B tools/build_storage_kit.py --recovery "$out/$name-recovery.zip"
           done
           cd "$out"
           cmp ghost-volume-check.zip duplicate.zip
+          cmp ghost-volume-check-recovery.zip duplicate-recovery.zip
           python3 -I -B -m zipfile -e ghost-volume-check.zip unpacked
+          python3 -I -B -m zipfile -e ghost-volume-check-recovery.zip recovery
+          (
+            cd recovery
+            sha256sum --quiet -c SHA256SUMS
+            /usr/bin/python3 -I -B test_prepare_storage.py
+            /usr/bin/python3 -I -B test_host_volume.py
+            /usr/bin/python3 -I -B test_restore_drill.py
+            /usr/bin/python3 -I -B test_backup_drill.py
+          )
           cd unpacked
           sha256sum -c SHA256SUMS
           python3 -I -B test_guard.py

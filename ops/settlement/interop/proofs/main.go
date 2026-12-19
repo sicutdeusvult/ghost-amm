@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/backend/witness"
 	_ "github.com/helius-labs/zolana/prover/server/circuits/spp_transaction/custom" // Use upstream hint registration for the serialized SPR systems.
+	"github.com/helius-labs/zolana/prover/server/prover/common"
 )
 
 type artifact struct {
@@ -99,6 +102,23 @@ func exercise(a artifact, mode, lib, keys, inputs, out string) {
 		require(groth16.Verify(proof, vk, pub) == nil, "proof failed")
 		require(groth16.Verify(proof, vk, control) != nil, "wrong statement accepted")
 	}
+	if mode == "responses" {
+		// The driver supplies canonical JSON objects in the Go server's
+		// order. Never accept a key or public statement from the response.
+		r := read(filepath.Join(out, a.name+".json"), 8192, "")
+		body, err := io.ReadAll(r)
+		require(err == nil, "response")
+		var wire common.Proof
+		require(json.Unmarshal(body, &wire) == nil && wire.Resolution == nil &&
+			hex.EncodeToString(wire.ProvingKeySha256[:]) == a.key, "response key")
+		canonical, err := json.Marshal(&wire)
+		require(err == nil && bytes.Equal(canonical, body), "noncanonical proof")
+		verify(wire.Proof)
+		statement, err := pub.MarshalBinary()
+		require(err == nil, "statement encoding")
+		fmt.Printf("RESPONSE %s %x %x\n", a.name, sha256.Sum256(statement), sha256.Sum256(body))
+		return
+	}
 	if mode != "consume" {
 		proof, err := groth16.Prove(cs, pk, full)
 		require(err == nil, "prove")
@@ -107,6 +127,19 @@ func exercise(a artifact, mode, lib, keys, inputs, out string) {
 		require(err == nil, "scratch file")
 		n, err := proof.WriteTo(f)
 		require(err == nil && n > 0 && n <= 8192 && f.Close() == nil, "proof encoding")
+		if mode == "both" {
+			// Independently exercise the production JSON codec with synthetic
+			// proofs. These fixtures never count as a provider observation.
+			wire := common.Proof{Proof: proof}
+			n, err := hex.Decode(wire.ProvingKeySha256[:], []byte(a.key))
+			require(err == nil && n == 32, "key pin")
+			data, err := json.Marshal(&wire)
+			require(err == nil, "response encoding")
+			f, err := os.OpenFile(filepath.Join(out, a.name+".json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			require(err == nil, "response file")
+			n, err = f.Write(data)
+			require(err == nil && n == len(data) && f.Close() == nil, "write response")
+		}
 		fmt.Println("LOCAL", lib, a.name, "verified and alternate statement rejected")
 	}
 	if mode != "produce" && a.header[2] == 0 {
@@ -129,7 +162,7 @@ func main() {
 	curves := version(info, "github.com/consensys/gnark-crypto")
 	mode := os.Args[1]
 	require((lib == "v0.16.3" && curves == "v0.21.0" && (mode == "produce" || mode == "consume")) ||
-		(lib == "v0.16.4" && curves == "v0.22.0" && mode == "both"), "version or mode")
+		(lib == "v0.16.4" && curves == "v0.22.0" && (mode == "both" || mode == "responses")), "version or mode")
 	for _, a := range pinned {
 		// The old release never receives the newer anonymous key.
 		if lib == "v0.16.3" && a.header[2] != 0 {
