@@ -8,6 +8,15 @@ The local validator finalized 25 synthetic transactions, including three
 expected rejections. The worker recovered the original sell without sending
 another transaction. Independent ledger review remains open.
 
+**Reproduction checks.** The [client and relay tests](../launchpad/tests/release-controls.test.ts)
+exercise wallet confirmation, cancellation, indexer reads and simultaneous
+proof requests. The [offline proof checker](HOSTED_PROOFS.md) accepts four
+synthetic responses and rejects each alternate statement. The
+[storage kit](../ops/settlement/STORAGE_KIT.md) checks planned restarts
+and encrypted recovery onto a second disk. The
+[guest boot exercise](../ops/settlement/BOOT_DRILL.md) uses disposable
+filesystems. None of these tests authorizes production settlement.
+
 **Order review.** The wallet pins the quoted amounts, fee, change, price limit
 and expiry to the selected mint and side. Buyers see the final terms before
 signing. A changed quote needs a new review. The same check applies to both
