@@ -26,8 +26,8 @@ order entry.
   verifier identities, prover, signer and indexer in the reviewed scope.
 - Compare the [deployed bytes and setup records](POOL_RELEASE.md) and
   [attested sessions](PROVIDER_REVIEW.md). The program hashes and four
-  embedded key digests matched at finalized mainnet slots 483,338,439
-  and 483,338,468 on the Solana mainnet and PublicNode RPCs. Both reported
+  embedded key digests matched at [finalized mainnet slots](evidence/2026-12-19-readiness.json) 483,370,715
+  and 483,370,713 on the Solana mainnet and PublicNode RPCs. Both reported
   activation, pause and authority rail off. Recheck all three flags and
   the governance authority immediately before making a release decision.
 
@@ -35,10 +35,10 @@ order entry.
 
 | Boundary | Review and reproduce |
 | --- | --- |
-| Worker submission | In [node.rs](../engine/host/src/node.rs) and [service.rs](../engine/host/src/service.rs), bind the exact signed bytes to a durable intent before any send. Verify that every retry goes through the same controls. The rehearsal proxy alone cannot enforce this on a production process. |
+| Worker submission | Compare [the candidate sender](../ops/settlement/host/delivery.rs) and [staged service](../ops/settlement/host/service.rs) to the archived host. Verify synchronization before send, exact-byte finality and the absence of transport retries. The rehearsal proxy alone cannot enforce this on a production process. |
 | Recovery | Kill before and after submission, drop acknowledgments, test never-landed and conflicting receipts. Reconcile signature, blockhash validity, slot bounds, spend records, roots, payout and balances using independent finalized views. No automatic replay. |
 | Storage | Run the [writer and intent tests](../ops/settlement/README.md) on dedicated storage. Prove fencing across machines, encrypted restore, disk-full handling, atomic updates to claims and registrations, and explicit refusal of unreadable state. Distinguish missing initial files from unreadable existing files. |
-| Privacy and custody | Keep the [control listener](../engine/host/src/door.rs) private. Authenticate callers, minimize journal fields and separate volatile [proof inputs](../engine/host/src/core.rs) from durable state and backups. Verify cleanup on cancellation and process loss. Test key recovery with disposable signers. |
+| Privacy and custody | Keep the [control listener](../ops/settlement/host/door.rs) private. Authenticate callers, minimize journal fields and separate volatile [proof inputs](../engine/host/src/core.rs) from durable state and backups. Verify cleanup on cancellation and process loss. Test key recovery with disposable signers. |
 | Provers and indexing | Resolve the three gnark warnings, bind each hosted route to its attested build and reviewed key digest, and prove each shape against the target pool. Require the actual indexer on an already populated spent-note tree. |
 | Program and governance | Independently review both relations, setup provenance, upgrade control, recipient binding and the deployed program. Check activation independently of local genesis. Apply [the full audit scope](AUDIT_SCOPE.md) including the setup and governance requirements. |
 

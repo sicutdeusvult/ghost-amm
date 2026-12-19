@@ -25,6 +25,13 @@ or wallet was supplied.
 | [0.9.0-alpha](https://github.com/sicutdeusvult/privacycash/tree/1067c1eae6270e419979313e5f210e97a197d9c0), v1 | `5d5b9e4c` | 136 entries, all four Ghost hashes match | Default set loaded, no custom ring keys |
 | [0.10.0-alpha](https://github.com/sicutdeusvult/privacycash/tree/1285256fb7611022ad4c069e3a6aafb725193669), v2 | `49ff9838` | 41 entries, none of the four Ghost hashes matched | `CLIENT_PROVING_KEY_SET` with `runtime_missing` |
 
+A [fresh v2 metadata check](evidence/2026-12-19-readiness.json) after the web rollout
+matched all 41 static default digests. The same four Ghost files were absent.
+The optional runtime table was unpublished. The full metadata check failed.
+At finalized slots 483,370,715 and 483,370,713 the deployed pool still contained
+all four expected Ghost digests. A missing catalog entry does not rule out a
+separate custom service. We have no successful attested proof for these routes.
+
 The SDK runtime set concerns default confidential signer and merge shapes.
 An omitted custom runtime entry alone does not determine routing. The
 0.10 response is a separate integration issue from the local gnark warning.

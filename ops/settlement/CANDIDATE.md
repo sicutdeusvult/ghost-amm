@@ -18,3 +18,16 @@ The public validator job tests a synthetic deposit interrupted after submission,
 The [operator report](../../docs/INTERRUPTION.md) covers the earlier build. Reproduce the full sell and refund sequence with the exact candidate binaries on an isolated ledger before attributing the result to this code. Only the disposable harness can clear its test hold after comparing the finalized sell and checking balances, notes and proofs.
 
 The [storage probe](README.md) and [pilot limits](LIMITS.md) are separate supervisor components. They do not enforce a production cap in this build. The next review must cover durable restore, live admission, signer custody, a supported prover for all four keys, exact-build validator evidence and independent sign-off. See [the review scope](../../docs/SETTLEMENT_REVIEW.md).
+
+
+## Reproduce the candidate
+
+The [public job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616) built and tested [634f3b0](https://github.com/sicutdeusvult/ghost-amm/tree/634f3b0096e14f433f31f4c86ed71258b96211b7). The [machine-readable record](../../docs/evidence/worker-634f3b0.json) pins the 198-file review manifest, [CI archive](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/artifacts/17306090596) and both executables. GitHub requires sign-in for artifacts and retains this archive for a limited time. Use only a matching archive. If it expires, preserve the original report and qualify any replacement build separately.
+
+[replay-candidate.sh](replay-candidate.sh) verifies the archive and each executable before touching project inputs. It fetches the pinned public sources, verifies the manifest, and stages the six public SPR assets without scanning the home directory. The private phase runs on a disposable ledger. Use an unprivileged x86-64 Linux account with Bubblewrap and the original validated V70 and V62A projects. Supply only the public GHOST values document. Never supply a wallet, seed or signing key.
+
+```bash
+bash ops/settlement/replay-candidate.sh "$CI_ZIP" "$V70" "$V62A" "$PUBLIC_VALUES"
+```
+
+With only the ZIP available, use `--check-archive-only` as the second argument. This mode does not execute the binaries or require a wallet. A successful archive check verifies identity only. Keep the historical [interrupted-sell wrapper](rehearse.sh) for the earlier result.

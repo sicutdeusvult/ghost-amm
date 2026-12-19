@@ -1,0 +1,80 @@
+{
+  "checkedOn": "2026-12-19",
+  "source": "tools/check_pool_release.py --profile mainnet-482586541",
+  "finalizedSlots": {
+    "api.mainnet-beta.solana.com": 483370715,
+    "solana-rpc.publicnode.com": 483370713
+  },
+  "commonSnapshot": {
+    "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+    "ghostProgram": "DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp",
+    "ghostSha256": "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee",
+    "registration": "FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ",
+    "ring": {
+      "authority_rail": false,
+      "paused": false,
+      "activated": false
+    },
+    "poolProgram": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+    "poolProgramData": "CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr",
+    "poolUpgradeAuthority": "CuZ42BsoBcLaNTUboJpGhekGmrYMZ7sRhwVki4frz1FB",
+    "poolDeploymentSlot": 482586541,
+    "poolBytes": 590720,
+    "poolSha256": "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4",
+    "poolSolanaVerifySha256": "45377801b355456f5ec8e5567f68dd99f4028f8201a953a8daa63c4424f7ddcb",
+    "embeddedProvingKeyDigests": {
+      "transfer_eddsa_ring_1_2.key": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+      "transfer_ring_1_2.key": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+      "transfer_ring_2_4.key": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+      "transfer_ring_3_4.key": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd"
+    },
+    "proverServiceChecked": false,
+    "matchesHistoricalGate": false,
+    "profile": "mainnet-482586541",
+    "expectedPoolSha256": "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4",
+    "localMatchesMainnet": null,
+    "matchesTarget": true,
+    "releaseAuthorized": false
+  },
+  "separateMetadataCheck": {
+    "scope": "default-and-ghost",
+    "checkedAt": "2026-12-19T10:35:35.377Z",
+    "network": "mainnet",
+    "relay": "https://privacycash.fun/api/helius/v1/spr",
+    "staticPins": true,
+    "onChainVerifierChecked": false,
+    "proofRequested": false,
+    "hostedRoutingVerified": false,
+    "releaseAuthorized": false,
+    "attestation": {
+      "wire": "v2",
+      "platform": "aws-nitro",
+      "imageId": "49ff983826e530f84e32e3388d9ff8edd87651456f652f404f11117e0f142fadf03da6e03dd182a678c4f4a5b625d47a"
+    },
+    "catalog": {
+      "entries": 41,
+      "defaultPins": {
+        "count": 41,
+        "sha256": "83d52d7f396deef1ec6ddb50886fbba04ba663531eedbed4a68c63389da0a3b9",
+        "verified": true
+      },
+      "ghostPins": {
+        "absent": [
+          "transfer_eddsa_ring_1_2.key",
+          "transfer_ring_1_2.key",
+          "transfer_ring_2_4.key",
+          "transfer_ring_3_4.key"
+        ],
+        "verified": false
+      }
+    },
+    "runtime": "not-published",
+    "fullMetadataBlockers": [
+      "ghost_pins_incomplete",
+      "runtime_missing"
+    ],
+    "fullMetadataMatched": false,
+    "ok": false
+  },
+  "release": "BLOCKED"
+}

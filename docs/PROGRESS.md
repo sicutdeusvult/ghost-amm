@@ -2,6 +2,16 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Worker candidate and live terminal.** The [Recovery tab](https://privacycash.fun/ghost-amm#recovery)
+compares the operator's interrupted sell with a separate withheld deposit control.
+The [new worker](../ops/settlement/CANDIDATE.md) authenticates its local API and
+records the signed transaction's digest before submitting. In the [candidate job](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616),
+the first deposit survived a lost confirmation. The second reached finality with matching
+bytes. A third was withheld until its blockhash expired. All 15 submitted transactions
+finalized, including three expected rejections. This job exercised no V70 fills.
+[Current network checks](evidence/2026-12-19-readiness.json) found the four digests
+in the pool image and none in the attested v2 catalog.
+
 **Settlement recovery.** On isolated Agave, we stopped the Rust sender
 after a deposit was accepted and before the first confirmation reply.
 [The test](INTERRUPTION.md) recovered that deposit and finalized 15

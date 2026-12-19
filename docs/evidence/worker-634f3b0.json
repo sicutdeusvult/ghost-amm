@@ -1,0 +1,29 @@
+{
+  "source": "634f3b0096e14f433f31f4c86ed71258b96211b7",
+  "synthetic": true,
+  "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/job/155749637616",
+  "archive": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50476709253/artifacts/17306090596",
+  "sha256": {
+    "docs/review.sha256": "f703a5146f113b56649ac69abc723e22a1029887a0b78e47e700ecf0b9051dfb",
+    "ghost-worker-linux-x86_64.zip": "b33055a9b716ff6a898be606fcbad523e926714b423a680ec461b8f0b4034c0e",
+    "ghost-service": "87692dbefd0633e6e2fc24a94a0bdb4dcc12f57104ddae1d2d9d3551deb2f1a3",
+    "worker_fixture": "fa5618fbfa7ab09c3bd7c947c27534751cb4682248ef3a0bfbc4ec1382a8e418"
+  },
+  "workerControl": {
+    "synthetic": true,
+    "finalized": 15,
+    "worker_restarts": 2,
+    "pending_orders": 2,
+    "unread_orders": 0,
+    "torn_tail_recovered": true,
+    "deposit_sender_interrupted": true,
+    "settlement_proofs": 0,
+    "fills": 0,
+    "release": "BLOCKED",
+    "withheld_deposit_expired": true,
+    "withheld_deposit_absent": true,
+    "withheld_accounts_unchanged": true,
+    "gnark_version_warning": true
+  },
+  "release": "BLOCKED"
+}
