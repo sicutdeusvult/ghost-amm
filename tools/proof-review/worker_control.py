@@ -1,4 +1,4 @@
-"""Public CI only. Recover pending orders in a real worker on disposable Agave."""
+"""Run a synthetic worker with isolated CI and operator entry points."""
 import json
 import os
 from pathlib import Path
@@ -24,6 +24,12 @@ HOST = {
 }
 
 
+FLOW = {
+    'worker_spend.rs': '4da9bbf8e5a2d74c9a1f440f70141da015a342b9d1d1f378a72060a85c2c81db',
+    'worker_flow.rs': '002bcd3dbdf732390ab7ed0360c858556dac42b21e7007a0bd97468592a1b74d',
+}
+
+
 def stage_sources(root, dest):
     f.prepare(root, HERE, dest)
     for name, digest in HOST.items():
@@ -31,6 +37,11 @@ def stage_sources(root, dest):
         f.checked(root / relative, digest, dest / relative)
     f.checked(HERE / 'worker_fixture.rs', 'aa91b1dbccd6c63f8965bd93e46f96a3595662f3f9bdd1f5f65306983104073a',
               dest / 'engine/host/tests/worker_fixture.rs')
+    tests = dest / 'engine/host/tests'
+    for name, digest in FLOW.items():
+        f.checked(HERE / name, digest, tests / name)
+        with (tests / 'worker_fixture.rs').open('a') as source:
+            source.write(f'\ninclude!("{name}");\n')
 
 
 def exercise_ci(root, stage, runtime, registry, build):
@@ -68,6 +79,17 @@ def verdict(report):
                 fills=0, release='BLOCKED')
 
 
+def model(runtime, env):
+    env = dict(env, ZOLANA_PROVER_URL='http://127.0.0.1:3001')
+    child = subprocess.run([runtime / 'worker_fixture', '--exact', 'worker_flow_model'], env=env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=240)
+    if child.returncode or b'test result: ok. 1 passed' not in child.stdout:
+        lines = re.findall(rb'(worker_flow|worker_spend|core)\.rs:([0-9]{1,6}):', child.stdout)
+        raise SystemExit('Worker model failed at ' + str([(n.decode(),int(i)) for n,i in lines[:4]]))
+    print('Native worker model passed with loopback SPR proofs. No application proof or ledger in this model.', flush=True)
+
+
 def inside():
     need(os.geteuid() and Path.cwd() == Path('/tmp') and not Path('/mnt/c').exists()
          and {n for _, n in socket.if_nameindex()} == {'lo'}, 'Expected private loopback.')
@@ -94,6 +116,7 @@ def inside():
     audit = runpy.run_path('/spr/check.py')
     try:
         with gate['active_prover'](Path('/spr'), audit, helper) as warning:
+            model(runtime, env)
             report = v.scenario(binary, ghost, pool, images, ([], []), 'worker', work_root=work)
     except v.vm.CheckFailed as exc:
         sys.exit('Worker check stopped. ' + str(exc).split('RPC ')[0][:160])

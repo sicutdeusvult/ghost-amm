@@ -183,6 +183,12 @@ def compile_host(stage, registry, build, *, worker_control=False):
                 try:
                     code = proc.wait(timeout=30)
                     if code:
+                        if worker_control:
+                            # This target contains only public, digest-checked test sources.
+                            tail = os.pread(log.fileno(), 24576, max(0, os.fstat(log.fileno()).st_size - 24576))
+                            for line in tail.decode('utf-8', 'replace').splitlines():
+                                if re.match(r'^error(\[E[0-9]+\])?:|^\s*--> tests/worker_', line):
+                                    print(line[:200], flush=True)
                         print(json.dumps(dict(cargo_progress(log, build, packages, started),
                                               build_exit=code)), flush=True)
                         raise SystemExit('Offline build failed.')
