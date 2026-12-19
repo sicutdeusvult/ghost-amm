@@ -13,7 +13,7 @@ import { type Address, type Blockhash, type Transaction, createKeyPairSignerFrom
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openingFixture } from './ghost-engine-opening.js';
 import {
-  type EngineLedger, type EngineWallet, type LaunchStep, FlowError, HISTORY_PAGE, askForFees, buy, buyWithNote, derivedDepositKeys, land, launch, launchCost, launchFormProblem, limitWithTolerance, openMarket, paid,
+  type EngineLedger, type EngineWallet, type LaunchStep, reviewOrder, FlowError, HISTORY_PAGE, askForFees, buy, buyWithNote, derivedDepositKeys, land, launch, launchCost, launchFormProblem, limitWithTolerance, openMarket, paid,
   sell, type SpendMeans, takeOut,
 } from '../shared/src/ghost-engine/flows.js';
 import { COMPUTE_UNITS, SYSTEM_PROGRAM, TOKEN_PROGRAM, publicOrderInstruction } from '../shared/src/ghost-engine/instructions.js';
@@ -280,17 +280,17 @@ describe('a wallet\'s keys for a deposit', () => {
 });
 
 describe('a purchase', () => {
-  const quote: Estimate = { quoted: true, out: 61_000_000_000_000n, fee: 60_000_000n, price: 32_786n, change: 0n, graduates: false };
+  const quote: Estimate = { quoted: true, out: 61_000_000_000_000n, fee: 60_000_000n, price: 32_786_886n, change: 0n, graduates: false };
 
   it('is one public order: its limit the estimate and the tolerance, good for so many slots, paid to the wallet\'s shielded address', async () => {
     const wallet = await walletOf(22);
     const mint = decode.decode(new Uint8Array(32).fill(72));
     const at = ledgerThat();
     const site = siteThat({ quote });
-    const done = await buy(wallet, at.ledger, site, config, mint, 2_000_000_000n, { toleranceBps: 300, goodForSlots: 750n, ...quick });
+    const done = await buy(wallet, at.ledger, site, config, mint, 2_000_000_000n, { approved: reviewOrder(mint, 'buy', 2_000_000_000n, quote, 5_000n, 300, 750n), ...quick });
     expect(site.asked).toEqual([`quote ${mint} buy 2000000000`]);
     // (An address is held against another by its bytes: the test runner takes any two addresses of the pool's SDK for equal.)
-    expect({ ...done.terms, pay: hex(done.terms.pay.toBytes()) }).toEqual({ side: 'buy', limit: 33_770n, lastSlot: 5_750n, nonce: done.terms.nonce, pay: hex(wallet.shielded.toBytes()) });
+    expect({ ...done.terms, pay: hex(done.terms.pay.toBytes()) }).toEqual({ side: 'buy', limit: 33_770_493n, lastSlot: 5_750n, nonce: done.terms.nonce, pay: hex(wallet.shielded.toBytes()) });
     expect([done.lamports, done.estimate, done.slot]).toEqual([2_000_000_000n, quote, 700n]);
     expect(hex(done.orderHash)).toBe(hex(orderHash(done.terms)));
     expect(done.blinding.length === 32 && done.blinding[0] === 0).toBe(true);
@@ -314,14 +314,48 @@ describe('a purchase', () => {
     expect(() => publicOrderNote(PROGRAM, { market, terms: done.terms, lamports: done.lamports, blinding: new Uint8Array(32).fill(1) })).toThrow(RangeError);
   });
 
+  it('freezes the displayed terms and refuses replacement, expiry or a mismatched review before signing', async () => {
+    const wallet = await walletOf(22);
+    const mint = decode.decode(new Uint8Array(32).fill(72));
+    const amount = 2_000_000_000n;
+    const source = { ...quote };
+    const approved = reviewOrder(mint, 'buy', amount, source, 5_000n, 300, 750n);
+    expect(Object.isFrozen(approved) && Object.isFrozen(approved.estimate)).toBe(true);
+    source.out = 50_000_000_000_000n;
+    source.price = 40_000_000n;
+    expect(approved.estimate).toEqual(quote);
+    const at = ledgerThat();
+    for (const changed of [source, { ...quote, fee: 1n }, { ...quote, price: quote.price + 1n }]) {
+      await expect(buy(wallet, at.ledger, siteThat({ quote: changed }), config, mint, amount, { approved })).rejects.toMatchObject({ code: 'NOT_QUOTED' });
+    }
+    for (const invalid of [undefined, { ...approved }, Object.freeze({ ...approved, mint: PROGRAM }), Object.freeze({ ...approved, amount: 1n }),
+      Object.freeze({ ...approved, side: 'sell' }), Object.freeze({ ...approved, limit: approved.limit + 1n })]) {
+      await expect(buy(wallet, at.ledger, siteThat({ quote }), config, mint, amount, { approved: invalid as typeof approved })).rejects.toMatchObject({ code: 'BAD_FORM' });
+    }
+    for (const now of [4_999n, 5_751n]) {
+      await expect(buy(wallet, { ...at.ledger, slot: async () => now }, siteThat({ quote }), config, mint, amount, { approved })).rejects.toMatchObject({ code: 'NOT_QUOTED' });
+    }
+    expect([at.sent.length, wallet.signed()]).toEqual([0, 0]);
+  });
+
+  it('checks exact price rounding and accounts for graduation change', () => {
+    const mint = decode.decode(new Uint8Array(32).fill(72));
+    const q = { quoted: true as const, price: 666_666_666_667n, graduates: true, out: 3n, fee: 1n, change: 8n };
+    expect(reviewOrder(mint, 'buy', 10n, q, 100n, 0, 12n).limit).toBe(q.price);
+    for (const invalid of [{ price: q.price - 1n }, { out: 0n }, { change: 9n }, { graduates: false }]) {
+      expect(() => reviewOrder(mint, 'buy', 10n, { ...q, ...invalid }, 100n, 0, 12n)).toThrow(FlowError);
+    }
+    expect(() => reviewOrder(mint, 'sell', 10n, q, 100n, 0, 12n)).toThrow(FlowError);
+  });
+
   it('sends nothing where this site gives no estimate, and nothing where the wallet does not hold what the order holds', async () => {
     const wallet = await walletOf(22);
     const mint = decode.decode(new Uint8Array(32).fill(72));
     const none = ledgerThat();
-    await expect(buy(wallet, none.ledger, siteThat({ quote: { quoted: false, why: 'too_small' } }), config, mint, 1_000n, { toleranceBps: 300, goodForSlots: 750n, ...quick })).rejects.toMatchObject({ code: 'NOT_QUOTED', said: 'too_small' });
+    await expect(buy(wallet, none.ledger, siteThat({ quote: { quoted: false, why: 'too_small' } }), config, mint, 2_000_000_000n, { approved: reviewOrder(mint, 'buy', 2_000_000_000n, quote, 5_000n, 300, 750n), ...quick })).rejects.toMatchObject({ code: 'NOT_QUOTED', said: 'too_small' });
     const poor = ledgerThat({ lamports: 2_000_000_000n });
-    await expect(buy(wallet, poor.ledger, siteThat({ quote }), config, mint, 2_000_000_000n, { toleranceBps: 300, goodForSlots: 750n, ...quick })).rejects.toMatchObject({ code: 'NOT_ENOUGH_SOL' });
-    await expect(buy(wallet, none.ledger, siteThat({ quote }), config, mint, 2_000_000_000n, { toleranceBps: 300, goodForSlots: 0n, ...quick })).rejects.toMatchObject({ code: 'BAD_FORM' });
+    await expect(buy(wallet, poor.ledger, siteThat({ quote }), config, mint, 2_000_000_000n, { approved: reviewOrder(mint, 'buy', 2_000_000_000n, quote, 5_000n, 300, 750n), ...quick })).rejects.toMatchObject({ code: 'NOT_ENOUGH_SOL' });
+    await expect(buy(wallet, none.ledger, siteThat({ quote }), config, mint, 2_000_000_000n, { approved: Object.freeze({ ...reviewOrder(mint, 'buy', 2_000_000_000n, quote, 5_000n, 300, 750n), lastSlot: 5_000n }), ...quick })).rejects.toMatchObject({ code: 'BAD_FORM' });
     expect([none.sent.length, poor.sent.length, wallet.signed()]).toEqual([0, 0, 0]);
   });
 });
@@ -479,7 +513,7 @@ describe('a sale: an order made of a note the wallet holds', () => {
   /** The pool's first tree: the pool's SDK takes a note's place in no other for a note of that tree. */
   const TREE = getTreeAddress(0);
   const filled = (length: number, byte: number): Uint8Array => new Uint8Array(length).fill(byte);
-  const quote: Estimate = { quoted: true, out: 380_000_000n, fee: 12_000_000n, price: 32_786n, change: 0n, graduates: false };
+  const quote: Estimate = { quoted: true, out: 380_000_000n, fee: 12_000_000n, price: 950_000_000_000_000n, change: 0n, graduates: false };
   /** The pool's record of the market's token, numbered 5, where the pool keeps it. */
   const withNumber = async (): Promise<Map<string, Uint8Array>> => new Map([[await poolNumberAddress(MINT), Uint8Array.of(5, 0, 0, 0, 0, 0, 0, 0, ...encode.encode(MINT), 5, 0, 0, 0, 0, 0, 0, 0)]]);
   /** A note of the market's token that wallet `n` holds, as a reading of the ledger hands one out. */
@@ -500,7 +534,16 @@ describe('a sale: an order made of a note the wallet holds', () => {
       },
     };
   };
-  const options = { toleranceBps: 300, goodForSlots: 750n, ...quick };
+  const options = { approved: reviewOrder(MINT, 'sell', 400_000n, quote, 5_000n, 300, 750n), ...quick };
+
+  it('requires a new review for changed shielded sell terms before proof or signature', async () => {
+    const wallet = await walletOf(31);
+    const at = ledgerThat();
+    const site = siteThat({ quote: { ...quote, out: 340_000_000n, price: 850_000_000_000_000n } });
+    await expect(sell(wallet, at.ledger, site, config, MINT, noteOf(31, 400_000n), 400_000n, options, meansThat())).rejects.toMatchObject({ code: 'NOT_QUOTED' });
+    expect([at.sent.length, wallet.signed(), wallet.messages(), wallet.proved()]).toEqual([0, 0, [], []]);
+  });
+
 
   it('is one transaction of the engine that the wallet states, signs the digest of, has proved and pays for: the site is asked what it would get, and told the wallet\'s address', async () => {
     const wallet = await walletOf(31);
@@ -511,7 +554,7 @@ describe('a sale: an order made of a note the wallet holds', () => {
     const sold = await sell(wallet, l.ledger, site, config, MINT, note, 400_000n, options, means);
     // The site was asked what the tokens would get, and then given the address the service has to know to read the order.
     expect(site.asked).toEqual([`quote ${MINT} sell 400000`, 'register 198']);
-    expect([sold.terms.side, sold.terms.limit, sold.terms.lastSlot, hex(sold.terms.pay.toBytes()), sold.amount, sold.rest, sold.estimate]).toEqual(['sell', limitWithTolerance('sell', 32_786n, 300), 5_750n, hex(wallet.shielded.toBytes()), 400_000n, 600_000n, quote]);
+    expect([sold.terms.side, sold.terms.limit, sold.terms.lastSlot, hex(sold.terms.pay.toBytes()), sold.amount, sold.rest, sold.estimate]).toEqual(['sell', limitWithTolerance('sell', 950_000_000_000_000n, 300), 5_750n, hex(wallet.shielded.toBytes()), 400_000n, 600_000n, quote]);
     expect(hex(sold.orderHash)).toBe(hex(orderHash(sold.terms)));
     // The note's place was asked for once, and the wallet had one proof made: of a transaction whose owner signs inside the proof.
     expect([means.asked, wallet.proved()]).toEqual([{ places: 1 }, ['transferAnonymousRingEddsa']]);
@@ -526,7 +569,7 @@ describe('a sale: an order made of a note the wallet holds', () => {
     expect([transact?.nullifiers.map(hex), transact?.outputs.length]).toEqual([[note.nullifier], 2]);
     // The two notes are the ones this wallet makes of that note for those terms, with the seed the sale hands back:
     // the order's, which is the market's and pays this wallet, and the rest, which is this wallet's.
-    const terms = { side: 'sell' as const, limit: limitWithTolerance('sell', 32_786n, 300), lastSlot: 5_750n, nonce: sold.terms.nonce, pay: wallet.shielded };
+    const terms = { side: 'sell' as const, limit: limitWithTolerance('sell', 950_000_000_000_000n, 300), lastSlot: 5_750n, nonce: sold.terms.nonce, pay: wallet.shielded };
     const again = noteOrderOutputs({ program: PROGRAM, payer: wallet.address, spent: note.input, number: 5n, maker: wallet.shielded, market: await marketAddress(PROGRAM, MINT, config.service.viewingPublicKey.toBytes()), terms, amount: 400_000n, seed: sold.seed, tags: [filled(32, 0), filled(32, 0)], expiryUnixTs: 0n });
     expect(transact?.outputs.map((output) => hex(output.hash))).toEqual(again.made.map((made) => hex(made.hash(0))));
     expect([sold.seed.length, hex(sold.orderHash)]).toEqual([32, hex(orderHash(terms))]);
@@ -535,7 +578,9 @@ describe('a sale: an order made of a note the wallet holds', () => {
     expect(Buffer.from(sent[0]?.[0]?.data ?? []).includes(Buffer.from(filled(32, 0xa1)))).toBe(true);
     // A note that is sold whole makes one note, and nothing comes back.
     const whole = ledgerThat({ accounts: await withNumber() });
-    const all = await sell(await walletOf(31), whole.ledger, siteThat({ quote }), config, MINT, note, 1_000_000n, options, meansThat());
+    const entire = { ...quote, price: 380_000_000_000_000n };
+    const all = await sell(await walletOf(31), whole.ledger, siteThat({ quote: entire }), config, MINT, note, 1_000_000n,
+      { ...options, approved: reviewOrder(MINT, 'sell', 1_000_000n, entire, 5_000n, 300, 750n) }, meansThat());
     expect([all.rest, readTransact(Uint8Array.from(whole.read()[0]?.[0]?.data ?? []).subarray(1), [])?.outputs.length]).toEqual([0n, 1]);
   });
 
@@ -557,7 +602,7 @@ describe('a sale: an order made of a note the wallet holds', () => {
       [note, 0n, options],
       [note, -1n, options],
       [note, 1_000_001n, options],
-      [note, 1n, { ...options, goodForSlots: 0n }],
+      [note, options.approved.amount, { ...options, approved: Object.freeze({ ...options.approved, lastSlot: 5_000n + 0n }) }],
       [note, 1n, { ...options, takenForSeconds: 29 }],
       [note, 1n, { ...options, takenForSeconds: 86_401 }],
       [note, 1n, { ...options, takenForSeconds: 1.5 }],
@@ -747,7 +792,7 @@ describe('a purchase from inside the pool: an order to buy, made of a note of SO
   const MINT = decode.decode(new Uint8Array(32).fill(71));
   const TREE = getTreeAddress(0);
   const filled = (length: number, byte: number): Uint8Array => new Uint8Array(length).fill(byte);
-  const quote: Estimate = { quoted: true, out: 12_000_000_000n, fee: 16_000_000n, price: 32_786n, change: 0n, graduates: false };
+  const quote: Estimate = { quoted: true, out: 12_000_000_000n, fee: 16_000_000n, price: 33_333_333_334n, change: 0n, graduates: false };
   /** A note of SOL in the engine's ring that wallet `n` holds, as a reading of the ledger hands one out. */
   const noteOf = (n: number, amount: bigint, more: Partial<PaidNote> = {}): PaidNote => {
     const keys = keypair(n);
@@ -765,7 +810,16 @@ describe('a purchase from inside the pool: an order to buy, made of a note of SO
       },
     };
   };
-  const options = { toleranceBps: 300, goodForSlots: 750n, ...quick };
+  const options = { approved: reviewOrder(MINT, 'buy', 400_000_000n, quote, 5_000n, 300, 750n), ...quick };
+
+  it('requires a new review for changed shielded buy terms before proof or signature', async () => {
+    const wallet = await walletOf(31);
+    const at = ledgerThat();
+    const site = siteThat({ quote: { ...quote, out: 10_000_000_000n, price: 40_000_000_000n } });
+    await expect(buyWithNote(wallet, at.ledger, site, config, MINT, noteOf(31, 400_000_000n), 400_000_000n, options, meansThat())).rejects.toMatchObject({ code: 'NOT_QUOTED' });
+    expect([at.sent.length, wallet.signed(), wallet.messages(), wallet.proved()]).toEqual([0, 0, [], []]);
+  });
+
 
   it('is one transaction of the engine that the wallet states, signs the digest of, has proved and pays for: the site is asked what the lamports would buy, and told the wallet\'s address', async () => {
     const wallet = await walletOf(31);
@@ -775,10 +829,10 @@ describe('a purchase from inside the pool: an order to buy, made of a note of SO
     const means = meansThat();
     const bought = await buyWithNote(wallet, l.ledger, site, config, MINT, note, 400_000_000n, options, means);
     expect(site.asked).toEqual([`quote ${MINT} buy 400000000`, 'register 198']);
-    const terms = { side: 'buy' as const, limit: limitWithTolerance('buy', 32_786n, 300), lastSlot: 5_750n, nonce: bought.terms.nonce, pay: wallet.shielded };
+    const terms = { side: 'buy' as const, limit: limitWithTolerance('buy', 33_333_333_334n, 300), lastSlot: 5_750n, nonce: bought.terms.nonce, pay: wallet.shielded };
     expect([bought.terms.side, bought.terms.limit, bought.terms.lastSlot, hex(bought.terms.pay.toBytes()), bought.lamports, bought.rest, bought.estimate, hex(bought.orderHash)]).toEqual(['buy', terms.limit, 5_750n, hex(wallet.shielded.toBytes()), 400_000_000n, 600_000_000n, quote, hex(orderHash(terms))]);
     // The limit of a purchase is above the estimate, never below it.
-    expect(terms.limit).toBeGreaterThan(32_786n);
+    expect(terms.limit).toBeGreaterThan(33_333_333_334n);
     expect([means.asked, wallet.proved(), wallet.messages(), wallet.signed()]).toEqual([{ places: 1 }, ['transferAnonymousRingEddsa'], [32], 1]);
     // One transaction with one instruction: the engine's, for a wallet's own notes. Seven accounts: no lamport of it
     // moves in the open, so neither the pool's account of lamports nor any address is named.
@@ -803,7 +857,9 @@ describe('a purchase from inside the pool: an order to buy, made of a note of SO
     // A note that is spent whole makes one note, and nothing comes back.
     const whole = ledgerThat();
     const second = await walletOf(31);
-    const all = await buyWithNote(second, whole.ledger, siteThat({ quote }), config, MINT, note, 1_000_000_000n, { ...options, takenForSeconds: 120 }, meansThat());
+    const entire = { ...quote, price: 83_333_333_334n };
+    const all = await buyWithNote(second, whole.ledger, siteThat({ quote: entire }), config, MINT, note, 1_000_000_000n,
+      { ...options, approved: reviewOrder(MINT, 'buy', 1_000_000_000n, entire, 5_000n, 300, 750n), takenForSeconds: 120 }, meansThat());
     expect([all.rest, all.lamports, readTransact(Uint8Array.from(whole.read()[0]?.[0]?.data ?? []).subarray(1), [])?.outputs.length]).toEqual([0n, 1_000_000_000n, 1]);
     const sooner = second.stated()[0]?.withProof(noProof).expiryUnixTs ?? 0n;
     expect([sooner >= now() - 60n + 120n, sooner <= now() + 120n]).toEqual([true, true]);
@@ -827,8 +883,8 @@ describe('a purchase from inside the pool: an order to buy, made of a note of SO
       [note, 0n, options],
       [note, -1n, options],
       [note, 1_000_000_001n, options],
-      [note, 1n, { ...options, goodForSlots: 0n }],
-      [note, 1n, { ...options, goodForSlots: 1_000_001n }],
+      [note, options.approved.amount, { ...options, approved: Object.freeze({ ...options.approved, lastSlot: 5_000n + 0n }) }],
+      [note, options.approved.amount, { ...options, approved: Object.freeze({ ...options.approved, lastSlot: 5_000n + 1_000_001n }) }],
       [note, 1n, { ...options, takenForSeconds: 29 }],
       [note, 1n, { ...options, takenForSeconds: 86_401 }],
       [note, 1n, { ...options, takenForSeconds: 1.5 }],

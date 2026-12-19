@@ -31,7 +31,7 @@ import { MINT_BYTES, POOL, anybodyMayAddATokenToThePool, launchMintInstructions,
 import { type LedgerTransaction, type PaidNote, paidBack, readNotes, shieldedTransactions } from './notes.js';
 import { type Fate, type KeptTerms, fatesOf } from './fate.js';
 import { type DepositKey, type DepositKeys, type OrderTerms, marketAddress, orderHash, publicOrderNote } from './order.js';
-import { FEE_TIERS_BPS, type FeeTierBps, type Side } from './profile.js';
+import { PRICE_UNIT, FEE_TIERS_BPS, type FeeTierBps, type Side } from './profile.js';
 import { type NoteExit, type NoteOrder, type NoteProofs, POOL_TREE, type Prove, assembleNoteOrder, noteExitInputs, noteExitInstruction, noteExitOutputs, noteOrderInputs, noteOrderInstruction, noteOrderOutputs, seal } from './spend.js';
 import { type EngineConfig, type EngineSite, EngineUnavailable, type Estimate, type FeesAsked, type Opening } from './site.js';
 
@@ -407,11 +407,62 @@ export function limitWithTolerance(side: Side, price: bigint, toleranceBps: numb
   return side === 'buy' ? price + (price * part + 9_999n) / 10_000n : price - (price * part) / 10_000n;
 }
 
+/** Local review snapshot. Its slot comes from the wallet's ledger, never the quote service. */
+type Quoted = Readonly<Extract<Estimate, { quoted: true }>>;
+export type OrderReview = Readonly<{
+  mint: Address; side: Side; amount: bigint; estimate: Quoted;
+  slot: bigint; lastSlot: bigint; limit: bigint; toleranceBps: number;
+}>;
+
+const u64 = (value: bigint): boolean => typeof value === 'bigint' && value >= 0n && value < (1n << 64n);
+
+/** Build the exact economic terms to display before asking for approval. */
+export function reviewOrder(mint: Address, side: Side, amount: bigint, quote: Estimate, slot: bigint, toleranceBps: number, goodForSlots: bigint): OrderReview {
+  if (!quote.quoted) throw new FlowError('NOT_QUOTED', 'order', 'No order of this size can be filled right now.', quote.why);
+  const { out, fee, change, price, graduates } = quote;
+  if (!isAddress(mint) || (side !== 'buy' && side !== 'sell') || ![amount, slot, goodForSlots, out, fee, change, price].every(u64)
+      || !amount || !out || !price || typeof graduates !== 'boolean' || !goodForSlots || goodForSlots > 1_000_000n
+      || !u64(slot + goodForSlots) || !Number.isInteger(toleranceBps) || toleranceBps < 0 || toleranceBps > 5_000) {
+    throw new FlowError('BAD_FORM', 'order', 'Invalid quote or order duration.');
+  }
+  // Match profile.fill exactly. Graduation returns unused SOL before buy price rounding.
+  const used = amount - change;
+  if (side === 'buy'
+    ? used <= fee || (change > 0n && !graduates) || price !== (used * PRICE_UNIT + out - 1n) / out
+    : graduates || change !== 0n || !u64(out + fee) || price !== out * PRICE_UNIT / amount) {
+    throw new FlowError('NOT_QUOTED', 'order', 'The quote price does not match the amounts. Request a new estimate.');
+  }
+  const limit = limitWithTolerance(side, price, toleranceBps);
+  if (!u64(limit)) throw new FlowError('BAD_FORM', 'order', 'The order limit is out of range.');
+  const estimate = Object.freeze({ quoted: true as const, out, fee, change, price, graduates });
+  return Object.freeze({ mint, side, amount, estimate, slot, lastSlot: slot + goodForSlots, limit, toleranceBps });
+}
+
 export interface BuyOptions extends FlowClock {
-  /** How far the fill may be from the estimate, in hundredths of a percent. */
-  readonly toleranceBps: number;
-  /** For how many slots the order may be filled. After its last slot it can only be paid back. */
-  readonly goodForSlots: bigint;
+  /** Pass the snapshot shown to and explicitly approved by the wallet owner. */
+  readonly approved: OrderReview;
+}
+
+/** Never derive the signed limit or extend the deadline from a second service response. */
+async function checkedOrder(ledger: EngineLedger, site: EngineSite, mint: Address, side: Side, amount: bigint, approved: OrderReview): Promise<OrderReview> {
+  if (!approved || !Object.isFrozen(approved) || !Object.isFrozen(approved.estimate)
+      || approved.mint !== mint || approved.side !== side || approved.amount !== amount
+      || !u64(approved.slot) || !u64(approved.lastSlot)) {
+    throw new FlowError('BAD_FORM', 'order', 'Review the exact market, direction and amount before signing.');
+  }
+  const review = reviewOrder(mint, side, amount, approved.estimate, approved.slot, approved.toleranceBps, approved.lastSlot - approved.slot);
+  if (review.limit !== approved.limit) throw new FlowError('BAD_FORM', 'order', 'The approved limit changed.');
+  const fresh = await site.quote(mint, side, amount);
+  if (!fresh.quoted) throw new FlowError('NOT_QUOTED', 'order', 'No order of this size can be filled right now.', fresh.why);
+  const q = review.estimate;
+  if (fresh.out !== q.out || fresh.price !== q.price || fresh.change !== q.change || fresh.fee !== q.fee || fresh.graduates !== q.graduates) {
+    throw new FlowError('NOT_QUOTED', 'order', 'The quote changed. Review a new estimate before signing.');
+  }
+  const now = await ledger.slot();
+  if (!u64(now) || now < review.slot || now > review.lastSlot) {
+    throw new FlowError('NOT_QUOTED', 'order', 'This estimate expired or its slot is unavailable. Review a new estimate.');
+  }
+  return review;
 }
 
 /** A public order that is on the ledger. */
@@ -443,11 +494,9 @@ const ORDER_FEES = 20_000n;
  * order's limit; after its last slot, nowhere but back.
  */
 export async function buy(wallet: EngineWallet, ledger: EngineLedger, site: EngineSite, config: EngineConfig, mint: Address, lamports: bigint, options: BuyOptions): Promise<Bought> {
-  if (options.goodForSlots <= 0n || options.goodForSlots > 1_000_000n) throw new FlowError('BAD_FORM', 'order', 'An order is good for a number of slots.');
-  const estimate = await site.quote(mint, 'buy', lamports);
-  if (!estimate.quoted) throw new FlowError('NOT_QUOTED', 'order', 'No order of this size can be filled at this market right now.', estimate.why);
+  const { estimate, limit, lastSlot } = await checkedOrder(ledger, site, mint, 'buy', lamports, options.approved);
   if ((await ledger.balance(wallet.address)) < lamports + ORDER_FEES) throw new FlowError('NOT_ENOUGH_SOL', 'order', 'This wallet does not hold what the order holds and its fees.');
-  const terms: OrderTerms = { side: 'buy', limit: limitWithTolerance('buy', estimate.price, options.toleranceBps), lastSlot: (await ledger.slot()) + options.goodForSlots, nonce: drawNonce(), pay: wallet.shielded };
+  const terms: OrderTerms = { side: 'buy', limit, lastSlot, nonce: drawNonce(), pay: wallet.shielded };
   const commitment = orderHash(terms);
   const blinding = drawBlinding();
   const market = await marketAddress(config.program, mint, config.service.viewingPublicKey.toBytes());
@@ -518,22 +567,20 @@ export interface Sold extends Landed {
  * to see the note as spent, `paid` is told the signature this returns.
  */
 export async function sell(wallet: EngineWallet, ledger: EngineLedger, site: EngineSite, config: EngineConfig, mint: Address, note: PaidNote, amount: bigint, options: SellOptions, means: SpendMeans): Promise<Sold> {
-  if (options.goodForSlots <= 0n || options.goodForSlots > 1_000_000n) throw new FlowError('BAD_FORM', 'order', 'An order is good for a number of slots.');
   if (!wallet.keys || !wallet.signMessage || !wallet.prove) throw new FlowError('NO_KEYS', 'order', 'This wallet cannot spend a note: it holds no keys of the pool, cannot sign a message, or cannot have a proof made.');
   if (note.asset !== mint || note.ring !== config.program) throw new FlowError('BAD_FORM', 'order', 'A sale is made of a note of the market\'s own token in the engine\'s ring.');
   if (note.spent) throw new FlowError('BAD_FORM', 'order', 'This note was spent.');
   if (amount <= 0n || amount > note.amount) throw new FlowError('BAD_FORM', 'order', 'A sale is of some of the note, or of all of it.');
   const taken = options.takenForSeconds ?? 600;
   if (!Number.isInteger(taken) || taken < 30 || taken > 86_400) throw new FlowError('BAD_FORM', 'order', 'The pool takes a transaction for thirty seconds to a day.');
-  const estimate = await site.quote(mint, 'sell', amount);
-  if (!estimate.quoted) throw new FlowError('NOT_QUOTED', 'order', 'No order of this size can be filled at this market right now.', estimate.why);
+  const { estimate, limit, lastSlot } = await checkedOrder(ledger, site, mint, 'sell', amount, options.approved);
   if ((await ledger.balance(wallet.address)) < ORDER_FEES) throw new FlowError('NOT_ENOUGH_SOL', 'order', 'This wallet does not hold the fees of the transaction.');
   if (!(await site.register(wallet.shielded))) throw new FlowError('NOT_REGISTERED', 'order', 'The service did not take this wallet\'s shielded address: it could not read the order.');
   // The pool's number for the token: the notes the order makes name their token by it.
   const record = await ledger.account(await poolNumberAddress(mint));
   const number = record === null ? null : readPoolNumber(record, mint);
   if (number === null) throw new FlowError('NO_POOL', 'order', 'The shielded pool has not taken this token in.');
-  const terms: OrderTerms = { side: 'sell', limit: limitWithTolerance('sell', estimate.price, options.toleranceBps), lastSlot: (await ledger.slot()) + options.goodForSlots, nonce: drawNonce(), pay: wallet.shielded };
+  const terms: OrderTerms = { side: 'sell', limit, lastSlot, nonce: drawNonce(), pay: wallet.shielded };
   const order: NoteOrder = {
     program: config.program,
     payer: wallet.address,
@@ -615,18 +662,16 @@ export interface BoughtWithNote extends Landed {
  * signature this returns to see the note as spent and to find the rest.
  */
 export async function buyWithNote(wallet: EngineWallet, ledger: EngineLedger, site: EngineSite, config: EngineConfig, mint: Address, note: PaidNote, lamports: bigint, options: SellOptions, means: SpendMeans): Promise<BoughtWithNote> {
-  if (options.goodForSlots <= 0n || options.goodForSlots > 1_000_000n) throw new FlowError('BAD_FORM', 'order', 'An order is good for a number of slots.');
   if (!wallet.keys || !wallet.signMessage || !wallet.prove) throw new FlowError('NO_KEYS', 'order', 'This wallet cannot spend a note: it holds no keys of the pool, cannot sign a message, or cannot have a proof made.');
   if (String(note.asset) !== String(SOL_MINT) || note.ring !== config.program) throw new FlowError('BAD_FORM', 'order', 'A purchase from inside the pool is made of a note of SOL in the engine\'s ring.');
   if (note.spent) throw new FlowError('BAD_FORM', 'order', 'This note was spent.');
   if (lamports <= 0n || lamports > note.amount) throw new FlowError('BAD_FORM', 'order', 'A purchase is made of some of the note, or of all of it.');
   const taken = options.takenForSeconds ?? 600;
   if (!Number.isInteger(taken) || taken < 30 || taken > 86_400) throw new FlowError('BAD_FORM', 'order', 'The pool takes a transaction for thirty seconds to a day.');
-  const estimate = await site.quote(mint, 'buy', lamports);
-  if (!estimate.quoted) throw new FlowError('NOT_QUOTED', 'order', 'No order of this size can be filled at this market right now.', estimate.why);
+  const { estimate, limit, lastSlot } = await checkedOrder(ledger, site, mint, 'buy', lamports, options.approved);
   if ((await ledger.balance(wallet.address)) < ORDER_FEES) throw new FlowError('NOT_ENOUGH_SOL', 'order', 'This wallet does not hold the fees of the transaction.');
   if (!(await site.register(wallet.shielded))) throw new FlowError('NOT_REGISTERED', 'order', 'The service did not take this wallet\'s shielded address: it could not read the order.');
-  const terms: OrderTerms = { side: 'buy', limit: limitWithTolerance('buy', estimate.price, options.toleranceBps), lastSlot: (await ledger.slot()) + options.goodForSlots, nonce: drawNonce(), pay: wallet.shielded };
+  const terms: OrderTerms = { side: 'buy', limit, lastSlot, nonce: drawNonce(), pay: wallet.shielded };
   const made: NoteOrder = {
     program: config.program,
     payer: wallet.address,

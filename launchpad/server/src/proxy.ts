@@ -13,6 +13,8 @@
 
 import type { Request, Response, Router } from 'express';
 import express from 'express';
+import { SprAdmission } from './spr-admission.js';
+import { RpcBudget } from './rpc-budget.js';
 import { ProofBudget, proofEnvelope } from './proof-budget.js';
 
 import { SPP_PROGRAM_ID, TEE_POLICY_HOST } from '../../shared/src/constants.js';
@@ -257,6 +259,8 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   }
 
   // Solana JSON-RPC.
+  const rpcBudget = new RpcBudget();
+  const sprAdmission = new SprAdmission();
   let activeRpc = 0;
   let activeScans = 0;
   router.post('/helius', express.json({ limit: '256kb', type: () => true }), async (request, response) => {
@@ -283,6 +287,9 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
     activeScans += scans;
     try {
       if (!(await confirmedMainnet(response)) || response.destroyed) return;
+      const admission = rpcBudget.take(clientIp(request), calls);
+      if (admission === 'invalid') return sendError(response, 400, 'RPC_PARAMS', 'Check request bounds and send expensive calls separately.');
+      if (admission !== 'ok') return sendError(response, 429, 'RPC_BUDGET', 'RPC capacity unavailable. Please try later.');
       await relay(rpcUrl, request, response, Buffer.from(JSON.stringify(payload)));
     } finally {
       activeRpc--;
@@ -300,7 +307,7 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   });
 
   // Rings indexer and prover: `/v1/spr/...` on the same Helius host.
-  router.all('/helius/v1/spr{/*rest}', express.raw({ limit: '4mb', type: () => true }), async (request, response) => {
+  router.all('/helius/v1/spr{/*rest}', async (request, response) => {
     if (!sprUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The Rings endpoint is not configured on this server.');
     if (!limiter.take(`spr:${clientIp(request)}`, 400, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
     if (!['GET', 'POST', 'HEAD'].includes(request.method)) return sendError(response, 405, 'METHOD', 'Unsupported method.');
@@ -308,38 +315,34 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
     if (rest.includes('..') || rest.includes('//') || !/^[A-Za-z0-9/_.\-]*$/.test(rest)) {
       return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
     }
-    const body = Buffer.isBuffer(request.body) && request.body.length > 0 ? request.body : undefined;
-    const proof = request.method === 'POST' && /^\/prove(?:\/|$)/i.test(rest);
     if (rest.split('/').includes('.')) return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
-    if (proof && (!body || !proofEnvelope(request, rest, body) || !budget.consume(request, rest, body))) {
-      return sendError(response, 403, 'PROOF_TICKET', 'A fresh permit and an encrypted proof request are required.');
-    }
-    const upstream = new URL(sprUrl);
-    upstream.pathname = `${upstream.pathname.replace(/\/+$/, '')}${rest}`;
-    for (const [key, value] of Object.entries(request.query)) {
-      if (key.toLowerCase() === 'api-key' || typeof value !== 'string') continue;
-      upstream.searchParams.set(key, value);
-    }
-    if (!(await confirmedMainnet(response)) || response.destroyed) return;
-    if (!proof) {
-      await relay(upstream.toString(), request, response, body);
-      return;
-    }
-    const finish = budget.reserve(clientIp(request));
-    if (finish === 'budget') return sendError(response, 429, 'PROOF_BUDGET', 'The daily proof delivery limit has been reached.');
-    if (typeof finish !== 'function') return sendError(response, 429, 'RATE_LIMITED', 'Proof capacity unavailable. Try again later.');
-    let delivered = false;
-    try {
-      // The provider may bill a dispatch even when the response is lost.
-      // Keep that hard ceiling independent of successful delivery accounting.
-      // Local rejection, invalid permits and network preflight never reach it.
-      if (!limiter.take('provider:proof-dispatch', env.proofsDailyLimit, 86_400_000)) {
-        return sendError(response, 429, 'PROVIDER_LIMIT', 'Provider request limit reached. Try again later.');
+    return sprAdmission.handle(request, response, rest, budget, async (body, proof) => {
+      if (proof && (!body || !proofEnvelope(request, rest, body) || !budget.valid(request, rest, body))) {
+        return sendError(response, 403, 'PROOF_TICKET', 'A fresh permit and an encrypted proof request are required.');
       }
-      delivered = await relay(upstream.toString(), request, response, body);
-    } finally {
-      finish(delivered);
-    }
+      const upstream = new URL(sprUrl);
+      upstream.pathname = `${upstream.pathname.replace(/\/+$/, '')}${rest}`;
+      for (const [key, value] of Object.entries(request.query)) {
+        if (key.toLowerCase() === 'api-key' || typeof value !== 'string') continue;
+        upstream.searchParams.set(key, value);
+      }
+      if (!(await confirmedMainnet(response)) || response.destroyed) return;
+      if (!proof) {
+        await relay(upstream.toString(), request, response, body);
+        return;
+      }
+      const finish = budget.dispatch(request, rest, body!);
+      if (finish === 'invalid') return sendError(response, 403, 'PROOF_TICKET', 'Invalid or expired proof permit.');
+      if (finish === 'provider') return sendError(response, 429, 'PROVIDER_LIMIT', 'Provider request limit reached. Try again later.');
+      if (finish === 'budget') return sendError(response, 429, 'PROOF_BUDGET', 'The daily proof delivery limit has been reached.');
+      if (typeof finish !== 'function') return sendError(response, 429, 'RATE_LIMITED', 'Proof capacity unavailable. Try again later.');
+      let delivered = false;
+      try {
+        delivered = await relay(upstream.toString(), request, response, body);
+      } finally {
+        finish(delivered);
+      }
+    });
   });
 
   // The signed prover attestation policy. The SDK verifies its signatures against pinned keys.

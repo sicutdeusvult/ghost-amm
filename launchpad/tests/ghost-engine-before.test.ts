@@ -41,7 +41,7 @@
 import { appendFileSync } from 'node:fs';
 import type { Address } from '@solana/kit';
 import { afterAll, describe, expect, it } from 'vitest';
-import { type EngineWallet, type Launched, FlowError, buy, land, launch, paid } from '../shared/src/ghost-engine/flows.js';
+import { type EngineWallet, type Launched, reviewOrder, FlowError, buy, land, launch, paid } from '../shared/src/ghost-engine/flows.js';
 import { SUPPLY } from '../shared/src/ghost-engine/profile.js';
 import { type WayOut, noteOfTheDefaultRing, ownTokenAccount, poolTokenAccount, tokenInTheOpen } from './ghost-engine-exits.js';
 import { RUN } from './ghost-engine-run.js';
@@ -117,7 +117,7 @@ describe.skipIf(!ALL)('what the engine let through before its revision 7: a toke
     const s = cameAfter(1);
     launched = await launch(s.wallet('alice', 'own'), s.ledger, s.site, s.config, { name: 'Before', symbol: 'BEFORE', link: '', bps: 400 }, {});
     const bob = s.wallet('bob', 'own');
-    const bought = await buy(bob, s.ledger, s.site, s.config, launched.mint, 2_000_000_000n, { toleranceBps: 300, goodForSlots: 750n });
+    const bought = await buy(bob, s.ledger, s.site, s.config, launched.mint, 2_000_000_000n, { approved: reviewOrder(launched.mint, 'buy', 2_000_000_000n, await s.site.quote(launched.mint, 'buy', 2_000_000_000n), await s.ledger.slot(), 300, 750n) });
     since = bought.slot;
     expect(await s.operator.work(), 'what the service said of its turn').toMatch(/(^| )delivered=fill-/);
     const { read, note } = await holds(s, bob, launched.mint);

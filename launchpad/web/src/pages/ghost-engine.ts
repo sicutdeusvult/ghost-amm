@@ -1,6 +1,6 @@
 import '../ghost-engine.css';
-import { type Address, address } from '@solana/kit';
-import { type LaunchForm, type LaunchStep, FlowError, askForFees, buy, launch, launchFormProblem, paid, whatBecame } from '../../../shared/src/ghost-engine/flows.js';
+import { address } from '@solana/kit';
+import { type LaunchForm, type LaunchStep, type OrderReview, reviewOrder, FlowError, askForFees, buy, launch, launchFormProblem, paid, whatBecame } from '../../../shared/src/ghost-engine/flows.js';
 import { marketAddress } from '../../../shared/src/ghost-engine/order.js';
 import type { FeeTierBps } from '../../../shared/src/ghost-engine/profile.js';
 import { engineLedger, engineWallet } from '../ghost-engine-wallet.js';
@@ -24,12 +24,28 @@ const amount = byId<HTMLInputElement>('engine-amount');
 const quoteButton = byId<HTMLButtonElement>('engine-quote');
 const orderForm = byId<HTMLFormElement>('engine-order-form');
 const orderButton = byId<HTMLButtonElement>('engine-order');
+const toleranceInput = byId<HTMLSelectElement>('engine-tolerance');
+const durationInput = byId<HTMLSelectElement>('engine-good-for');
 const launchButton = byId<HTMLButtonElement>('engine-launch');
 const feesButton = byId<HTMLButtonElement>('engine-fees');
 const paidButton = byId<HTMLButtonElement>('engine-paid');
 /** The market that is shown, by its token address, and the amount the last estimate was for. */
 let shown = '';
-let estimated: bigint | null = null;
+let estimated: OrderReview | null = null;
+let revision = 0;
+function invalidateQuote(): void {
+  ++revision;
+  estimated = null;
+  orderForm.hidden = true;
+  byId('engine-quote-facts').hidden = true;
+}
+mint.addEventListener('input', () => {
+  invalidateQuote();
+  shown = '';
+  quoteButton.disabled = true;
+  byId('engine-facts').hidden = true;
+  byId('engine-curve').hidden = true;
+});
 /** True while this page is sending something for the wallet in use: the wallet is not to be changed under it. */
 let working = false;
 
@@ -71,6 +87,9 @@ async function paintOrders(): Promise<void> {
 byId<HTMLFormElement>('engine-form').addEventListener('submit', (event) => {
   event.preventDefault();
   void (async () => {
+    if (working) return;
+    const request = ++revision;
+    const requestedMint = mint.value.trim();
     byId('engine-facts').hidden = true;
     byId('engine-curve').hidden = true;
     byId('engine-quote-facts').hidden = true;
@@ -85,17 +104,19 @@ byId<HTMLFormElement>('engine-form').addEventListener('submit', (event) => {
     estimated = null;
     setText('engine-state', 'Asking…');
     try {
-      const market = await showMarket(mint.value);
+      const market = await showMarket(requestedMint);
+      if (request !== revision) return;
       if (!market.shown) {
         setText('engine-state', market.why === 'not_open' ? 'This market is created and not open yet.' : 'The engine runs no market for this token.');
         return;
       }
-      shown = mint.value.trim();
       setText('engine-state', 'Shown in steps, and rounded.');
       setText('engine-phase', phaseWords(market.phase));
       // In dollars, at the price of SOL this site's server hands out, with the figure in SOL kept as the title; in SOL
       // where it has no price. An order is made and paid in SOL either way.
       const usd = await askUsdSoon();
+      if (request !== revision) return;
+      shown = requestedMint;
       const worthSol = `${units(market.valuation, 9, 4)} SOL`;
       const oneSol = priceOfOneToken(market.valuation);
       const worth = usdOfLamports(market.valuation, usd);
@@ -116,7 +137,7 @@ byId<HTMLFormElement>('engine-form').addEventListener('submit', (event) => {
       feesButton.disabled = false;
       paidButton.disabled = false;
     } catch (error) {
-      unavailable(error, 'engine-state');
+      if (request === revision) unavailable(error, 'engine-state');
     }
   })();
 });
@@ -125,20 +146,17 @@ side.addEventListener('change', () => {
   const buying = side.value === 'buy';
   setText('engine-amount-label', buying ? 'You pay' : 'You sell');
   setText('engine-amount-unit', buying ? 'SOL' : 'tokens');
-  byId('engine-quote-facts').hidden = true;
-  orderForm.hidden = true;
-  estimated = null;
+  invalidateQuote();
 });
 
-amount.addEventListener('input', () => {
-  // An order is made for the amount that was estimated, and for no other.
-  orderForm.hidden = true;
-  estimated = null;
-});
+amount.addEventListener('input', invalidateQuote);
 
 byId<HTMLFormElement>('engine-quote-form').addEventListener('submit', (event) => {
   event.preventDefault();
   void (async () => {
+    if (working) return;
+    const request = ++revision;
+    const market = shown;
     const buying = side.value === 'buy';
     const value = typed(amount.value, buying ? 9 : TOKEN_DECIMALS);
     byId('engine-quote-facts').hidden = true;
@@ -150,7 +168,8 @@ byId<HTMLFormElement>('engine-quote-form').addEventListener('submit', (event) =>
     }
     setText('engine-quote-state', 'Asking…');
     try {
-      const q = await estimate(shown, buying ? 'buy' : 'sell', value);
+      const q = await estimate(market, buying ? 'buy' : 'sell', value);
+      if (request !== revision) return;
       if (!q.quoted) {
         setText('engine-quote-state', q.why === 'too_small' ? 'Too small: the service does not work for the fee of such an order.' : q.why === 'not_open' ? 'This market is not open.' : 'No order of this size can be filled at this market right now.');
         return;
@@ -161,14 +180,18 @@ byId<HTMLFormElement>('engine-quote-form').addEventListener('submit', (event) =>
       byId('engine-quote-facts').hidden = false;
       setText('engine-quote-state', 'An estimate, made from what is shown. An order names its own limit: it is filled at the market\'s true price or not at all.');
       if (buying) {
-        estimated = value;
+        const slot = await engineLedger().slot();
+        if (request !== revision || market !== shown) return;
+        estimated = reviewOrder(address(market), 'buy', value, q, slot, Number(toleranceInput.value), BigInt(durationInput.value));
         orderForm.hidden = false;
         setText('engine-order-state', 'A purchase with SOL from your wallet is a public order: that you made it, and for how much, anybody can see. Its limit, its last slot and the address it pays are for the service alone.');
       } else {
         setText('engine-order-state', 'A sale is paid from shielded notes and needs a proof from your wallet. This page does not make one yet.');
       }
     } catch (error) {
-      unavailable(error, 'engine-quote-state');
+      if (request !== revision) return;
+      invalidateQuote();
+      setText('engine-quote-state', whyNot(error));
     }
   })();
 });
@@ -176,27 +199,52 @@ byId<HTMLFormElement>('engine-quote-form').addEventListener('submit', (event) =>
 orderForm.addEventListener('submit', (event) => {
   event.preventDefault();
   void (async () => {
-    if (!shown || estimated === null || side.value !== 'buy') {
+    if (working) return;
+    const displayed = estimated;
+    if (!displayed || displayed.mint !== shown || shown !== mint.value.trim() || side.value !== 'buy' || typed(amount.value, 9) !== displayed.amount) {
       setText('engine-order-state', 'Estimate a purchase first.');
-      return;
-    }
-    const wallet = await unlocked();
-    if (!wallet) {
-      setText('engine-order-state', NO_WALLET);
       return;
     }
     orderButton.disabled = true;
     working = true;
-    setText('engine-order-state', 'Asking for the estimate once more, then your wallet signs one transaction…');
     try {
-      const market: Address = address(shown);
-      const goodFor = BigInt(byId<HTMLSelectElement>('engine-good-for').value);
-      const done = await buy(wallet, engineLedger(), site, await site.config(), market, estimated, {
-        toleranceBps: Number(byId<HTMLSelectElement>('engine-tolerance').value),
-        goodForSlots: goodFor,
-      });
+      const market = displayed.mint;
+      const goodFor = BigInt(durationInput.value);
+      const tolerance = Number(toleranceInput.value);
+      const approved = reviewOrder(market, 'buy', displayed.amount, displayed.estimate, displayed.slot, tolerance, goodFor);
+      const wallet = await unlocked();
+      if (!wallet) {
+        setText('engine-order-state', NO_WALLET);
+        return;
+      }
+      const config = await site.config();
+      if (estimated !== displayed || tolerance !== Number(toleranceInput.value) || goodFor !== BigInt(durationInput.value)) {
+        setText('engine-order-state', 'The form changed. Review your order again.');
+        return;
+      }
+      const q = approved.estimate;
+      const confirmed = window.confirm([
+        'Review public buy order',
+        'Wallet ' + wallet.address,
+        'Mint ' + market,
+        'Deposit ' + units(approved.amount, 9) + ' SOL',
+        'Estimated output ' + units(q.out, TOKEN_DECIMALS) + ' tokens',
+        'Estimated market fee ' + units(q.fee, 9) + ' SOL',
+        'Estimated change ' + units(q.change, 9) + ' SOL',
+        'Maximum price ' + units(approved.limit, 21 - TOKEN_DECIMALS) + ' SOL per token',
+        'Tolerance ' + (approved.toleranceBps / 100) + '%',
+        'Valid through slot ' + approved.lastSlot,
+        'A changed quote requires a new review. Continue to signing?',
+      ].join('\n'));
+      if (!confirmed) {
+        setText('engine-order-state', 'Cancelled. Nothing was signed.');
+        return;
+      }
+      invalidateQuote();
+      setText('engine-order-state', 'Checking the approved quote before signing…');
+      const done = await buy(wallet, engineLedger(), site, config, market, approved.amount, { approved });
       keepOrder(localStorage, wallet.address, {
-        mint: shown,
+        mint: market,
         signature: done.signature,
         orderHash: hex(done.orderHash),
         lamports: done.lamports.toString(),
