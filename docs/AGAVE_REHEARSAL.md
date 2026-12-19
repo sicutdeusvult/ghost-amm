@@ -66,7 +66,7 @@ python3 -B tools/svm/check_handoff.py --fixtures tools/svm/fixtures/agave --pool
 The [public worker test](../tools/proof-review/worker_control.py) runs on its
 own disposable ledger in the isolated prover job. The job builds the actual
 `ghost-service` binary with the deployed program ID. Its test identity and
-platform address are synthetic. The binary and worker state stay in CI.
+platform address are synthetic. The job publishes the two test executables. Worker state stays in the disposable sandbox.
 
 The [fixture](../tools/proof-review/worker_fixture.rs) encrypts the original
 two creation notes to the new worker's viewing key and verifies the unchanged
@@ -79,7 +79,10 @@ repeated status reads must leave the counts stable.
 The worker lacks an application prover by design in this public test. Opening
 must reach the unavailable tool, return no instruction and leave no witness file.
 The operator round trip above exercises fills through a separate proof harness.
-A service-driven fill and restart after settlement still need an operator run.
+The [V70 worker rehearsal](WORKER_REHEARSAL.md) covers the next operator run,
+including a restart after a confirmed buy, graduation, both fee ledgers,
+SOL exits and an expired order. The [gnark report](GNARK.md)
+tracks the three affected keys separately.
 
 ## Remaining release work
 
