@@ -5,7 +5,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import secrets
 import signal
+import stat
 import sys
 import threading
 import time
@@ -21,6 +23,7 @@ REASONS = frozenset({
     "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
     "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
     "unprivileged_mount_required", "short_write", "readback", "no_arguments_allowed",
+    "managed_layout_mismatch", "unsafe_scratch", "lock_not_exclusive",
 })
 
 
@@ -49,16 +52,59 @@ def describe_failure(exc, mount):
     return facts
 
 
-def validate(fd, mount):
-    mid = guard.verify_mount(mount, fd)
+def managed_mount(fd, mount):
+    """Only for the disposable Render scratch benchmark. Never issue a worker reservation."""
+    mid = guard.mount_id(fd)
+    rows = (line.split() for line in Path("/proc/self/mountinfo").read_bytes().splitlines())
+    matching = [r for r in rows if r[4] == os.fsencode(mount)]
     root = os.fstat(fd)
-    guard.require(root.st_uid in (0, os.geteuid()) and not root.st_mode & 0o022, "unsafe_mount_owner")
+    guard.require(mount == MOUNT and len(matching) == 1, "managed_layout_mismatch")
+    row, = matching
+    guard.require(row[0] == mid.encode() and row[3].startswith(b"/") and row[3] != b"/"
+                  and row[row.index(b"-") + 1] == b"ext4" and b"rw" in row[5].split(b",")
+                  and root.st_dev != os.stat("/").st_dev and root.st_uid == 0
+                  and stat.S_IMODE(root.st_mode) == 0o2775
+                  and root.st_gid in {os.getegid(), *os.getgroups()}, "managed_layout_mismatch")
+    return mid
+
+
+def managed_scratch(disk, mid):
+    # Never use the group-writable parent for any data file. Create a fresh
+    # unguessable private directory and refuse substitution or nested mounts.
+    name = ".staging-" + secrets.token_hex(24)
+    os.mkdir(name, 0o700, dir_fd=disk)
+    child = os.open(name, guard.DIR, dir_fd=disk)
+    try:
+        info = os.fstat(child)
+        guard.require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) in (0o700, 0o2700)
+                      and guard.mount_id(child) == mid and not os.listdir(child), "unsafe_scratch")
+        guard.probe(child)
+        guard.require(not os.listdir(child) and
+                      os.path.samestat(info, os.stat(name, dir_fd=disk, follow_symlinks=False)), "unsafe_scratch")
+        os.rmdir(name, dir_fd=disk)
+        os.fsync(disk)
+    finally:
+        os.close(child)
+
+
+def validate(fd, mount):
+    try:
+        mid = guard.verify_mount(mount, fd)
+    except guard.Hold as exc:
+        if str(exc) != "dedicated_mount_required" or mount != MOUNT:
+            raise
+        mid = managed_mount(fd, mount)
+        kind = "managed_subdirectory"
+    else:
+        root = os.fstat(fd)
+        guard.require(root.st_uid in (0, os.geteuid()) and not root.st_mode & 0o022, "unsafe_mount_owner")
+        kind = "dedicated"
     # Refuse state, interrupted probes and even empty application directories.
     guard.require(set(os.listdir(fd)) <= {"lost+found"}, "unexpected_files")
     fs = os.fstatvfs(fd)
     guard.require(not fs.f_flag & os.ST_RDONLY and fs.f_favail > 0
                   and fs.f_frsize * fs.f_bavail >= MIN_FREE, "insufficient_capacity")
-    return mid
+    return mid, kind
 
 
 @contextmanager
@@ -69,14 +115,24 @@ def volume(mount):
     try:
         # Keep the lock across observations. Never create or reset a worker identity.
         fcntl.flock(disk, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        mid = validate(disk, mount)
+        mid, kind = validate(disk, mount)
         def probe():
             fd = os.open(mount, guard.DIR)
             try:
                 guard.require(os.path.samestat(os.fstat(fd), os.fstat(disk))
-                              and validate(fd, mount) == mid, "mount_changed")
-                guard.probe(disk)
-                guard.require(validate(disk, mount) == mid, "mount_changed")
+                              and validate(fd, mount) == (mid, kind), "mount_changed")
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass
+                else:
+                    raise guard.Hold("lock_not_exclusive")
+                if kind == "managed_subdirectory":
+                    managed_scratch(disk, mid)
+                else:
+                    guard.probe(disk)
+                guard.require(validate(disk, mount) == (mid, kind), "mount_changed")
+                return kind
             finally:
                 os.close(fd)
         yield probe
@@ -86,13 +142,14 @@ def volume(mount):
 
 def emit(state, **fields):
     print(json.dumps(dict(preflight=state, release="BLOCKED", worker_started=False,
-                          release_authorized=False, **fields), sort_keys=True), flush=True)
+                          production_storage_qualified=False, release_authorized=False,
+                          **fields), sort_keys=True), flush=True)
 
 
 def run(mount, stop):
     with volume(mount) as probe:
         while not stop.is_set():
-            probe()
+            kind = probe()
             result = observer.observe()
             if stop.is_set():
                 break
@@ -104,8 +161,11 @@ def run(mount, stop):
                        and state in ("pending", "active", "paused", "unexpected_authority_rail")
                        and type(result.get("checked_at")) is int
                        and 0 <= time.time() - result["checked_at"] <= 60)
-            emit("probe_passed" if healthy else "chain_unknown",
-                 ring=state if healthy else "unknown", disk_probe_passed=True)
+            managed = kind == "managed_subdirectory"
+            status = "managed_io_passed" if managed else "probe_passed"
+            emit(status if healthy else "chain_unknown", layout=kind, exclusive_lock=True,
+                 ring=state if healthy else "unknown", disk_probe_passed=not managed,
+                 managed_io_passed=managed, dedicated_guard="rejected" if managed else "passed")
             stop.wait(INTERVAL)
 
 

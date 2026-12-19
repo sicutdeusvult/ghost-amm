@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -93,6 +94,61 @@ class Preflight(unittest.TestCase):
             self.assertFalse(row["disk_probe_passed"] or row["worker_started"] or row["release_authorized"])
             self.assertFalse(row["exact_mount"])
             self.assertEqual(row["release"], "BLOCKED")
+
+    def test_staging_result_is_not_a_dedicated_mount(self):
+        self.verify.side_effect = p.guard.Hold("dedicated_mount_required")
+        self.observe.return_value = dict(healthy=True, state="pending", checked_at=int(time.time()),
+                                         release="BLOCKED", release_authorized=False)
+        with patch.object(p, "MOUNT", self.mount), patch.object(p, "managed_mount", return_value="9"), \
+                patch.object(p.guard, "mount_id", return_value="9"), \
+                patch.object(p.os, "geteuid", return_value=os.stat(self.mount).st_uid or 1010), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            if os.stat(self.mount).st_uid == 0:
+                # The actual probe refuses uid zero. Test the classification at build time.
+                with patch.object(p, "managed_scratch"):
+                    p.run(self.mount, Tick())
+            else:
+                p.run(self.mount, Tick())
+            self.assertEqual(os.listdir(self.mount), [])
+            (self.mount / "ghost").mkdir()
+            with self.assertRaisesRegex(p.guard.Hold, "unexpected_files"):
+                p.run(self.mount, Tick())
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["preflight"], "managed_io_passed")
+        self.assertEqual(data["dedicated_guard"], "rejected")
+        self.assertTrue(data["managed_io_passed"] and data["exclusive_lock"])
+        self.assertFalse(data["production_storage_qualified"] or data["disk_probe_passed"]
+                         or data["release_authorized"] or data["worker_started"])
+        self.assertEqual(data["release"], "BLOCKED")
+
+    def test_managed_mount_is_exact_and_never_relaxes_other_failures(self):
+        mount = p.MOUNT
+        line = b"9 1 4:3 /sub /var/data/ghost-test rw - ext4 /dev/test rw"
+        mock_stat = SimpleNamespace(st_uid=0, st_gid=os.getegid(), st_mode=0o2775, st_dev=-1)
+        with patch.object(p.guard, "mount_id", return_value="9"), \
+                patch.object(p.os, "fstat", return_value=mock_stat), patch.object(Path, "read_bytes") as raw:
+            raw.return_value = line
+            self.assertEqual(p.managed_mount(1, mount), "9")
+            for old, new in [(b"/sub", b"/"), (b"/ghost-test",b"/other"), (b"rw", b"ro"),
+                             (b"ext4", b"tmpfs"), (b"9 ", b"10 ")]:
+                raw.return_value = line.replace(old, new)
+                with self.assertRaises(p.guard.Hold):
+                    p.managed_mount(1, mount)
+            raw.return_value = line
+            mock_stat.st_mode = 0o2777
+            with self.assertRaises(p.guard.Hold):
+                p.managed_mount(1, mount)
+        with patch.object(p, "managed_mount") as managed:
+            for reason in ("system_mount", "unsupported_mount", "mount_identity"):
+                self.verify.side_effect = p.guard.Hold(reason)
+                with self.assertRaises(p.guard.Hold):
+                    p.validate(1, mount)
+            managed.assert_not_called()
+
+    def test_lock_must_block_second_writer(self):
+        with patch.object(p.fcntl, "flock"), self.assertRaisesRegex(p.guard.Hold, "lock_not_exclusive"):
+            p.run(self.mount, Tick())
+        self.observe.assert_not_called()
 
 
 if __name__ == "__main__":

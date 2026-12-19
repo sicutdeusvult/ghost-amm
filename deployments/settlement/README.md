@@ -1,17 +1,20 @@
 # Render settlement preflight
 
-This [Blueprint](render.yaml) proposes one **paid** background worker in Frankfurt and one new 1 GB disk for qualification. Keep it separate from the launchpad. Do not adopt an existing service or attach a disk containing application data. Automatic service deploys are off. Keep automatic Blueprint sync off too. The plan does not authorize spending. Check pricing in the Render workspace before approving provisioning.
+This [Blueprint](render.yaml) runs one **paid** background worker in Frankfurt with its own 1 GB scratch disk. Keep it separate from the launchpad. Do not adopt an existing service or attach a disk containing application data. Automatic service deploys are off. Keep automatic Blueprint sync off too.
 
 ## What runs
 
 The [foreground process](preflight.py) has no HTTP listener, inbound queue, wallet, signing credential, transaction method or override to enable settlement. Its only network operations are the [observer's](../../ops/settlement/OBSERVER.md) read-only requests to two fixed mainnet RPCs. It does not retrieve provider secrets or make a proof request. Do not configure production environment groups or secret files.
 
-The process requires a fresh dedicated ext4 or XFS filesystem mounted at `/var/data/ghost-test` with at least 256 MiB available for the test. It holds an exclusive advisory lock and checks the mount and path again on each sample. It writes, syncs, renames, reads and removes only its own scratch entries. A mounted subdirectory, files left by an interrupted probe, any application state or an unsupported disk layout must stop the process. Preserve evidence and suspend a failing service. Render can restart the process after a failure. Never relax the dedicated volume guard to get a successful status.
+The worker requires an empty disk at `/var/data/ghost-test` with at least 256 MiB available. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
+
+On 19 December 2026 the Frankfurt worker observed a root-owned, mode 2775 ext4 subdirectory. The dedicated volume guard rejects this mount. This makes the current disk ineligible for settlement. The staging process can separately test disposable I/O on this specific layout in a new private subdirectory. It refuses to use other subdirectory layouts. It never writes application state, changes permissions, or passes the disk to a worker. The production guard is unchanged. Every status includes `production_storage_qualified=false`.
 
 Every five minutes after the last sample, logs report one of these states.
 
+- `managed_io_passed` means disposable I/O and both chain observations succeeded on the Render subdirectory. The dedicated guard still reports `rejected`.
 - `probe_passed` means the disk probe completed and both finalized observations agreed. Check the ring flags separately. An active ring cannot enable this process.
-- `chain_unknown` means the disk probe passed but the observer lacked a fresh, consistent view. Investigate both endpoints.
+- `chain_unknown` means the indicated storage test completed but the observer lacked a fresh, consistent view. Investigate both endpoints.
 - `failed` means the runtime could not complete its checks. The process exits with status 2.
 - `stopped` marks a graceful exit.
 
