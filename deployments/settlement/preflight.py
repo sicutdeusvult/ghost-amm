@@ -25,7 +25,8 @@ INTERVAL = 300
 # the experiment, it is not an authentication mechanism or a production ID.
 STAGING_SERVICE = "d8472a827820e97c35ce3ce60a9376a55fc4568e35db6d4074e2d563e2530ba6"
 MARKER = ".ghost-synthetic-v1"
-EXPECTED_RECEIPT = None  # The first deployment enrolls one empty staging disk.
+# Disposable service receipt recorded at 2026-12-19T18:27:28Z on f546d38.
+EXPECTED_RECEIPT = "1f42a314d4cc8e7e03d6d03bbc52a531cd765e866a797165755c4deb64e5ec4d"
 REASONS = frozenset({
     "mount_identity", "dedicated_mount_required", "unsupported_mount", "system_mount",
     "unsafe_mount_owner", "unexpected_files", "insufficient_capacity", "mount_changed",
