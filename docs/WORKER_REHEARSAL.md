@@ -5,6 +5,11 @@
 access the original V70 proving projects. A successful public job and an
 operator run answer different questions.
 
+The [lost confirmation test](INTERRUPTION.md) adds an interruption during
+the sell and checks for any retry on restart. The result below predates
+that test. See the [independent review packet](SETTLEMENT_REVIEW.md) for
+production requirements.
+
 ## Operator result on 19 December 2026
 
 **Passed on one isolated validator.** The operator reported exit code 0 for

@@ -15,6 +15,12 @@ read the named fields directly from three warnings. Each said
 The pinned anonymous key loaded without a warning. The compatibility
 decision remains open.
 
+The [attested provider checks](PROVIDER_REVIEW.md) address a different
+question. The SDK 0.9 encrypted catalog matched all four files, while
+SDK 0.10 reported a missing runtime set. Neither observation establishes
+which reader serves each custom shape. Keep the local warning visible
+until the provider confirms a supported build and fresh proofs verify.
+
 ## Reproduce the check
 
 From the repository root on Linux, use the directory containing the six

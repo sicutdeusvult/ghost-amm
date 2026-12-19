@@ -1,0 +1,52 @@
+# Ghost AMM settlement review handoff
+
+**Status on 19 December 2026 — no independent sign-off.** The current
+[service entry point](../engine/host/src/bin/ghost-service.rs) is marked
+for synthetic use. This document records engineering checks and the work
+for an independent reviewer. Keep the service disconnected from public
+order entry.
+
+## Candidate and scope
+
+- Review [6b5be48](https://github.com/sicutdeusvult/ghost-amm/tree/6b5be483122e104c6ea2e2e81b5eda3ec12c2a06)
+  for the interrupted settlement harness, intent storage and provider checker.
+  Its 190-entry review manifest has SHA-256
+  `49438b96fc7a442719ee55eec3a962614c929fc6465033483db2389f92ab3ef1`.
+  Preserve the build identity of the actual worker and fixture separately.
+- The [prior operator report](WORKER_REHEARSAL.md) is a baseline.
+  Require the [interruption test](INTERRUPTION.md) and independent ledger
+  reconciliation on the exact proposed release. Include the client, relays,
+  verifier identities, prover, signer and indexer in the reviewed scope.
+- Compare the [deployed bytes and setup records](POOL_RELEASE.md) and
+  [attested sessions](PROVIDER_REVIEW.md). The program hashes and four
+  embedded key digests matched at finalized mainnet slots 483,338,439
+  and 483,338,468 on the Solana mainnet and PublicNode RPCs. Both reported
+  activation, pause and authority rail off. Recheck all three flags and
+  the governance authority immediately before making a release decision.
+
+## Evidence required before signing
+
+| Boundary | Review and reproduce |
+| --- | --- |
+| Worker submission | In [node.rs](../engine/host/src/node.rs) and [service.rs](../engine/host/src/service.rs), bind the exact signed bytes to a durable intent before any send. Verify that every retry goes through the same controls. The rehearsal proxy alone cannot enforce this on a production process. |
+| Recovery | Kill before and after submission, drop acknowledgments, test never-landed and conflicting receipts. Reconcile signature, blockhash validity, slot bounds, spend records, roots, payout and balances using independent finalized views. No automatic replay. |
+| Storage | Run the [writer and intent tests](../ops/settlement/README.md) on dedicated storage. Prove fencing across machines, encrypted restore, disk-full handling, atomic updates to claims and registrations, and explicit refusal of unreadable state. Distinguish missing initial files from unreadable existing files. |
+| Privacy and custody | Keep the [control listener](../engine/host/src/door.rs) private. Authenticate callers, minimize journal fields and separate volatile [proof inputs](../engine/host/src/core.rs) from durable state and backups. Verify cleanup on cancellation and process loss. Test key recovery with disposable signers. |
+| Provers and indexing | Resolve the three gnark warnings, bind each hosted route to its attested build and reviewed key digest, and prove each shape against the target pool. Require the actual indexer on an already populated spent-note tree. |
+| Program and governance | Independently review both relations, setup provenance, upgrade control, recipient binding and the deployed program. Check activation independently of local genesis. Apply [the full audit scope](AUDIT_SCOPE.md) including the setup and governance requirements. |
+
+## Capped pilot decision
+
+No cap, spend or launch is authorized by this packet. Record exact approved
+values for maximum funded exposure, per-order and aggregate limits, maximum
+unsettled obligations, participant list, mint, fee tier, network, time window
+and expiry. Prove enforcement under concurrent orders and reboots before
+admission. Specify who can halt intake, how to preserve refunds and how to
+reconcile every obligation after a halt. Exercise those actions locally.
+Any missing approval, stale observation, changed artifact or failed balance
+check keeps the pilot closed.
+
+The independent reviewer should sign a dated report naming their identity,
+independence, scope, exclusions, evidence, findings, remediation owners and
+retest decisions. The release owner separately signs the exact bounded
+pilot authorization. Store sensitive review evidence privately.

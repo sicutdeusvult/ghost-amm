@@ -2,6 +2,16 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Settlement recovery.** On isolated Agave, we stopped the Rust sender
+after a deposit was accepted and before the first confirmation reply.
+[The test](INTERRUPTION.md) recovered that deposit and finalized 15
+transactions. The V70 sell interruption remains an operator test. The
+[storage checks](../ops/settlement/README.md) cover a killed writer,
+incomplete records and conflicting receipts. The [prover comparison](PROVIDER_REVIEW.md)
+found different catalogs on the two attested endpoints. Production remains
+closed pending [independent review](SETTLEMENT_REVIEW.md), compatible
+proving, governance approval and a tested production service.
+
 **What can I try?** Open **Local simulator** and choose a fee tier. Buy enough to complete the
 bonding curve, then sell some tokens into the pool. Switch between price and valuation, inspect
 the volume of each fill and reset to start again. The ECHO chart uses local inputs and simulated
