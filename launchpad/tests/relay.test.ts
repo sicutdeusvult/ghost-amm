@@ -88,12 +88,20 @@ describe('the scan a Rings wallet needs', () => {
 });
 
 describe('other scans', () => {
-  it('pass for the two Meteora programs when they are filtered', () => {
-    const filtered = { filters: [{ memcmp: { offset: 0, bytes: 'abc' } }] };
-    expect(checkCall(scan(METEORA_DBC, filtered))).toBeNull();
-    expect(checkCall(scan(METEORA_DAMM, filtered))).toBeNull();
-    expect(checkCall(scan(METEORA_DBC))).toMatch(/must be filtered/);
-    expect(checkCall(scan(METEORA_DAMM, { filters: [] }))).toMatch(/must be filtered/);
+  it('keeps Meteora discovery on the server, including for filtered requests', () => {
+    for (const program of [METEORA_DBC, METEORA_DAMM]) {
+      for (const filters of [[], [{ dataSize: 48 }], [{ memcmp: { offset: 0, bytes: 'abc' } }]]) {
+        expect(checkCall(scan(program, { filters }))).toMatch(/cannot be scanned/);
+      }
+    }
+  });
+
+  it('requires the exact registry filter fields and a single program configuration', () => {
+    const config = REPORTED.params[1] as { filters: unknown[] };
+    expect(checkCall(scan(SPP_PROGRAM_ID, { ...config, dataSlice: {} }))).not.toBeNull();
+    expect(checkCall(scan(SPP_PROGRAM_ID, { filters: [{ dataSize: '48' }, config.filters[1]] }))).not.toBeNull();
+    expect(checkCall(scan(SPP_PROGRAM_ID, { filters: [{ dataSize: 48, memcmp: { offset: 0, bytes: '6' } }, {}] }))).not.toBeNull();
+    expect(checkCall({ ...REPORTED, params: [...REPORTED.params, {}] })).not.toBeNull();
   });
 
   it('are refused for every other program, filtered or not', () => {
@@ -140,6 +148,7 @@ describe('the relay, end to end', () => {
   let upstream: Server;
   let site: Server;
   let base = '';
+  let mainnet: (() => Promise<void>) | undefined;
   const forwarded: unknown[] = [];
 
   beforeAll(async () => {
@@ -156,7 +165,7 @@ describe('the relay, end to end', () => {
     await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
     const env = readEnv({ SOLANA_RPC_URL: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/`, SPR_URL: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/v1/spr` });
     const app = express();
-    app.use('/api', proxyRouter(env, new RateLimiter()));
+    app.use('/api', proxyRouter(env, new RateLimiter(), async () => { await mainnet?.(); }));
     site = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => site.once('listening', resolve));
     base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
@@ -188,6 +197,48 @@ describe('the relay, end to end', () => {
     // One refused call refuses the whole batch.
     expect((await post([{ jsonrpc: '2.0', id: 1, method: 'getBalance', params: ['x'] }, scan(TOKEN_PROGRAM)])).status).toBe(403);
     expect(forwarded).toEqual([]);
+  });
+
+  it('rejects scan batches and continues to relay ordinary batches', async () => {
+    forwarded.length = 0;
+    const slot = { jsonrpc: '2.0', id: 2, method: 'getSlot', params: [] };
+    for (const batch of [[REPORTED], [REPORTED, slot], [REPORTED, REPORTED]]) {
+      const answer = await post(batch);
+      expect(answer.status).toBe(400);
+      expect(answer.body.error?.code).toBe('SCAN_BATCH');
+    }
+    expect(forwarded).toEqual([]);
+    expect((await post([slot])).status).toBe(200);
+    expect(forwarded).toEqual([[slot]]);
+  });
+
+  it.each([
+    { kind: 'scan', maximum: 2, call: REPORTED },
+    { kind: 'ordinary', maximum: 8, call: { jsonrpc: '2.0', id: 2, method: 'getSlot', params: [] } },
+  ])('bounds concurrent $kind requests and releases capacity on failure', async ({ kind, maximum, call }) => {
+    const held: Array<() => void> = [];
+    mainnet = () => new Promise<void>((_, reject) => {
+      if (held.length < maximum) held.push(() => reject(new Error('offline')));
+      else reject(new Error('unexpected admission'));
+    });
+    try {
+      const answers = Array.from({ length: maximum + 1 }, () => post(call));
+      const busy = await Promise.race(answers);
+      expect(busy.status).toBe(503);
+      expect(busy.body.error?.code).toBe('RPC_BUSY');
+      expect(held).toHaveLength(maximum);
+      mainnet = undefined;
+      if (kind === 'scan') {
+        expect((await post({ jsonrpc: '2.0', id: 2, method: 'getSlot', params: [] })).status).toBe(200);
+      }
+      held.forEach(release => release());
+      const results = await Promise.all(answers);
+      expect(results.filter(result => result.body.error?.code === 'NETWORK_UNCONFIRMED')).toHaveLength(maximum);
+      expect((await post(call)).status).toBe(200);
+    } finally {
+      mainnet = undefined;
+      held.forEach(release => release());
+    }
   });
 
   it('lets one visitor run only so many scans a minute', async () => {

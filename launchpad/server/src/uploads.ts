@@ -8,7 +8,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { type Artwork, type FileKind, MAX_ARTWORK_BYTES, sniffImage } from './artwork.js';
@@ -18,6 +18,52 @@ import type { AppEnv } from './env.js';
 export { sniffImage } from './artwork.js';
 
 export const MAX_IMAGE_BYTES = MAX_ARTWORK_BYTES;
+
+// Permanent local originals share the 1 GiB deployment disk with SQLite and
+// the separate 500 MiB IPFS cache. Never evict a token's only copy.
+const LOCAL_BYTES = 128 * 1024 * 1024;
+const LOCAL_FILES = 4096;
+const FREE_RESERVE = 256 * 1024 * 1024;
+
+/** Called under the upload log's SQLite writer lock. Recount on each admission
+ * so a restart, a second writer or a leftover staging file cannot reset usage. */
+function saveLocalImage(dir: string, filename: string, bytes: Uint8Array): boolean {
+  const path = resolve(dir, filename);
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (existing) {
+    return existing.isFile() && existing.size === bytes.length && readFileSync(path).equals(bytes);
+  }
+  const disk = statfsSync(dir);
+  if (!disk.bsize || (disk.files > 0 && disk.ffree < 256)) return false;
+  const needed = Math.ceil(bytes.length / disk.bsize) * disk.bsize;
+  if (disk.bavail * disk.bsize < FREE_RESERVE + needed + disk.bsize) return false;
+  const names = readdirSync(dir);
+  if (names.length >= LOCAL_FILES) return false;
+  let total = needed;
+  for (const name of names) {
+    const file = lstatSync(resolve(dir, name));
+    if (!file.isFile()) return false;
+    total += Math.max(file.size, (file.blocks || 0) * 512);
+    if (total > LOCAL_BYTES) return false;
+  }
+
+  // Publish only complete data, never overwrite a URL and keep partial
+  // writes hidden from the static file handler.
+  const staged = resolve(dir, `.pending-${randomBytes(16).toString('hex')}`);
+  const fd = openSync(staged, 'wx', 0o644);
+  try {
+    try {
+      writeFileSync(fd, bytes);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    linkSync(staged, path);
+    return true;
+  } finally {
+    rmSync(staged, { force: true });
+  }
+}
 
 export class UploadError extends Error {
   readonly status: number;
@@ -198,16 +244,25 @@ export class Uploads {
     const kind = sniffImage(bytes);
     if (!kind) throw new UploadError('Artwork must be a PNG, JPG, GIF or WebP image.', 415);
     this.#refuseUnreachable();
-    this.#checkLimits(ip);
     const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 40);
     const filename = `${digest}.${kind.extension}`;
     if (this.#env.pinataJwt) {
+      this.#checkLimits(ip);
       const cid = await pinFile(this.#env, bytes, filename, kind.mime);
       this.#keep(cid, bytes, kind.extension);
       return `${this.#env.pinataGateway}/${cid}`;
     }
-    const path = resolve(this.#dir, filename);
-    if (!existsSync(path)) writeFileSync(path, bytes, { mode: 0o644 });
+    const stored = this.#store.transaction(() => {
+      // recordUpload takes the writer lock before checking storage. Count
+      // refused attempts too, so expensive directory scans stay rate-limited.
+      this.#checkLimits(ip);
+      try {
+        return saveLocalImage(this.#dir, filename, bytes);
+      } catch {
+        return false;
+      }
+    });
+    if (!stored) throw new UploadError('Local artwork storage is unavailable. Use a hosted image URL.', 507);
     return `${origin}/u/${filename}`;
   }
 

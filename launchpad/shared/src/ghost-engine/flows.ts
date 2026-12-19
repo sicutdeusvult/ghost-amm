@@ -26,6 +26,7 @@ import { type IndexedShieldedTransaction, SOL_MINT, type ShieldedKeys } from '@h
 import { type Lifetime, composeV1, priorityFeeFor } from '../tx.js';
 import { drawBlinding, drawCreationNote, drawElement, drawMintSeed, drawNonce, drawSalt, drawViewTag } from './draw.js';
 import { COMPUTE_UNITS, DEFAULT_MICRO_LAMPORTS_PER_UNIT, doorInstruction, marketCreationInstructions, publicOrderInstruction } from './instructions.js';
+import { readMarketAccount } from './markets.js';
 import { MINT_BYTES, POOL, anybodyMayAddATokenToThePool, launchMintInstructions, poolAccountAddress, poolAccountInstruction, poolConfigAddress, poolNumberAddress, readLaunchMint, readPoolNumber } from './mint.js';
 import { type LedgerTransaction, type PaidNote, paidBack, readNotes, shieldedTransactions } from './notes.js';
 import { type Fate, type KeptTerms, fatesOf } from './fate.js';
@@ -283,7 +284,10 @@ const ASKED_TOO_OFTEN_WAIT_MS = 20_000;
  * opening, which the service makes, and sends it as the creator. An opening
  * is good for a few slots only. One that came too late is asked for again.
  */
-export async function openMarket(wallet: EngineWallet, ledger: EngineLedger, site: EngineSite, mint: Address, options: Pick<LaunchOptions, 'openingWaitsMs' | 'sleep' | 'pollMs'> = {}): Promise<Landed> {
+export async function openMarket(wallet: EngineWallet, ledger: EngineLedger, site: EngineSite, mint: Address, options: Pick<LaunchOptions, 'openingWaitsMs' | 'sleep' | 'pollMs'> = {}, config?: EngineConfig): Promise<Landed> {
+  // A resumed launch uses the site's configured deployment, never an address from /opening.
+  const { program, service } = config ?? await site.config();
+  const market = (await marketAddress(program, mint, service.viewingPublicKey.toBytes())).account;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const waits = options.openingWaitsMs ?? [5_000, 10_000, 20_000];
   let why = '';
@@ -301,8 +305,16 @@ export async function openMarket(wallet: EngineWallet, ledger: EngineLedger, sit
     if (opening.ready) {
       const [first] = opening.instructions;
       if (!first || opening.instructions.length !== 1) throw new FlowError('NOT_OPENED', 'opening', 'The service handed out an opening in more than one instruction, which this page does not send.');
+      const checked = await doorInstruction(first, { creator: wallet.address, program, market });
+      const raw = await ledger.account(market);
+      const current = raw && await readMarketAccount(program, market, raw);
+      if (!current?.listed || current.market.state !== 'created' || current.market.mint !== mint || current.market.creator !== wallet.address) {
+        throw new FlowError('NOT_OPENED', 'opening', 'The ledger did not confirm an unopened market for this mint and creator.');
+      }
       try {
-        return await land(wallet, ledger, 'opening', [doorInstruction(first, wallet.address)], COMPUTE_UNITS.opening, options);
+        const slot = await ledger.slot();
+        if (slot < checked.firstSlot || slot > checked.lastSlot) throw new FlowError('EXPIRED', 'opening', 'The opening slot window is not current.');
+        return await land(wallet, ledger, 'opening', [checked.instruction], COMPUTE_UNITS.opening, options);
       } catch (error) {
         // Too late for its slots, or the market moved on: the next opening is a new one. A node that took nothing ends the flow.
         if (!(error instanceof FlowError) || error.code === 'NOT_SENT' || attempt >= waits.length) throw error;
@@ -370,7 +382,7 @@ export async function launch(wallet: EngineWallet, ledger: EngineLedger, site: E
   tell('address', 'done');
 
   tell('opening', 'begun');
-  const opening = await openMarket(wallet, ledger, site, mint, options);
+  const opening = await openMarket(wallet, ledger, site, mint, options, config);
   tell('opening', 'done', opening.signature);
   return { mint, market: creation.market.account, signatures: { token, market: market.signature, opening: opening.signature }, registered };
 }

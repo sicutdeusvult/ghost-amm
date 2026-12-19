@@ -282,7 +282,7 @@ describe.skipIf(!ALL)('the launchpad and the service on a ledger', () => {
     const before = await data(market.account);
     const first = handed[0];
     if (!first) return;
-    await send('opening', doorInstruction(first, creator.address), creator.address, COMPUTE_UNITS.opening);
+    await send('opening', (await doorInstruction(first, { creator: creator.address, program: PROGRAM, market: market.account })).instruction, creator.address, COMPUTE_UNITS.opening);
     const after = await data(market.account);
     expect(before && after && hex(before) !== hex(after)).toBe(true);
     // The public is shown the market as it is opened: on the curve, the whole supply worth 30 SOL.

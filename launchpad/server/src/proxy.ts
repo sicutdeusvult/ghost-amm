@@ -13,6 +13,7 @@
 
 import type { Request, Response, Router } from 'express';
 import express from 'express';
+import { ProofBudget, proofEnvelope } from './proof-budget.js';
 
 import { SPP_PROGRAM_ID, TEE_POLICY_HOST } from '../../shared/src/constants.js';
 import { V33 } from '../../shared/src/ghost-markets/v33-release.js';
@@ -55,11 +56,10 @@ const ALLOWED_METHODS = new Set([
  */
 const HISTORY_PAGE_MAX = 10;
 
-/** Programs a browser may enumerate accounts of. Anything else is an expensive scan with no use here. */
-const SCANNABLE_PROGRAMS = new Set([
-  'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN',
-  'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
-]);
+// Bound concurrent upstream work separately from per-address request rates.
+// Keep room for ordinary wallet reads while discovery calls are in flight.
+const MAX_ACTIVE_RPC = 8;
+const MAX_ACTIVE_SCANS = 2;
 
 /**
  * The one list a wallet must be able to read from the Rings program: its token
@@ -80,10 +80,11 @@ function isRingsRegistryScan(filters: readonly unknown[]): boolean {
   let sized = false;
   let typed = false;
   for (const filter of filters) {
-    if (typeof filter !== 'object' || filter === null) return false;
+    if (typeof filter !== 'object' || filter === null || Object.keys(filter).length !== 1) return false;
     const { dataSize, memcmp } = filter as { dataSize?: unknown; memcmp?: { offset?: unknown; bytes?: unknown; encoding?: unknown } };
-    if (dataSize !== undefined && Number(dataSize) === RINGS_REGISTRY_SCAN.dataSize) sized = true;
-    if (typeof memcmp === 'object' && memcmp !== null && Number(memcmp.offset) === 0) {
+    if (dataSize === RINGS_REGISTRY_SCAN.dataSize) sized = true;
+    if (typeof memcmp === 'object' && memcmp !== null && memcmp.offset === 0) {
+      if (!Object.keys(memcmp).every((key) => ['offset', 'encoding', 'bytes'].includes(key))) return false;
       const one = Buffer.from([RINGS_REGISTRY_SCAN.type]);
       // The SDK sends base64. Base58, the RPC's default, is one character for a byte this small.
       if (memcmp.encoding === 'base64' && memcmp.bytes === one.toString('base64')) typed = true;
@@ -105,6 +106,9 @@ const HOP_BY_HOP = new Set([
   'host',
   'content-length',
   'cookie',
+  'x-proof-ticket',
+  'x-http-method-override',
+  'x-method-override',
   'authorization',
   'origin',
   'referer',
@@ -125,7 +129,7 @@ export function checkCall(call: unknown): string | null {
   if (typeof method !== 'string' || !ALLOWED_METHODS.has(method)) return `Method not available through this relay: ${String(method)}`;
   if (method === 'getProgramAccounts') {
     const program = Array.isArray(params) ? params[0] : undefined;
-    const config = Array.isArray(params) ? (params[1] as { filters?: unknown[] } | undefined) : undefined;
+    const config = Array.isArray(params) && params.length === 2 ? (params[1] as { filters?: unknown[] } | undefined) : undefined;
     const filters = Array.isArray(config?.filters) ? config.filters : [];
     // Native browser approvals need a fresh, bounded V33 market discovery. Only
     // the exact finalized schema-2 market scan emitted by scanV33 is relayed.
@@ -138,10 +142,15 @@ export function checkCall(call: unknown): string | null {
       return allowed && sized && typed ? null : 'Only the exact finalized V33 market scan is permitted.';
     }
     if (program === SPP_PROGRAM_ID) {
-      return isRingsRegistryScan(filters) ? null : 'Only the list of token registrations can be read from the Rings program through this relay.';
+      const c = config as Record<string, unknown> | undefined;
+      const allowed = c && Object.keys(c).every(key => ['commitment', 'encoding', 'filters'].includes(key))
+        && (c.encoding === undefined || c.encoding === 'base64')
+        && (c.commitment === undefined || c.commitment === 'confirmed' || c.commitment === 'finalized');
+      return allowed && isRingsRegistryScan(filters) ? null : 'Only the list of token registrations can be read from the Rings program through this relay.';
     }
-    if (typeof program !== 'string' || !SCANNABLE_PROGRAMS.has(program)) return 'That program cannot be scanned through this relay.';
-    if (filters.length === 0) return 'Program scans must be filtered.';
+    // Browser Meteora views use derived account addresses. Config-based
+    // discovery runs on the server through its own connection.
+    return 'This program cannot be scanned through this relay.';
   }
   if (method === 'getSignaturesForAddress') {
     const config = Array.isArray(params) ? (params[1] as { limit?: unknown } | null | undefined) : undefined;
@@ -167,9 +176,35 @@ function forwardHeaders(request: Request): Headers {
   return headers;
 }
 
-async function relay(upstream: string, request: Request, response: Response, body: Buffer | undefined): Promise<void> {
+// Enforce the bound while reading decoded bytes, even without a trustworthy Content-Length.
+const MAX_REPLY = 8 * 1024 * 1024;
+export async function boundedReply(result: globalThis.Response): Promise<Buffer> {
+  if (!result.body) return Buffer.alloc(0);
+  const reader = result.body.getReader();
+  try {
+    if (Number(result.headers.get('content-length')) > MAX_REPLY) throw new Error('Reply too large.');
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) return Buffer.concat(chunks, length);
+      length += part.value.byteLength;
+      if (length > MAX_REPLY || chunks.length >= 16384) throw new Error('Reply too large.');
+      chunks.push(part.value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function relay(upstream: string, request: Request, response: Response, body: Buffer | undefined): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
   try {
     const result = await fetch(upstream, {
       method: request.method,
@@ -178,6 +213,7 @@ async function relay(upstream: string, request: Request, response: Response, bod
       redirect: 'error',
       signal: controller.signal,
     });
+    const bytes = await boundedReply(result);
     response.status(result.status);
     result.headers.forEach((value, name) => {
       const lower = name.toLowerCase();
@@ -185,10 +221,15 @@ async function relay(upstream: string, request: Request, response: Response, bod
       response.setHeader(name, value);
     });
     response.setHeader('cache-control', 'no-store');
-    response.end(Buffer.from(await result.arrayBuffer()));
+    response.end(bytes);
+    // Outer delivery only. The SDK alone can authenticate the encrypted inner result.
+    return (result.status === 200 || result.status === 202) &&
+      result.headers.get('spr-tee') === request.get('spr-tee') && bytes.length >= 30;
   } catch {
-    sendError(response, 502, 'UPSTREAM', 'The RPC provider did not answer. Try again.');
+    if (!response.destroyed) sendError(response, 502, 'UPSTREAM', 'The RPC provider did not answer. Try again.');
+    return false;
   } finally {
+    response.off('close', disconnect);
     clearTimeout(timer);
   }
 }
@@ -216,6 +257,8 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
   }
 
   // Solana JSON-RPC.
+  let activeRpc = 0;
+  let activeScans = 0;
   router.post('/helius', express.json({ limit: '256kb', type: () => true }), async (request, response) => {
     if (!rpcUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The RPC is not configured on this server.');
     if (!limiter.take(`rpc:${clientIp(request)}`, 600, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
@@ -226,12 +269,34 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
       const problem = checkCall(call);
       if (problem) return sendError(response, 403, 'METHOD_NOT_ALLOWED', problem);
     }
-    // Scans are the heavy calls. A page needs one or two; a visitor gets sixty a minute.
-    for (let scan = countScans(calls); scan > 0; scan -= 1) {
-      if (!limiter.take(`scan:${clientIp(request)}`, 60, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
+    const scans = countScans(calls);
+    if (scans > 0 && Array.isArray(payload)) {
+      return sendError(response, 400, 'SCAN_BATCH', 'Send each scan as a single RPC request.');
     }
-    if (!(await confirmedMainnet(response))) return;
-    await relay(rpcUrl, request, response, Buffer.from(JSON.stringify(payload)));
+    if (scans > 0 && !limiter.take(`scan:${clientIp(request)}`, 60, 60_000)) {
+      return sendError(response, 429, 'RATE_LIMITED', 'Too many requests. Slow down.');
+    }
+    if (activeRpc >= MAX_ACTIVE_RPC || activeScans + scans > MAX_ACTIVE_SCANS) {
+      return sendError(response, 503, 'RPC_BUSY', 'The RPC relay is busy. Try again shortly.');
+    }
+    activeRpc++;
+    activeScans += scans;
+    try {
+      if (!(await confirmedMainnet(response)) || response.destroyed) return;
+      await relay(rpcUrl, request, response, Buffer.from(JSON.stringify(payload)));
+    } finally {
+      activeRpc--;
+      activeScans -= scans;
+    }
+  });
+
+  const budget = new ProofBudget(env, limiter);
+  router.post('/proof-ticket', express.json({ limit: '1kb' }), (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    if (!sprUrl) return sendError(response, 503, 'NOT_CONFIGURED', 'The Rings endpoint is not configured.');
+    const ticket = budget.issue(request);
+    if (!ticket) return sendError(response, 429, 'PROOF_TICKET', 'Proof permit unavailable. Check your request or wait a minute.');
+    response.json({ ticket });
   });
 
   // Rings indexer and prover: `/v1/spr/...` on the same Helius host.
@@ -243,15 +308,11 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
     if (rest.includes('..') || rest.includes('//') || !/^[A-Za-z0-9/_.\-]*$/.test(rest)) {
       return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
     }
-    // A proof is the one expensive call here: it is billed per request to this server's key.
-    if (request.method === 'POST' && (rest === '/prove' || rest.startsWith('/prove/'))) {
-      const ip = clientIp(request);
-      if (!limiter.take(`proof:${ip}`, env.proofsPerMinutePerIp, 60_000) || !limiter.take(`proof-hour:${ip}`, env.proofsPerMinutePerIp * 10, 3_600_000)) {
-        return sendError(response, 429, 'RATE_LIMITED', 'Too many proofs from this address. Wait a minute and try again.');
-      }
-      if (!limiter.take('proof:site-day', env.proofsDailyLimit, 86_400_000)) {
-        return sendError(response, 429, 'PROOF_BUDGET', 'The site has reached its proving budget for today. Private transactions resume when it resets.');
-      }
+    const body = Buffer.isBuffer(request.body) && request.body.length > 0 ? request.body : undefined;
+    const proof = request.method === 'POST' && /^\/prove(?:\/|$)/i.test(rest);
+    if (rest.split('/').includes('.')) return sendError(response, 400, 'BAD_PATH', 'Unsupported path.');
+    if (proof && (!body || !proofEnvelope(request, rest, body) || !budget.consume(request, rest, body))) {
+      return sendError(response, 403, 'PROOF_TICKET', 'A fresh permit and an encrypted proof request are required.');
     }
     const upstream = new URL(sprUrl);
     upstream.pathname = `${upstream.pathname.replace(/\/+$/, '')}${rest}`;
@@ -259,9 +320,26 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
       if (key.toLowerCase() === 'api-key' || typeof value !== 'string') continue;
       upstream.searchParams.set(key, value);
     }
-    const body = Buffer.isBuffer(request.body) && request.body.length > 0 ? request.body : undefined;
-    if (!(await confirmedMainnet(response))) return;
-    await relay(upstream.toString(), request, response, body);
+    if (!(await confirmedMainnet(response)) || response.destroyed) return;
+    if (!proof) {
+      await relay(upstream.toString(), request, response, body);
+      return;
+    }
+    const finish = budget.reserve(clientIp(request));
+    if (finish === 'budget') return sendError(response, 429, 'PROOF_BUDGET', 'The daily proof delivery limit has been reached.');
+    if (typeof finish !== 'function') return sendError(response, 429, 'RATE_LIMITED', 'Proof capacity unavailable. Try again later.');
+    let delivered = false;
+    try {
+      // The provider may bill a dispatch even when the response is lost.
+      // Keep that hard ceiling independent of successful delivery accounting.
+      // Local rejection, invalid permits and network preflight never reach it.
+      if (!limiter.take('provider:proof-dispatch', env.proofsDailyLimit, 86_400_000)) {
+        return sendError(response, 429, 'PROVIDER_LIMIT', 'Provider request limit reached. Try again later.');
+      }
+      delivered = await relay(upstream.toString(), request, response, body);
+    } finally {
+      finish(delivered);
+    }
   });
 
   // The signed prover attestation policy. The SDK verifies its signatures against pinned keys.

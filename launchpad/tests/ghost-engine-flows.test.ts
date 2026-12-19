@@ -10,8 +10,8 @@ import { getTreeAddress } from '@heliuslabs/spr/addresses';
 import { ShieldedKeypair, SigningKey, X25519PublicKey, bytes32, ed25519DerivationMessage, initializePoseidon } from '@heliuslabs/spr/keypair';
 import { AssetRegistry, LocalShieldedKeys, Mint, ProofInputUtxo, SOL_MINT, Utxo } from '@heliuslabs/spr/transaction';
 import { type Address, type Blockhash, type Transaction, createKeyPairSignerFromPrivateKeyBytes, getAddressDecoder, getAddressEncoder, getSignatureFromTransaction, signBytes } from '@solana/kit';
-import { beforeAll, describe, expect, it } from 'vitest';
-import type { DoorInstruction } from '../shared/src/ghost-engine/doors.js';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openingFixture } from './ghost-engine-opening.js';
 import {
   type EngineLedger, type EngineWallet, type LaunchStep, FlowError, HISTORY_PAGE, askForFees, buy, buyWithNote, derivedDepositKeys, land, launch, launchCost, launchFormProblem, limitWithTolerance, openMarket, paid,
   sell, type SpendMeans, takeOut,
@@ -94,7 +94,7 @@ function ledgerThat(told: Told = {}) {
     },
     blockHeight: async () => height,
     slot: async () => 5_000n,
-    account: async (address) => told.accounts?.get(address) ?? null,
+    account: async (address) => told.accounts?.get(address) ?? createdMarkets.get(address) ?? null,
     balance: async (address) => told.holds?.get(address) ?? told.lamports ?? 1_000_000_000_000n,
     rent: async (bytes) => BigInt((128 + bytes) * 6_960),
     async history(address, limit, before) {
@@ -153,7 +153,7 @@ async function walletOf(n: number, told: { noPlace?: boolean; noProof?: boolean 
   };
 }
 
-function siteThat(told: { quote?: Estimate; openings?: readonly (Opening | Error)[]; registers?: boolean | Error } = {}): EngineSite & { asked: string[] } {
+function siteThat(told: { quote?: Estimate; openings?: readonly (Opening | Error | ((mint: Address) => Promise<Opening>))[]; registers?: boolean | Error } = {}): EngineSite & { asked: string[] } {
   const asked: string[] = [];
   let openings = 0;
   return {
@@ -169,6 +169,7 @@ function siteThat(told: { quote?: Estimate; openings?: readonly (Opening | Error
       const next = told.openings?.[Math.min(openings, (told.openings?.length ?? 1) - 1)] ?? { ready: false, why: 'the_supply_is_not_there' };
       openings += 1;
       if (next instanceof Error) throw next;
+      if (typeof next === 'function') return next(mint as Address);
       return next;
     },
     async register(shielded) {
@@ -183,12 +184,15 @@ function siteThat(told: { quote?: Estimate; openings?: readonly (Opening | Error
   };
 }
 
-/** An opening as the service hands one out: an instruction of the GHOST program that only the creator signs. */
-const openingFor = (creator: Address, signer: Address = creator): DoorInstruction => ({
-  program: hex(new Uint8Array(encode.encode(PROGRAM))),
-  data: '18c0ffee',
-  accounts: [{ key: 'ab'.repeat(32), signer: false, writable: true }, { key: hex(new Uint8Array(encode.encode(signer))), signer: true, writable: true }, { key: hex(new Uint8Array(encode.encode(creator))), signer: false, writable: false }],
-});
+const createdMarkets = new Map<Address, Uint8Array>();
+beforeEach(() => { createdMarkets.clear(); });
+
+const openingFor = (creator: Address, signer: Address = creator, repeat = 1) => async (mint: Address): Promise<Opening> => {
+  const { market, raw, handed } = await openingFixture(PROGRAM, mint, creator);
+  createdMarkets.set(market, raw);
+  const accounts = handed.accounts.map((a) => a.signer ? { ...a, key: hex(new Uint8Array(encode.encode(signer))) } : a);
+  return { ready: true, instructions: Array.from({ length: repeat }, () => ({ ...handed, accounts })) };
+};
 
 beforeAll(async () => {
   await initializePoseidon();
@@ -329,7 +333,7 @@ describe('a launch', () => {
   it('is three transactions its creator signs: the token, the market with its supply, the opening', async () => {
     const wallet = await walletOf(23);
     const at = ledgerThat({ accounts: await open() });
-    const site = siteThat({ openings: [{ ready: true, instructions: [openingFor(wallet.address)] }] });
+    const site = siteThat({ openings: [openingFor(wallet.address)] });
     const steps: string[] = [];
     const done = await launch(wallet, at.ledger, site, config, form, { ...quick, progress: (step: LaunchStep, state, signature) => steps.push(`${step} ${state}${signature ? ' signed' : ''}`) });
     expect(steps).toEqual(['token begun', 'token done signed', 'market begun', 'market done signed', 'address begun', 'address done', 'opening begun', 'opening done signed']);
@@ -346,7 +350,8 @@ describe('a launch', () => {
     expect(done.market).toBe((await marketAddress(PROGRAM, done.mint, config.service.viewingPublicKey.toBytes())).account);
     expect(new TextDecoder().decode(Uint8Array.from(market?.[0]?.data.slice(134) ?? []))).toBe('Ghost CatGCAT');
     // The opening: what the service handed out, sent as it is.
-    expect(opening).toEqual([{ program: PROGRAM, data: [0x18, 0xc0, 0xff, 0xee], accounts: [decode.decode(new Uint8Array(32).fill(0xab)), wallet.address, wallet.address] }]);
+    const { handed } = await openingFixture(PROGRAM, done.mint, wallet.address);
+    expect(opening).toEqual([{ program: PROGRAM, data: [...Buffer.from(handed.data, 'hex')], accounts: handed.accounts.map((a) => decode.decode(Buffer.from(a.key, 'hex'))) }]);
     expect(at.units()).toEqual([COMPUTE_UNITS.mint + COMPUTE_UNITS.poolAccount, COMPUTE_UNITS.createMarket + COMPUTE_UNITS.deposit, COMPUTE_UNITS.opening]);
     expect(site.asked).toEqual(['register 198', `opening ${done.mint}`]);
     expect(done.registered).toBe(true);
@@ -371,7 +376,7 @@ describe('a launch', () => {
 
   it('stops at the step that did not get through, and says which', async () => {
     const wallet = await walletOf(23);
-    const site = siteThat({ openings: [{ ready: true, instructions: [openingFor(wallet.address)] }] });
+    const site = siteThat({ openings: [openingFor(wallet.address)] });
     const at = ledgerThat({ accounts: await open(), ends: [null, '{"InstructionError":[1,{"Custom":7010}]}'] });
     const steps: string[] = [];
     await expect(launch(wallet, at.ledger, site, config, form, { ...quick, progress: (step, state) => steps.push(`${step} ${state}`) })).rejects.toMatchObject({ code: 'FAILED', step: 'market' });
@@ -390,7 +395,7 @@ describe('a launch', () => {
     accounts.set(mint, ready);
     accounts.set(await poolAccountAddress(mint), new Uint8Array(165));
     const at = ledgerThat({ accounts });
-    const site = siteThat({ openings: [{ ready: true, instructions: [openingFor(wallet.address)] }], registers: new Error('the site is away') });
+    const site = siteThat({ openings: [openingFor(wallet.address)], registers: new Error('the site is away') });
     const done = await launch(wallet, at.ledger, site, config, form, { ...quick, mint });
     // No transaction for the token: the mint is there, and the pool has its account for it.
     expect([done.mint, done.signatures.token, done.registered, at.sent.length]).toEqual([mint, '', false, 2]);
@@ -407,7 +412,7 @@ describe('the opening of a market', () => {
     const wallet = await walletOf(25);
     const mint = decode.decode(new Uint8Array(32).fill(72));
     const at = ledgerThat();
-    const site = siteThat({ openings: [{ ready: false, why: 'the_supply_is_not_there' }, { ready: false, why: 'the_supply_is_not_there' }, { ready: true, instructions: [openingFor(wallet.address)] }] });
+    const site = siteThat({ openings: [{ ready: false, why: 'the_supply_is_not_there' }, { ready: false, why: 'the_supply_is_not_there' }, openingFor(wallet.address)] });
     const waited: number[] = [];
     const landed = await openMarket(wallet, at.ledger, site, mint, { pollMs: 400, sleep: async (ms) => void waited.push(ms), openingWaitsMs: [5_000, 10_000, 20_000] });
     expect(site.asked).toEqual([`opening ${mint}`, `opening ${mint}`, `opening ${mint}`]);
@@ -418,7 +423,7 @@ describe('the opening of a market', () => {
   it('asks for a new one when the one it sent came too late, and gives up after as many tries as it was given', async () => {
     const wallet = await walletOf(25);
     const mint = decode.decode(new Uint8Array(32).fill(72));
-    const ready: Opening = { ready: true, instructions: [openingFor(wallet.address)] };
+    const ready = openingFor(wallet.address);
     const once = ledgerThat({ ends: ['{"InstructionError":[0,{"Custom":7106}]}', null] });
     const site = siteThat({ openings: [ready] });
     expect((await openMarket(wallet, once.ledger, site, mint, { ...quick, openingWaitsMs: [1, 1] })).slot).toBe(701n);
@@ -434,7 +439,7 @@ describe('the opening of a market', () => {
   it('waits and asks again when this site says it was asked too often, and passes on any other trouble of the site', async () => {
     const wallet = await walletOf(25);
     const mint = decode.decode(new Uint8Array(32).fill(72));
-    const ready: Opening = { ready: true, instructions: [openingFor(wallet.address)] };
+    const ready = openingFor(wallet.address);
     const at = ledgerThat();
     const waited: number[] = [];
     const site = siteThat({ openings: [new EngineUnavailable('RATE_LIMIT', 'Too many requests to the GHOST engine.'), ready] });
@@ -450,8 +455,8 @@ describe('the opening of a market', () => {
     const stranger = (await walletOf(26)).address;
     const mint = decode.decode(new Uint8Array(32).fill(72));
     const at = ledgerThat();
-    await expect(openMarket(wallet, at.ledger, siteThat({ openings: [{ ready: true, instructions: [openingFor(wallet.address, stranger)] }] }), mint, quick)).rejects.toThrow(RangeError);
-    await expect(openMarket(wallet, at.ledger, siteThat({ openings: [{ ready: true, instructions: [openingFor(wallet.address), openingFor(wallet.address)] }] }), mint, quick)).rejects.toMatchObject({ code: 'NOT_OPENED' });
+    await expect(openMarket(wallet, at.ledger, siteThat({ openings: [openingFor(wallet.address, stranger)] }), mint, quick)).rejects.toThrow(RangeError);
+    await expect(openMarket(wallet, at.ledger, siteThat({ openings: [openingFor(wallet.address, wallet.address, 2)] }), mint, quick)).rejects.toMatchObject({ code: 'NOT_OPENED' });
     await expect(openMarket(wallet, at.ledger, siteThat({ openings: [{ ready: false, why: 'the_market_is_open' }] }), mint, quick)).rejects.toMatchObject({ code: 'NOT_OPENED', said: 'the_market_is_open' });
     expect([at.sent.length, wallet.signed()]).toEqual([0, 0]);
   });

@@ -22,21 +22,54 @@ them, web tokens, values given to names such as `KEY` or `SECRET`, and long base
 as the name of a transaction. `tools/scan-allow.txt` lists the places it finds that a person looked at, each
 with the reason. The made-up keys in the launchpad's tests are among them.
 
-**The sources are the ones the gates tested.**
+**Check the historical sources and the current client separately.**
 
 ```bash
 python3 tools/verify_tree.py
+sha256sum --quiet -c docs/review.sha256
 ```
 
-A gate writes every source it tests, or takes it from the gate before it, and pins each by its SHA-256. This
-program reads the pins out of the two newest gates and holds the files of `engine/` and the engine's files in
-`launchpad/` against them. It prints one line a file.
+The verifier checks the V68A engine sources and all 90 historical V70 launchpad pins.
+It reads 85 files from the current launchpad. For the other five it hashes the
+original source embedded in the unchanged [V70 script](../gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh).
+The original instruction builder and opening flow are in `V70_FILE_03` and
+`V70_FILE_23`. Their instruction, service and flow tests are in `V70_FILE_18`,
+`V70_FILE_20` and `V70_FILE_28`. Reading them does not execute the script.
+
+The verifier checks each of the five replacement files in `launchpad/` against
+its own entry in [the review manifest](review.sha256). The second command
+checks the entire manifest. Use an independently verified checkout and
+manifest digest. The historical validator result covers the original client
+only. Rehearse the updated client and worker together before release.
 
 Two files of `engine/verifier` are not pinned by a digest: the verifying keys of the seeded test setup. The
 gate makes that setup again on the machine it runs on and compares.
 
 A digest is of bytes, so the files must be checked out as they are. Linux, macOS and WSL do that. On Windows,
 clone with `git clone -c core.autocrlf=false`.
+
+### Launchpad client and server checks
+
+Run the focused tests from `launchpad/` after installing the locked dependencies.
+
+```bash
+npm run typecheck
+npm test -- tests/ghost-engine-opening.test.ts tests/ghost-engine-flows.test.ts \
+  tests/proof-budget.test.ts tests/relay.test.ts tests/upload-capacity.test.ts
+```
+
+The client reconstructs the opening accounts from the configured deployment,
+creator and market. It reads the ledger before requesting a signature. The
+program remains responsible for checking the proofs. The server admits
+single-use permits for supported encrypted requests and keeps provider
+dispatches separate from completed encrypted responses. Only the SDK can
+read the inner result. Limits and tickets are local to one server process
+and reset on restart. A scaled deployment needs coordinated accounting.
+
+The server bounds RPC concurrency and response bytes. It reserves free space
+for SQLite when saving artwork locally. Existing images are retained. The
+upload tests use disposable files. These checks cover launchpad storage
+only. Settlement needs its own [dedicated volume](../ops/settlement/STORAGE_MONITOR.md).
 
 **The service's client for a node passes its own tests.**
 

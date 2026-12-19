@@ -7,7 +7,8 @@ against them:
 
   engine/     against gates/engine/ghost-atomic-cpi-v68a-ledger-by-names.sh
   launchpad/  against gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh, for the files of the GHOST engine
-              that gate adds to the launchpad or writes anew (its patch)
+              that gate adds to the launchpad or writes anew (its patch). For the five superseded files,
+              check the originals inside V70 and the active files separately against docs/review.sha256.
 
 It prints one line a file and ends with status 0 only if every file that a gate pins is the file the gate pins.
 Files no gate pins by a digest are listed as such, with what does stand behind them. It needs Python 3.8 or later
@@ -55,20 +56,59 @@ for name in ('verifier/market.verifying_key.solana.bin', 'verifier/refund.verify
     at = root / 'engine' / name; other.append(f'engine/{name}: {sha(at.read_bytes())}  (a key of the seeded TEST setup; the gate makes it again and compares)')
 
 # ---- the launchpad: the files the newest launchpad gate adds or writes anew ----
-pad_gate = root / 'gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh'; text = pad_gate.read_text()
-say(f'the launchpad gate: {pad_gate.relative_to(root)} sha256 {sha(pad_gate.read_bytes())}')
-listed = 0
+pad_gate = root / 'gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh'
+raw_gate = pad_gate.read_bytes()
+text = raw_gate.decode('utf-8')
+say(f'the launchpad gate: {pad_gate.relative_to(root)} sha256 {sha(raw_gate)}')
+if sha(raw_gate) != '47ef3c9fc03ab748bca2f8684c373f9c46153280ea0c600c55a51546ede82bc8':
+    wrong.append('V70 archive changed')
+
+# The gate itself stores each original, including the final newline. Never
+# fall back to those bytes when a current client file is missing or changed.
+originals = {
+    'shared/src/ghost-engine/instructions.ts': 'V70_FILE_03',
+    'tests/ghost-engine-instructions.test.ts': 'V70_FILE_18',
+    'tests/ghost-engine-service.test.ts': 'V70_FILE_20',
+    'shared/src/ghost-engine/flows.ts': 'V70_FILE_23',
+    'tests/ghost-engine-flows.test.ts': 'V70_FILE_28',
+}
+manifest = (root / 'docs/review.sha256').read_text(encoding='utf-8').splitlines()
+listed = set()
+current = 0
 for tag in ('V70_PINS', 'V70_ANEW_PINS'):
     body = heredoc(text, tag)
     if body is None: wrong.append(f'the launchpad gate holds no list {tag}'); continue
     for line in body.splitlines():
         m = re.fullmatch(r'([0-9a-f]{64})  (\S+)', line)
         if not m: wrong.append(f'{tag}: a line that is no pin: {line[:60]}'); continue
-        at = root / 'launchpad' / m.group(2); listed += 1
-        if not at.is_file(): wrong.append(f'launchpad/{m.group(2)}: not in this repository')
-        elif sha(at.read_bytes()) == m.group(1): held += 1; say(f'  same      launchpad/{m.group(2)}')
-        else: wrong.append(f'launchpad/{m.group(2)}: not the file the launchpad gate pins')
-say(f'the launchpad gate pins {listed} files of the launchpad; the rest of launchpad/ is the launchpad repository itself, at the commit the gate was written against, with four of its files changed in a few lines each (the gate writes those lines out), its four program files left out and one document changed in three lines (launchpad/deployments/PROGRAM-FILES-LEFT-OUT.md)')
+        digest, name = m.groups()
+        if name in listed: wrong.append(f'{name}: duplicate V70 pin')
+        listed.add(name)
+        path = 'launchpad/' + name
+        at = root / path
+        if at.is_symlink() or not at.is_file():
+            wrong.append(f'{path}: expected a regular file')
+            continue
+        actual = sha(at.read_bytes())
+        if name in originals:
+            original = heredoc(text, originals[name])
+            if original is None or sha(original.encode('utf-8')) != digest:
+                wrong.append(f'{path}: V70 embedded original differs from its pin')
+            else:
+                held += 1
+                say(f'  archived  {path} ({originals[name]})')
+            rows = [row for row in manifest if row.endswith('  ' + path)]
+            if rows != [actual + '  ' + path] or actual == digest:
+                wrong.append(f'{path}: expected a separately pinned replacement in docs/review.sha256')
+            else:
+                current += 1
+                say(f'  current   {path} (review manifest)')
+        elif actual == digest: held += 1; say(f'  same      {path}')
+        else: wrong.append(f'{path}: not the file the launchpad gate pins')
+if len(listed) != 90 or not originals.keys() <= listed:
+    wrong.append('incomplete V70 pin inventory')
+print(f'V70: {len(listed)} historical pins including {len(originals)} embedded originals. '
+      f'{current} current replacements matched the review manifest.')
 
 for line in other: print('not pinned by a digest:', line)
 for line in wrong: print('WRONG:', line)

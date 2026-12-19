@@ -33,6 +33,7 @@ import { createRingsClient } from '../../shared/src/privacy.js';
 import type { TradingPair } from '../../shared/src/quotes.js';
 import type { MarketEnv } from '../../shared/src/routes.js';
 import { api } from './api.js';
+import { ticketedFetch } from './proof-ticket.js';
 import { tradingPairOf } from './pairs.js';
 
 const RPC_URL = `${location.origin}/api/helius`;
@@ -95,7 +96,7 @@ export function recentRefusal(withinMs = 20_000): { code: string; message: strin
 }
 
 const watchedFetch: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
+  const response = await ticketedFetch(location.origin, input, init);
   if (!response.ok) {
     try {
       const body = (await response.clone().json()) as { error?: { code?: unknown; message?: unknown } };

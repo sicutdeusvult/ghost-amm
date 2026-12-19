@@ -29,6 +29,7 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Render preflight](deployments/settlement/README.md) | The staging worker passed exclusive locking and scratch I/O. Its managed subdirectory fails the dedicated storage requirement. The worker only monitors the ring and tests the disk. |
 | [Staging storage](ops/settlement/STORAGE_MONITOR.md) | Offline disk monitor with a single writer lock, watchdog, child exit drill and restore checks. The [V70 result checker](ops/settlement/V70_RESULT.md) requires all 25 transactions from the original operator environment. |
 | [Settlement review](docs/SETTLEMENT_REVIEW.md) | Added [storage and restart checks](ops/settlement/README.md). [Encrypted catalog checks](docs/PROVIDER_REVIEW.md) found four matching files on SDK 0.9 and none on SDK 0.10. [Current provider and mainnet results](docs/evidence/2026-12-19-readiness.json) leave hosted proving unverified. |
+| [Launchpad checks](docs/VERIFY.md#launchpad-client-and-server-checks) | The client checks the opening against the requested market before signing. The server limits proof requests, RPC reads and local artwork storage. The updated client still needs an independent review. |
 | [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
 | [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
 | [Private launch](docs/AUDIT_SCOPE.md) | Blocked pending production proof and validator checks, service readiness, independent review and ring activation. |
@@ -213,9 +214,10 @@ Nothing here asks to be believed. Four things can be checked in a few minutes, a
 # 1. Nothing in the tree is a key or a secret (Python 3.8 or later, nothing to install).
 python3 tools/scan_secrets.py . --allow tools/scan-allow.txt
 
-# 2. The sources in engine/ and the engine's files in launchpad/ are, byte for byte,
-#    the ones the two newest gates wrote, built and tested.
+# 2. Verify the historical V68A and V70 sources. Five V70 originals are embedded
+#    in the gate. The review manifest pins the current replacements separately.
 python3 tools/verify_tree.py
+sha256sum --quiet -c docs/review.sha256
 
 # 3. The service's client for a node passes its own ten tests (Rust 1.98.1; about ten minutes the first time).
 cd engine/host && cargo test --release --locked --test node_names -- --test-threads=1
