@@ -57,3 +57,28 @@ host names, raw messages or variable input fields are copied to the report.
 
 Run the fixture tests from the repository root with
 `/usr/bin/python3 -I -B ops/settlement/test_v70_result.py`.
+
+## WSL retry using an existing distribution
+
+The [WSL launcher](wsl.py) reads the original `ghost-v70-checked.zip` as data.
+It checks both ZIP digests before using the worker archive. It never executes
+the old embedded Python script. It fetches the pinned b147ae2 harness, checks
+its manifest, and verifies both installed Linux binaries. The harness reads
+each dependency archive into memory once and checks the combined digest of
+all 57 extracted files before starting Agave. Error messages identify the
+archive stage, without printing its members. A mismatch stops the test.
+
+From the directory containing the ZIP, supply the absolute path to the
+checked-out script on your own Ubuntu account. Use the original public
+`~/ghost-values.txt` and the two project directories. Never supply a wallet.
+
+```bash
+/usr/bin/python3 -I -B "$SCRIPT" --check-archive-only
+/usr/bin/python3 -I -B "$SCRIPT" "$V70" "$V62A"
+```
+
+The first command is optional. The second runs the isolated rehearsal and
+checks the direct subprocess output and exit status. In the operator report
+`source` and `sha256` refer to the original 0944461 worker build. The separate
+`harness` object records the updated test sources. Only share the sanitized
+final JSON. A successful local run still leaves release blocked.
