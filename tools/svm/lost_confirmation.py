@@ -37,10 +37,7 @@ class Cut:
             # be Node::became for it. Never forward this poll to the ledger.
             check(method == 'getSignatureStatuses' and params == [[self.signature]],
                   'Unexpected request after transaction submission')
-            self.proc.kill()
-            check(self.proc.wait(timeout=5) == -signal.SIGKILL, 'Expected interrupted child')
-            self.stopped.set()
-            return None
+            return self.stop_child()
         if method in READS:
             return self.ledger.rpc(method, params)
         check(method == 'sendTransaction' and len(params) == 2 and
@@ -50,6 +47,14 @@ class Cut:
         check(190 <= len(raw) <= 4096 and raw[:3] == bytes([129, 1, 0]), 'Expected signed V1 transaction')
         name = str(Signature.from_bytes(raw[-64:]))
         self.validate(raw, name)
+        return self.handoff(method, params, name, raw)
+
+    def stop_child(self):
+        self.proc.kill()
+        check(self.proc.wait(timeout=5) == -signal.SIGKILL, 'Expected interrupted child')
+        self.stopped.set()
+
+    def handoff(self, method, params, name, raw):
         check(self.ledger.rpc(method, params) == name, 'Local submission signature mismatch')
         self.signature, self.wire = name, raw
         return name
@@ -61,6 +66,13 @@ class Cut:
     def reconcile(self, name, raw):
         self.verify()
         check((name, raw) == (self.signature, self.wire), 'Ledger did not return the interrupted transaction')
+
+
+class Withhold(Cut):
+    """Negative control. Stop the sender before the first send reaches Agave."""
+    def handoff(self, method, params, name, raw):
+        self.signature, self.wire = name, raw
+        self.stop_child()
 
 
 class Restart(Cut):

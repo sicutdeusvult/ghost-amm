@@ -36,7 +36,7 @@ def stage_sources(root, dest):
     for name, digest in HOST.items():
         relative = Path('engine/host/src') / name
         f.checked(root / relative, digest, dest / relative)
-    f.checked(HERE / 'worker_fixture.rs', '0ef32b6ef83a677f19ec7f2ec7de5b6eaaad38af05defe0fb8850714a93f667d',
+    f.checked(HERE / 'worker_fixture.rs', '840ff569471d503ed515937adebb6a2c1ab89e80e848ac7c1bf44fe756ffd933',
               dest / 'engine/host/tests/worker_fixture.rs')
     tests = dest / 'engine/host/tests'
     for name, digest in FLOW.items():
@@ -72,8 +72,14 @@ def publish_ci(runtime, output, pins):
         print(name.upper().replace('-', '_') + '_SHA256=' + pin, flush=True)
 
 
+WITHHELD = ('withheld_deposit_expired', 'withheld_deposit_absent', 'withheld_accounts_unchanged')
+
+
 def verdict(report):
     rows = report['transactions']
+    absent = report.get('withheld')
+    need(type(absent) is dict and set(absent) == set(WITHHELD)
+         and all(absent[k] is True for k in WITHHELD), 'Incomplete withheld order evidence.')
     need(report['mode'] == 'worker' and report['finalized'] == len(rows) == 15
          and len({r['signature'] for r in rows}) == 15
          and [r['code'] for r in rows[:13] if r['code'] is not None] == [7003, 1, 1]
@@ -83,7 +89,7 @@ def verdict(report):
          'Pending worker order receipts missing or out of sequence.')
     return dict(synthetic=True, finalized=15, worker_restarts=2, pending_orders=2,
                 unread_orders=0, torn_tail_recovered=True, deposit_sender_interrupted=True, settlement_proofs=0,
-                fills=0, release='BLOCKED')
+                fills=0, release='BLOCKED', **absent)
 
 
 LABELS = ['Fund worker', 'Worker opening', 'Buy deposit', 'Worker buy fill', 'Sell order',

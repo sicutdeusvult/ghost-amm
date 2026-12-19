@@ -7,7 +7,30 @@ The [public deposit test](https://github.com/sicutdeusvult/ghost-amm/actions/run
 interrupted the Rust sender at its first poll. All 15 receipts finalized,
 the original deposit was recovered and two worker restarts preserved the
 pending orders. That run had zero fills and zero application proofs.
-The V70 sell interruption still requires an operator run.
+
+## V70 sell result
+
+**Passed on the operator's isolated validator on 19 December 2026.**
+The operator reported exit code 0 using the [pinned launcher](https://github.com/sicutdeusvult/ghost-amm/blob/bd29a8bea45ab7992fa01fd53f2fdcd0c3efff15/ops/settlement/rehearse.sh).
+All 23 fields in the [summary](evidence/worker-6b5be48.json) match the
+[test expectations](https://github.com/sicutdeusvult/ghost-amm/blob/6b5be483122e104c6ea2e2e81b5eda3ec12c2a06/tools/proof-review/worker_control.py).
+This is operator evidence. Independent ledger replay and production
+storage qualification remain outstanding.
+
+| Observation | Result |
+| --- | --- |
+| Restart after the confirmed buy | The service recovered the incomplete record. |
+| Interruption during the sell | The proxy stopped the worker after the validator returned its signature and before the worker received confirmation. |
+| Reconciliation | The original sell matched the saved intent. The harness waited for finality before the second restart. |
+| First work request after recovery | Idle with zero sends, including retries of the same bytes. |
+| Accounting | 25 finalized transactions including three expected rejections. Six application proofs, five worker transactions, two fills, graduation and 24 leaves. |
+| Follow-up | Both fee payments and both partial exits matched the baseline. Two duplicate claims were refused. The expired order received 100,000,000 synthetic lamports in a shielded note. |
+
+The [summary check](../tools/proof-review/test_settlement.py) compares both
+runs. Of the 19 original fields, only the restart count changed, from one
+to two. Four new fields record the interruption, the recovered sell, the
+intent comparison and the restart submission count. The gnark warning
+remained present and the release verdict remained blocked.
 
 ## Failure boundary
 
@@ -68,9 +91,22 @@ The expected summary adds `sell_confirmation_interrupted: true`,
 and exit code separate from public CI. Do not publish logs, intent records,
 proof inputs, signatures or operator files.
 
+## An order that never reaches the validator
+
+The [public sender control](../tools/svm/worker_service.py) also prepares
+a distinct third deposit of 0.2 synthetic SOL. It verifies the signature in
+simulation and stops the Rust sender before forwarding the submission to
+Agave. It waits until the finalized block height has passed the last valid
+height, checks that the blockhash is invalid, and requires both historical
+status and transaction lookups to return no receipt. The payer, custody,
+tree and market must remain unchanged. The service must still see exactly
+two pending orders after restart. No replacement is sent.
+
+This control tests a known dropped deposit on one isolated validator. It
+cannot establish absence across a production RPC outage or authorize a retry.
+
 ## Review still required
 
-This covers a successful send whose confirmation is lost. Also test a send
-that never lands, conflicting history, an unavailable indexer, a restored
-volume and a stale writer. A missing signature cannot by itself authorize a
+Test a V70 fill that never lands, conflicting history, an unavailable indexer,
+a restored volume and a stale writer. A missing signature cannot by itself authorize a
 replacement payment. Follow the [independent review packet](SETTLEMENT_REVIEW.md).

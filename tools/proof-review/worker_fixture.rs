@@ -111,7 +111,7 @@ fn worker_fixture() {
             let leaf = replay.leaves;
             let note = if let Some(order) = expected {
                 assert_eq!(d.asset_index, 0);
-                assert_eq!(d.amount, [400_000_000, 100_000_000][leaf as usize - 2]);
+                assert_eq!(d.amount, [400_000_000, 100_000_000, 200_000_000][leaf as usize - 2]);
                 let (note, decoded) = scan_deposit(
                     &plain, &market.address, Mint::SOL, &entry, leaf,
                 ).expect("worker reads buy");
@@ -147,11 +147,15 @@ fn worker_fixture() {
     };
     let (buy1, root1) = buy(2, 400_000_000);
     let (buy2, root2) = buy(3, 100_000_000);
-    assert_eq!((replay.leaves, spent_ids.len()), (4, 4));
+    // This distinct third order is simulated and then withheld before RPC
+    // forwarding. Only the first two deposits can appear in the ledger.
+    let (withheld, would_be_root) = buy(4, 200_000_000);
+    assert_eq!((replay.leaves, spent_ids.len()), (5, 5));
     assert_ne!(root1, root2);
+    assert_ne!(root2, would_be_root);
     let output = json!({
         "deposit": deposit_json, "buy1": buy1, "buy2": buy2,
-        "root1": root1, "root2": root2,
+        "root1": root1, "root2": root2, "withheld": withheld,
         "platform": hex(&platform.address.to_bytes()),
         "worker_address": hex(&worker.address.to_bytes()),
         "worker_wallet": hex(worker.solana.as_ref()),

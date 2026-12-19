@@ -1,5 +1,6 @@
 """Small public tests. No operator data, external tools or chain required."""
 from hashlib import sha256
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -25,6 +26,22 @@ def load_tests(loader, tests, pattern):
 
 
 class SettlementTests(unittest.TestCase):
+    def test_operator_summary_against_pinned_accounting(self):
+        # A summary consistency check only. This test has no private receipts.
+        evidence = Path(__file__).resolve().parents[2] / 'docs/evidence'
+        original = json.loads((evidence / 'worker-77e5878.json').read_text())
+        latest = json.loads((evidence / 'worker-6b5be48.json').read_text())
+        expected = dict(synthetic=True, validator_executed=True, finalized=25, expected_rejections=3,
+                        settlement_proofs=6, release='BLOCKED', **worker.EXPECTED, gnark_version_warning=True)
+        self.assertEqual(latest, expected)
+        for field in latest:
+            self.assertIs(type(latest[field]), type(expected[field]))
+        self.assertEqual({key for key, value in original.items() if value != latest[key]}, {'worker_restarts'})
+        self.assertEqual(set(latest) - set(original), {'sell_confirmation_interrupted',
+                         'original_sell_reconciled', 'sell_intent_matched', 'restart_submissions'})
+        fees = latest['creator_fee_lamports'] + latest['platform_fee_lamports']
+        self.assertEqual(fees + 8_683_893_541 + 30_854_026_041 + 55_990_919_307, 100_000_000_000)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

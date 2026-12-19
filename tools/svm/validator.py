@@ -379,7 +379,7 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                 from worker_service import exercise
                 fixture = json.loads(vm.load(Path('/tmp/worker-fixture.json'), 16384, None))
                 launch(run, worker_deposit=fixture['deposit'])
-                exercise(run, fixture)
+                extra['withheld'] = exercise(run, fixture)
             elif mode == 'creation':
                 launch(run)
                 if opening is not None:

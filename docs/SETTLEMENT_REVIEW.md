@@ -13,9 +13,11 @@ order entry.
   Its 190-entry review manifest has SHA-256
   `49438b96fc7a442719ee55eec3a962614c929fc6465033483db2389f92ab3ef1`.
   Preserve the build identity of the actual worker and fixture separately.
-- The [prior operator report](WORKER_REHEARSAL.md) is a baseline.
-  Require the [interruption test](INTERRUPTION.md) and independent ledger
-  reconciliation on the exact proposed release. Include the client, relays,
+- The [prior operator report](WORKER_REHEARSAL.md) is a baseline. The
+  [interruption run](INTERRUPTION.md) recovered the original sell with
+  zero sends during restart. Its [23-field summary](evidence/worker-6b5be48.json)
+  records the operator's findings. Independently reproduce the test and
+  reconcile the ledger for the exact proposed release. Include the client, relays,
   verifier identities, prover, signer and indexer in the reviewed scope.
 - Compare the [deployed bytes and setup records](POOL_RELEASE.md) and
   [attested sessions](PROVIDER_REVIEW.md). The program hashes and four

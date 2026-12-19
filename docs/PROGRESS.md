@@ -5,7 +5,9 @@
 **Settlement recovery.** On isolated Agave, we stopped the Rust sender
 after a deposit was accepted and before the first confirmation reply.
 [The test](INTERRUPTION.md) recovered that deposit and finalized 15
-transactions. The V70 sell interruption remains an operator test. The
+transactions. In a separate [V70 operator run](evidence/worker-6b5be48.json),
+the worker lost the sell confirmation. The original sell matched the
+saved intent and the restart sent zero transactions. The
 [storage checks](../ops/settlement/README.md) cover a killed writer,
 incomplete records and conflicting receipts. The [prover comparison](PROVIDER_REVIEW.md)
 found different catalogs on the two attested endpoints. Production remains
@@ -166,7 +168,7 @@ for the code and reproducible checks behind the service.
 
 ## Before the first private market
 
-1. Independently reproduce the [worker rehearsal](WORKER_REHEARSAL.md) with the proposed release client, supported prover and service. Test recovery between submission and confirmation.
+1. Independently reproduce the [worker rehearsal](WORKER_REHEARSAL.md) and [lost confirmation test](INTERRUPTION.md) with the proposed release client, supported prover and service. Also test a fill that never lands.
 2. Finish SDK compatibility work, especially incomplete history, wallet recovery and prevention of duplicate spends. Review proof setup and upgrade control independently.
 3. Validate a durable, isolated service, its signer, indexer, prover and restart policy. Recheck governance activation and all [release criteria](AUDIT_SCOPE.md) before any capped pilot.
 

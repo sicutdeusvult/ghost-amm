@@ -8,11 +8,12 @@ import re
 import select
 import subprocess
 import tempfile
+import time
 
 from solders.pubkey import Pubkey
 
 import rehearse as vm
-from lost_confirmation import interrupt, proxy, Restart
+from lost_confirmation import Cut, proxy, Restart, Withhold
 from launch import instruction
 from rehearse import check
 
@@ -94,21 +95,20 @@ def status(port, orders, addresses):
     return answer
 
 
-def interrupted_deposit(run, ix):
-    """Public test of the actual Rust RPC sender, with a synthetic depositor."""
+def signed_deposit(run, ix, block):
     import validator as v
-    node = run.vm
     config = v.TransactionConfig(compute_unit_limit=200_000, priority_fee=200,
                                  loaded_accounts_data_size_limit=64 * 1024 * 1024)
-    block = v.wait_for(node.fresh_hash, 'fresh deposit blockhash')
     msg = v.MessageV1.try_compile(vm.USER, [ix], block, config)
     tx = v.VersionedTransaction(msg, [run.payer])
-    name, raw = str(tx.signatures[0]), bytes(tx)
+    return str(tx.signatures[0]), bytes(tx)
 
+
+def stop_sender(node, name, raw, boundary):
     def validate(received, signature):
         check((received, signature) == (raw, name), 'Unexpected public deposit')
 
-    with interrupt(node, validate) as cut:
+    with proxy(boundary(node, validate)) as cut:
         env = dict(HOME='/tmp', GHOST_TEST_RPC_PORT=str(cut.port))
         with subprocess.Popen(['/runtime/worker_fixture', '--ignored', '--exact',
                                'lost_confirmation_sender'], stdin=subprocess.PIPE, env=env,
@@ -121,24 +121,88 @@ def interrupted_deposit(run, ix):
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait()
-        landed = v.wait_for(lambda: node.rpc('getTransaction', [name, {**v.CONFIRMED,
-                            'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]), 'interrupted deposit')
-        cut.reconcile(name, raw)
-        row = v.receipt(landed, 'Worker buy 1', raw, name, None, (vm.POOL_CALL,))
-        node.receipts.append(row)
-        node.errors[name] = None
-        print('Interrupted Rust sender at first poll. Original deposit recovered.', flush=True)
-        return row
+        return cut
 
 
-def place(run, doc, n):
-    amount = (400_000_000, 100_000_000)[n-1]
-    ix = instruction(doc['buy' + str(n)])
+def interrupted_deposit(run, ix):
+    """Public test of the actual Rust RPC sender, with a synthetic depositor."""
+    import validator as v
+    node = run.vm
+    name, raw = signed_deposit(run, ix, v.wait_for(node.fresh_hash, 'fresh deposit blockhash'))
+    cut = stop_sender(node, name, raw, Cut)
+    landed = v.wait_for(lambda: node.rpc('getTransaction', [name, {**v.CONFIRMED,
+                        'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]), 'interrupted deposit')
+    cut.reconcile(name, raw)
+    row = v.receipt(landed, 'Worker buy 1', raw, name, None, (vm.POOL_CALL,))
+    node.receipts.append(row)
+    node.errors[name] = None
+    print('Interrupted Rust sender at first poll. Original deposit recovered.', flush=True)
+    return row
+
+
+def check_absent(node, name, block, last_height):
+    """A missing receipt alone cannot establish that the transaction expired."""
+    final = {'commitment': 'finalized'}
+    height = node.rpc('getBlockHeight', [final])
+    check(type(height) is int and height > last_height, 'Blockhash still in its validity window')
+    check(node.rpc('isBlockhashValid', [block, final])['value'] is False,
+          'Withheld blockhash remains valid')
+    status = node.rpc('getSignatureStatuses', [[name], {'searchTransactionHistory': True}])
+    check(status['value'] == [None] and node.rpc('getTransaction', [name, {**final,
+          'encoding': 'base64', 'maxSupportedTransactionVersion': 1}]) is None,
+          'Withheld deposit found in ledger')
+
+
+def withheld_deposit(run, doc, market):
+    """Public control only. Use a third unique order and never replace it."""
+    import validator as v
+    v.check_isolation()
+    node = run.vm
+    check(node.verified, 'Local validator required')
+    ix = checked_deposit(doc['withheld'], 200_000_000)
+    check(all(ix.data[78:110] != instruction(doc[k]).data[78:110] for k in ('buy1', 'buy2')),
+          'Repeated public deposit commitment')
+    head = node.rpc('getLatestBlockhash', [v.CONFIRMED])['value']
+    block, last = head['blockhash'], head['lastValidBlockHeight']
+    check(type(last) is int and last > node.rpc('getBlockHeight', [v.CONFIRMED]),
+          'No live blockhash for withheld deposit')
+    name, raw = signed_deposit(run, ix, v.Hash.from_string(block))
+    check(all(row.signature != name for row in node.receipts), 'Previously used signature')
+
+    def snapshot():
+        return [node.get_account(k) for k in (vm.USER, vm.CUSTODY, vm.TREE, market)]
+
+    before = snapshot()
+    simulation = node.rpc('simulateTransaction', [v.b64(raw), {**v.CONFIRMED,
+                          'encoding': 'base64', 'sigVerify': True}])['value']
+    check(simulation['err'] is None and 0 < simulation['unitsConsumed'] <= 200_000,
+          'Expected a valid synthetic deposit')
+    stop_sender(node, name, raw, Withhold)
+    print('Withheld third deposit before forwarding. Waiting for finalized blockhash expiry.', flush=True)
+    end = time.monotonic() + 180
+    while node.rpc('getBlockHeight', [{'commitment': 'finalized'}]) <= last:
+        check(time.monotonic() < end, 'Timed out waiting for finalized block height')
+        time.sleep(1)
+    check_absent(node, name, block, last)
+    check(snapshot() == before, 'Withheld deposit changed payer, custody, tree or market')
+    print('Withheld blockhash expired. No receipt or balance change.', flush=True)
+    return dict(withheld_deposit_expired=True, withheld_deposit_absent=True,
+                withheld_accounts_unchanged=True)
+
+
+def checked_deposit(item, amount):
+    ix = instruction(item)
     expected = [vm.rw(vm.TREE), vm.sign(vm.USER), vm.ro(vm.RING), vm.ro(vm.POOL), vm.ro(vm.SYSTEM), vm.rw(vm.CUSTODY)]
     check(ix.program_id == vm.GHOST and ix.accounts == expected and len(ix.data) == 317
           and ix.data[:6] == bytes([2, 18, 1, 0, 1, 0]) and ix.data[70:78] == vm.le(amount)
           and ix.data[78:110] != bytes(32) and ix.data[159:161] == vm.le(156, 2),
           'Unexpected worker order instruction')
+    return ix
+
+
+def place(run, doc, n):
+    amount = (400_000_000, 100_000_000)[n-1]
+    ix = checked_deposit(doc['buy' + str(n)], amount)
     balance = run.vm.get_balance
     before, held = balance(vm.USER), balance(vm.CUSTODY)
     row = interrupted_deposit(run, ix) if n == 1 else run.send(
@@ -167,6 +231,8 @@ def exercise(run, doc):
             first = run.vm.receipts[0].slot
             prior, good = None, None
             for n in range(3):
+                if n == 2:
+                    absent = withheld_deposit(run, doc, market)
                 with proxy(Restart(run.vm)) as watch, worker(root, doc, first, cut=watch) as port:
                     if n == 0:
                         status(port, 0, 1)
@@ -195,5 +261,6 @@ def exercise(run, doc):
                     with record.open('ab') as stream:
                         stream.write(bytes([9, 0, 0]))
                 print(f'Worker pass {n+1} completed with {min(2, n+1)} pending orders.', flush=True)
+            return absent
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         raise vm.CheckFailed('Isolated worker exercise failed') from None

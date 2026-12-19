@@ -138,6 +138,13 @@ class FreshChecks(unittest.TestCase):
             rows[i]['code'] = code
         rows[13]['label'], rows[14]['label'] = 'Worker buy 1', 'Worker buy 2'
         report = dict(mode='worker', transactions=rows, finalized=len(rows))
+        with self.assertRaises(SystemExit):
+            worker_control.verdict(report)
+        report['withheld'] = dict.fromkeys(worker_control.WITHHELD, True)
+        for field in worker_control.WITHHELD:
+            for bad in (False, 1, None):
+                with patch.dict(report['withheld'], {field: bad}), self.assertRaises(SystemExit):
+                    worker_control.verdict(report)
         value = worker_control.verdict(report)
         self.assertEqual((value['pending_orders'], value['fills'], value['release']), (2, 0, 'BLOCKED'))
         for key, wrong in [('label', 'Worker buy 1'), ('slot', 83), ('signature', '13'),

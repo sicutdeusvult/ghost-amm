@@ -12,6 +12,31 @@ vm = v.vm
 
 
 class ConfirmationLoss(unittest.TestCase):
+    def test_withheld_submission_never_forwarded(self):
+        from lost_confirmation import Withhold
+        withheld = Withhold(self.ledger, self.validate)
+        withheld.attach(self.child)
+        self.assertIsNone(withheld.request('sendTransaction', self.args))
+        withheld.verify()
+        self.child.kill.assert_called_once()
+        self.ledger.rpc.assert_not_called()
+        self.validate.assert_called_once_with(self.raw, self.name)
+
+    def test_absence_requires_expiry_and_clean_history(self):
+        from worker_service import check_absent
+        responses = [101, {'value': False}, {'value': [None]}, None]
+        self.ledger.rpc.side_effect = responses
+        check_absent(self.ledger, self.name, 'block', 100)
+        self.assertEqual(self.ledger.rpc.call_args_list[0].args, ('getBlockHeight', [{'commitment':'finalized'}]))
+        self.assertEqual(self.ledger.rpc.call_args_list[2].args[1][1], {'searchTransactionHistory':True})
+        for index, value in ((0, 100), (0, 99), (1, {'value':True}), (2, {'value':[{}]}),
+                             (2, {'value':[]}), (3, {'slot':43})):
+            altered = responses.copy()
+            altered[index] = value
+            self.ledger.rpc.side_effect = altered
+            with self.assertRaises(vm.CheckFailed):
+                check_absent(self.ledger, self.name, 'block', 100)
+
     def test_idle_restart_blocks_even_an_identical_send(self):
         from lost_confirmation import Restart
         watch = Restart(self.ledger)

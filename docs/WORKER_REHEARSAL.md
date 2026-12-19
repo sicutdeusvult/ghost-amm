@@ -5,12 +5,13 @@
 access the original V70 proving projects. A successful public job and an
 operator run answer different questions.
 
-The [lost confirmation test](INTERRUPTION.md) adds an interruption during
-the sell and checks for any retry on restart. The result below predates
-that test. See the [independent review packet](SETTLEMENT_REVIEW.md) for
-production requirements.
+The [second operator run](INTERRUPTION.md) stopped the worker during the
+sell and recovered the original transaction without a retry. The
+[new summary](evidence/worker-6b5be48.json) preserves the accounting below.
+See the [independent review packet](SETTLEMENT_REVIEW.md) for production
+requirements.
 
-## Operator result on 19 December 2026
+## Baseline operator result on 19 December 2026
 
 **Passed on one isolated validator.** The operator reported exit code 0 for
 [77e5878](https://github.com/sicutdeusvult/ghost-amm/tree/77e58788d97b584f9f5de08824ec2d53511a5727).
