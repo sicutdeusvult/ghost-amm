@@ -1,0 +1,54 @@
+{
+  "evidence": {
+    "evidence": "operator_report",
+    "harness": {
+      "manifest_sha256": "2db609b875d449518735c00dff3b9858c5375959341dbf51382145e0135afae4",
+      "source": "b147ae2b498d6e25797281970889bc52e4fac5a8"
+    },
+    "independently_verified": false,
+    "release": "BLOCKED",
+    "schema": 1,
+    "sha256": {
+      "docs/review.sha256": "0554807a92e842bbd0c1ca4c2625b20b11d24c25b7bca2e723304c1cec629269",
+      "ghost-service": "8128a2bc4a3755a66b48684178e0f396568559e89aba37b03db0ff58ce6f638d",
+      "ghost-worker-linux-x86_64.zip": "e74a2db490b206f2f3bc87a3cd32bddd622fa7d343819b2cf5f0c892550930ea",
+      "worker_fixture": "0b08c2c39e61b8e1b9cde11f92687c6937ca1dd08bb056d0386a2b89e937c314"
+    },
+    "source": "0944461f86e727a3647919d13a6946512548d1f8",
+    "summary": {
+      "creator_exit_lamports": 670674166,
+      "creator_fee_lamports": 1341348333,
+      "duplicate_claims_rejected": 2,
+      "expected_rejections": 3,
+      "fills": 2,
+      "finalized": 25,
+      "gnark_version_warning": true,
+      "graduated": true,
+      "leaves": 24,
+      "market_version": 5,
+      "original_sell_reconciled": true,
+      "platform_fee_lamports": 3129812778,
+      "refunded_lamports": 100000000,
+      "release": "BLOCKED",
+      "restart_submissions": 0,
+      "sell_confirmation_interrupted": true,
+      "sell_intent_matched": true,
+      "seller_exit_lamports": 27995459653,
+      "settlement_proofs": 6,
+      "synthetic": true,
+      "validator_executed": true,
+      "worker_restarts": 2,
+      "worker_transactions": 5
+    },
+    "supplied_archive_sha256": "e74a2db490b206f2f3bc87a3cd32bddd622fa7d343819b2cf5f0c892550930ea"
+  },
+  "failed_or_unchecked": [],
+  "inventory_ok": true,
+  "missing_or_mismatched_tools": [],
+  "owner": "matched",
+  "passed": 9,
+  "release": "BLOCKED",
+  "replay": "matched",
+  "total": 9,
+  "worker": "matched"
+}

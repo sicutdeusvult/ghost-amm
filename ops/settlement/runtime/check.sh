@@ -20,5 +20,6 @@ PY
 )
 export GHOST_WORKER_TEST_BIN
 /usr/bin/python3 -I -B "$here/test_artifacts.py"
+/usr/bin/python3 -I -B "$here/test_prepare_inputs.py"
 /usr/bin/python3 -I -B "$here/test_supervisor.py"
 /usr/bin/python3 -I -B "$here/test_prepare_units.py"
