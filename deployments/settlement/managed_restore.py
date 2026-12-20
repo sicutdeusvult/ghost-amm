@@ -1,4 +1,5 @@
 """Disposable encrypted round trip. Only ciphertext reaches the managed disk."""
+from contextlib import contextmanager
 from dataclasses import replace
 import os
 from pathlib import Path
@@ -11,6 +12,26 @@ import guard
 from guard import require
 import restore_drill as codec
 from storage_monitor import locked
+
+
+@contextmanager
+def _private_scratch(parent):
+    """Keep Render's inherited setgid bit off the disposable ledger tree."""
+    with tempfile.TemporaryDirectory(dir=parent) as tmp:
+        path = Path(tmp)
+        fd = os.open(path, guard.DIR)
+        try:
+            info = os.fstat(fd)
+            require(info.st_uid == os.geteuid() and not os.listdir(fd), 'restore_scratch')
+            # Only normalize a newly created, empty, already private directory.
+            # Shared parents, the managed volume and existing files stay untouched.
+            if stat.S_IMODE(info.st_mode) == 0o2700:
+                os.fchmod(fd, 0o700)
+            guard.owned(fd, True)
+            require(os.path.samestat(info, path.lstat()), 'restore_scratch')
+            yield path
+        finally:
+            os.close(fd)
 
 
 def _round_trip(disk, blob, expected):
@@ -77,8 +98,7 @@ def exercise(disk_fd: int, checkpoint: str) -> dict:
     scratch = Path(tempfile.gettempdir()).resolve(strict=True)
     require(not scratch.is_relative_to(disk), 'restore_scratch')
     key = codec.AESGCM.generate_key(bit_length=256)
-    with tempfile.TemporaryDirectory(dir=scratch) as src:
-        base = Path(src)
+    with _private_scratch(scratch) as base:
         # The Render checkpoint is a continuity fixture. Bind its pinned hash
         # to a separate synthetic worker-format snapshot as authenticated data.
         cp = replace(codec.fixture(base), volume=checkpoint)
@@ -86,8 +106,8 @@ def exercise(disk_fd: int, checkpoint: str) -> dict:
         with codec.admission._delivery_lock(base / 'vault') as vault:
             blob = codec._read(vault, codec.ARCHIVE, codec.MAX_BYTES + codec.NONCE + codec.TAG)
     data = _round_trip(disk_fd, blob, pin)
-    with tempfile.TemporaryDirectory(dir=scratch) as dst:
-        count = _recover(Path(dst), data, key, cp, pin)
+    with _private_scratch(scratch) as dst:
+        count = _recover(dst, data, key, cp, pin)
     locked(disk_fd)
     return dict(encrypted_restore_checked=True, encrypted_files_verified=count,
                 changed_archive_rejected=True, quarantine_verified=True)
