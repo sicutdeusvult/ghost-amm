@@ -458,4 +458,76 @@ mod tests {
         assert!(Journal::recover(open(), &p).is_none());
         fs::remove_file(path).unwrap();
     }
+
+    // Inert proof bytes, an invented blockhash and a fresh, unfunded key.
+    // Test the real socket protocol and restart accounting with no RPC.
+    #[test]
+    fn signatures_round_trip_and_repeats_are_refused_after_recovery() {
+        let fresh = Keypair::new();
+        let key = SigningKey::from_bytes(fresh.secret_bytes());
+        let p = Policy {
+            payer: fresh.pubkey(),
+            worker_uid: custody::own_uid(),
+            until: now() + 180,
+            cap: 3,
+            ..policy()
+        };
+        let path = std::env::temp_dir().join(format!("ghost-socket-test-{}", fresh.pubkey()));
+        let mut file = OpenOptions::new()
+            .append(true)
+            .create_new(true)
+            .read(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        file.write_all(&p.header()).unwrap();
+        file.rewind().unwrap();
+        let mut journal = Journal::recover(file, &p).unwrap();
+
+        // Fill with change, fee claim and refund. Reopen after every request.
+        for (kind, n, m) in [(24, 3, 4), (24, 2, 4), (25, 1, 2)] {
+            let mut data = tx(n, m);
+            data.expiry_unix_ts = now() + 60;
+            let ix = instruction(&p, kind, &data);
+            let message = encode(&p, &ix);
+            for duplicate in [false, true] {
+                let (mut client, server) = UnixStream::pair().unwrap();
+                client.write_all(&message).unwrap();
+                client.shutdown(std::net::Shutdown::Write).unwrap();
+                let result = process(server, &p, &mut journal, &key);
+                if duplicate && journal.intents.len() == p.cap {
+                    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+                    break;
+                }
+                result.unwrap();
+                let mut header = [0; 32];
+                client.read_exact(&mut header).unwrap();
+                assert_eq!(header, p.header());
+                let mut reply = vec![];
+                client.read_to_end(&mut reply).unwrap();
+                if duplicate {
+                    assert!(reply.is_empty());
+                } else {
+                    let bytes = custody::attach(&p.payer, message.clone(), &reply).unwrap();
+                    let (_, payer, _, _, parsed) = unsigned(&bytes).unwrap();
+                    assert_eq!(payer, p.payer);
+                    // Compilation coalesces the writable flag for repeated market
+                    // accounts. Compare canonical bytes, including those flags.
+                    assert!(encode(&p, &parsed) == message);
+                    reply[0] ^= 1;
+                    assert!(custody::attach(&p.payer, message.clone(), &reply).is_none());
+                }
+                drop(journal);
+                let file = OpenOptions::new()
+                    .append(true)
+                    .read(true)
+                    .open(&path)
+                    .unwrap();
+                journal = Journal::recover(file, &p).unwrap();
+            }
+        }
+        assert_eq!(journal.intents.len(), 3);
+        assert!(!journal.reserve([54; 32]));
+        fs::remove_file(path).unwrap();
+    }
 }

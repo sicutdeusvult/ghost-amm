@@ -20,7 +20,10 @@ cargo test --locked --release --manifest-path "$stage/engine/host/Cargo.toml" \
 Tests use synthetic SDK messages, kernel peer credentials, and temporary
 journal files. They cover compact output counts, mutated accounts and fees,
 wrong markets, expiry, malformed replies, mismatched signer policy, restart,
-budget exhaustion and torn writes. They never call a live signer or RPC.
+budget exhaustion and torn writes. A local socket test uses a disposable
+key to sign synthetic fill, fee claim and refund messages. It verifies
+the signatures, rejects altered replies and checks duplicate requests
+after reopening the journal. Tests never call a live signer or RPC.
 
 ## Host configuration
 

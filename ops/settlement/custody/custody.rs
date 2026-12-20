@@ -262,7 +262,7 @@ mod custody {
         Ok(stream)
     }
 
-    fn attach(payer: &Pubkey, mut message: Vec<u8>, reply: &[u8]) -> Option<Vec<u8>> {
+    pub(super) fn attach(payer: &Pubkey, mut message: Vec<u8>, reply: &[u8]) -> Option<Vec<u8>> {
         let vk = VerifyingKey::from_bytes(&payer.to_bytes()).ok()?;
         let signature = Signature::from_slice(reply).ok()?;
         vk.verify_strict(&message, &signature).ok()?;
