@@ -7,6 +7,8 @@ import pwd
 import re
 import resource
 import stat
+import subprocess
+import sys
 
 STATE = Path('/srv/ghost-state')
 VAULT = Path('/srv/ghost-vault')
@@ -158,5 +160,62 @@ def inspect(render_mount=None):
                 release='BLOCKED', production_storage_qualified=False, worker_started=False)
 
 
+def _disk_counts():
+    """Count devices visible to this shell. An unmounted disk may contain valuable data."""
+    try:
+        # NAME makes lsblk group partitions below each disk. No filesystem probing.
+        cmd = ['/usr/bin/lsblk', '--json', '--bytes', '--tree', '--output',
+               'NAME,TYPE,MAJ:MIN,SIZE,RO,RM,MOUNTPOINTS']
+        data = subprocess.run(cmd, check=True, timeout=10, env={'LC_ALL': 'C', 'PATH': os.defpath},
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL).stdout
+        rows = json.loads(data)['blockdevices']
+        if type(rows) is not list:
+            return None
+        total, unmounted = set(), set()
+        for row in rows:
+            if row['type'] != 'disk' or row['rm'] is not False:
+                continue
+            number = row['maj:min']
+            if not re.fullmatch(r'[0-9]+:[0-9]+', number) or number in total:
+                return None
+            total.add(number)
+            if (row['ro'] is False and row['mountpoints'] == [None] and not row.get('children')
+                    and type(row['size']) is int and row['size'] > FLOOR):
+                unmounted.add(number)
+        return dict(fixed_disks=len(total), unmounted_whole_over_1gib=len(unmounted))
+    except (*UNAVAILABLE, subprocess.SubprocessError, KeyError, TypeError, RecursionError):
+        return None
+
+
+def existing():
+    """Administrator triage before provisioning. No paths, hardware IDs or account names."""
+    data = inspect()
+    del data['render_disk']
+    release = os.uname().release.lower()
+    version = re.match(r'^([0-9]{1,4})\.([0-9]{1,4})', release)
+    kernel_ok = tuple(map(int, version.groups())) >= (6, 8) if version else None
+    try:
+        memory = int(Path('/proc/meminfo').read_text().split('MemTotal:', 1)[1].split()[0])
+        memory_mib = memory // 1024 if memory > 0 else None
+    except UNAVAILABLE:
+        memory_mib = None
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cpus = None
+    data.update(schema=2, kernel_6_8_or_later=kernel_ok, python_3_10_or_later=sys.version_info >= (3, 10),
+                wsl='microsoft' in release or 'wsl' in release,
+                systemd=Path('/run/systemd/system').is_dir(), logical_cpus=cpus,
+                memory_mib=memory_mib, block_devices=_disk_counts(), signer_started=False,
+                release_authorized=False)
+    return data
+
+
 if __name__ == '__main__':
-    print(json.dumps(inspect(), sort_keys=True))
+    if sys.argv[1:] == ['--existing']:
+        print('GHOST_HOST ' + json.dumps(existing(), separators=(',', ':'), sort_keys=True))
+    elif not sys.argv[1:]:
+        print(json.dumps(inspect(), sort_keys=True))
+    else:
+        sys.exit('Use --existing for the read-only server inventory.')
