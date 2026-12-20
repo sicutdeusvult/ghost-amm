@@ -3,6 +3,7 @@ import errno
 import fcntl
 import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import unittest
@@ -55,6 +56,33 @@ class ManagedRestore(unittest.TestCase):
         for data in blobs:
             self.assertNotIn(b'start\t0\ttest', data)
             self.assertNotIn(self.pin.encode(), data)
+
+    def test_inherited_setgid_only_cleared_on_private_scratch(self):
+        with tempfile.TemporaryDirectory() as group:
+            parent = Path(group).resolve()
+            parent.chmod(0o2700)
+            before = self.disk.stat().st_mode
+            with patch.object(tempfile, 'gettempdir', return_value=str(parent)):
+                result = drill.exercise(self.fd, self.pin)
+            self.assertEqual(result['encrypted_files_verified'], 7)
+            self.assertTrue(result['quarantine_verified'])
+            self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o2700)
+            self.assertEqual(os.listdir(parent), [])
+            self.assertEqual(self.disk.stat().st_mode, before)
+
+    def test_unexpected_scratch_permissions_still_refused(self):
+        create = tempfile.TemporaryDirectory
+
+        def unexpected(*args, **kwargs):
+            folder = create(*args, **kwargs)
+            os.chmod(folder.name, 0o750)
+            return folder
+
+        with patch.object(tempfile, 'TemporaryDirectory', side_effect=unexpected), \
+                patch.object(os, 'fchmod') as change, \
+                self.assertRaisesRegex(drill.guard.Hold, 'unsafe_mode'):
+            drill.exercise(self.fd, self.pin)
+        change.assert_not_called()
 
     def test_requires_pin_and_held_disk(self):
         for invalid in [None, '0' * 64, 'x' * 64, 'ab' * 31]:
