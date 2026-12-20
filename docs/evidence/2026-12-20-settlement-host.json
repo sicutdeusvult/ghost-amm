@@ -1,0 +1,134 @@
+{
+  "chain": {
+    "finalized_slots": {
+      "api.mainnet-beta.solana.com": 483786517,
+      "solana-rpc.publicnode.com": 483786548
+    },
+    "ghost_sha256": "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee",
+    "observed": {
+      "activated": false,
+      "authority_rail": false,
+      "checked_at": 1797766479,
+      "error": null,
+      "healthy": true,
+      "paused": false,
+      "profile": "mainnet-482586541",
+      "providers": {
+        "api.mainnet-beta.solana.com": {
+          "block_time": 1797766473,
+          "head": 483786573,
+          "slot": 483786586
+        },
+        "solana-rpc.publicnode.com": {
+          "block_time": 1797766472,
+          "head": 483786572,
+          "slot": 483786584
+        }
+      },
+      "release": "BLOCKED",
+      "release_authorized": false,
+      "schema": 1,
+      "state": "pending"
+    },
+    "pool_sha256": "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4",
+    "profile": "mainnet-482586541",
+    "registration": "FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ",
+    "ring": {
+      "activated": false,
+      "authority_rail": false,
+      "paused": false
+    }
+  },
+  "independent_approval": false,
+  "original_worker": {
+    "original_v70_projects_verified": false,
+    "pinned_files_matched": 207,
+    "private_setup_verified": false,
+    "public_power_15": {
+      "blake2b_512_matches_historical_pin": true,
+      "bytes": 37831832,
+      "sha256": "3ef2ecc5b75d687048cf2d59195119b42fb07c5af639c5f283d84bfa69829e7f"
+    },
+    "source": "0944461f86e727a3647919d13a6946512548d1f8"
+  },
+  "release": "BLOCKED",
+  "render": {
+    "checkpoint_across_deployments": "plain synthetic files",
+    "commit": "70f0b5f7148b53c45f8a2347c05f325995ff1ad3",
+    "different_deployments": true,
+    "encrypted_recovery": "separate synthetic ledger, fresh key per startup, no durable encrypted backup",
+    "observed_startups_utc": [
+      "2026-12-20T11:32:54.234005628Z",
+      "2026-12-20T11:39:28.218457934Z"
+    ],
+    "same_results_on_both_startups": {
+      "checkpoint_files": 7,
+      "checkpoint_origin": "reopened",
+      "checkpoint_pinned": true,
+      "checkpoint_sha256": "742ca21b7c18340f4046f66076e0bfaf9b3439d8495145952d2b5ba04f089591",
+      "dedicated_guard": "rejected",
+      "disk_probe_passed": false,
+      "exclusive_lock": true,
+      "host": {
+        "distinct_devices": null,
+        "memlock": "limited",
+        "platform": "linux_x86_64",
+        "production_storage_qualified": false,
+        "proof_scratch": "missing",
+        "release": "BLOCKED",
+        "render_disk": {
+          "filesystem": "ext4",
+          "free_1gib": false,
+          "layout": "managed_subdirectory",
+          "owner": "group_or_world_writable",
+          "writable": true
+        },
+        "schema": 1,
+        "signer_identity": "missing",
+        "signer_journal": {
+          "filesystem": "unknown",
+          "free_1gib": null,
+          "layout": "missing",
+          "owner": "unknown",
+          "writable": null
+        },
+        "state": {
+          "filesystem": "unknown",
+          "free_1gib": null,
+          "layout": "missing",
+          "owner": "unknown",
+          "writable": null
+        },
+        "swap": "disabled",
+        "vault": {
+          "filesystem": "unknown",
+          "free_1gib": null,
+          "layout": "missing",
+          "owner": "unknown",
+          "writable": null
+        },
+        "worker_identity": "missing",
+        "worker_started": false
+      },
+      "layout": "managed_subdirectory",
+      "managed_io_passed": true,
+      "marker_origin": "reopened",
+      "marker_sha256": "1f42a314d4cc8e7e03d6d03bbc52a531cd765e866a797165755c4deb64e5ec4d",
+      "preflight": "managed_io_passed",
+      "production_storage_qualified": false,
+      "receipt_pinned": true,
+      "recovery": {
+        "changed_archive_rejected": true,
+        "encrypted_files_verified": 7,
+        "encrypted_restore_checked": true,
+        "quarantine_verified": true
+      },
+      "release": "BLOCKED",
+      "release_authorized": false,
+      "ring": "pending",
+      "worker_started": false
+    }
+  },
+  "schema": 1,
+  "summary": "Synthetic Render startup checks on a single managed disk. No settlement worker started."
+}

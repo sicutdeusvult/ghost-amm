@@ -2,6 +2,30 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Settlement host and release.** [Two Render deployments](evidence/2026-12-20-settlement-host.json)
+of [the recovery fix](https://github.com/sicutdeusvult/ghost-amm/pull/27)
+reopened the same seven-file checkpoint. At each startup the test worker
+encrypted a separate synthetic ledger, read the archive back from the
+managed disk, rejected a changed receipt and recovered all seven files
+into quarantine. Each run used a fresh temporary key. Only the plain test
+checkpoint and marker persisted between deployments.
+
+The worker reported one managed ext4 subdirectory. The three dedicated
+mounts, separate worker and signer accounts and private proof scratch
+directory were absent. This service can monitor the ring and test recovery.
+It cannot run the settlement service.
+
+[PR #28](https://github.com/sicutdeusvult/ghost-amm/pull/28) adds an
+[original workspace check](RELEASE_INPUTS.md#check-the-original-workspace-in-one-command)
+and [offline service preparation](../ops/settlement/runtime/README.md#prepare-the-systemd-files).
+The historical manifest matched all 207 archived files. The public
+phase-one file matched the recorded digest. The new service preparation
+tests used disposable signatures and verified the worker, signer and
+one-time initializer units. The [fourth public rehearsal](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50619549580/job/156193836809)
+matched all 23 V70 summary fields with six settlement proofs, 25 finalized
+transactions and no repeat submissions across two restarts. It used the
+public test setup. No production authorization was issued.
+
 **Hosted proving from Rust.** The [Rust client](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50616058525/job/156183016138)
 obtained and verified all four [synthetic v1 proofs](evidence/2026-12-20-rust-v1.json)
 through the live PrivacyCash relay. Each permit and upload returned HTTP 200.
@@ -22,7 +46,8 @@ of the following.
 - On the original build machine, locate `launchpad-v70.*` and
   `tokens-stay-v62a.*` under the original `ghost-amm-atomic-cpi.*`
   workspace, along with `~/ghost-values.txt` and the public phase-one file.
-  Run the [release inventory](RELEASE_INPUTS.md) and replay the original
+  The local file `launchpad-v70.*/evidence/paths.txt` records their original
+  locations. Run the [release inventory](RELEASE_INPUTS.md) and replay the original
   [V70 build](../ops/settlement/CANDIDATE.md). Keep these files private.
 - Qualify a Linux host with separate devices for trade records, encrypted
   backups and the fee signer's journal. Exercise signing, indexing, recovery
@@ -30,7 +55,7 @@ of the following.
 - Obtain the [independent review](SETTLEMENT_REVIEW.md) and separate owner
   authorization for the actual release and limits.
 - [Pool governance](GOVERNANCE.md) controls mainnet ring activation. Both
-  finalized views still reported it pending at slot 483,775,384.
+  finalized views still reported it pending at slots 483,786,586 and 483,786,584.
 
 **Settlement with public test keys.** [PR #23](https://github.com/sicutdeusvult/ghost-amm/pull/23)
 completed a buy, sell, fee claims, withdrawals and an expired-deposit
