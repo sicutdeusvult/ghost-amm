@@ -59,6 +59,11 @@ def verify(raw, report, keys, signatures):
     require(len(keys) == len(signatures) == 2 and keys[0] != keys[1], 'independent_keys')
     for key, signature in zip(keys, signatures):
         Ed25519PublicKey.from_public_bytes(key).verify(signature, DOMAIN + raw)
+    return parse_release(raw, report)
+
+
+def parse_release(raw, report):
+    """Validate the plan and evidence binding only. Never authorize from this result."""
     plan = json.loads(raw.decode('ascii'), object_pairs_hook=snapshot.unique, parse_constant=observer._invalid)
     require(type(plan) is dict and plan.keys() == FIELDS and type(plan['schema']) is int
             and plan['schema'] == 1 and plan['program'] == admission._PROGRAM

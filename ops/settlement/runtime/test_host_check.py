@@ -107,6 +107,40 @@ class Host(unittest.TestCase):
 
 
 class Metadata(unittest.TestCase):
+    def test_existing_server_projection(self):
+        private = 'private-disk-and-operator'
+        row = dict(name=private, type='disk', size=2 << 30, ro=False, rm=False, mountpoints=[None])
+        variants = [{}, dict(type='loop'), dict(ro=True), dict(children=[{'name': private}]),
+                    dict(rm=True), dict(mountpoints=['/' + private]), dict(size=1 << 30)]
+        rows = [dict(row, **change, **{'maj:min': f'8:{i}'}) for i, change in enumerate(variants)]
+        result = SimpleNamespace(stdout=json.dumps({'blockdevices': rows}).encode())
+        base = dict(render_disk={}, release='BLOCKED', production_storage_qualified=False,
+                    worker_started=False)
+        with patch.object(host, 'inspect', return_value=base), \
+                patch.object(host.subprocess, 'run', return_value=result) as run, \
+                patch.object(os, 'uname', return_value=SimpleNamespace(release='6.8.1-WSL2-'+private)), \
+                patch.object(Path, 'read_text', return_value='MemTotal: 1048576 kB'):
+            data = host.existing()
+        self.assertEqual(data['block_devices'], dict(fixed_disks=5, unmounted_whole_over_1gib=1))
+        self.assertTrue(data['kernel_6_8_or_later'] and data['wsl'])
+        self.assertEqual(data['memory_mib'], 1024)
+        self.assertFalse(data['release_authorized'] or data['signer_started'] or data['worker_started'])
+        self.assertFalse(data['production_storage_qualified'])
+        self.assertNotIn(private, json.dumps(data))
+        self.assertNotIn('render_disk', data)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][0], '/usr/bin/lsblk')
+        self.assertNotIn('SERIAL', str(run.call_args))
+
+    def test_disk_inventory_unknown_when_unavailable_or_ambiguous(self):
+        row = {'type':'disk', 'maj:min':'8:1', 'ro':True, 'rm':False}
+        for raw in (b'{', b'{}', b'{"blockdevices":[null]}',
+                    json.dumps({'blockdevices':[row, row]}).encode()):
+            with patch.object(host.subprocess, 'run', return_value=SimpleNamespace(stdout=raw)):
+                self.assertIsNone(host._disk_counts())
+        with patch.object(host.subprocess, 'run', side_effect=host.subprocess.TimeoutExpired('lsblk', 10)):
+            self.assertIsNone(host._disk_counts())
+
     def test_match_exact_open_mount(self):
         rows = (b'1 1 4:3 / / rw - ext4 /dev/other rw\n'
                 rb'2 1 4:4 /private /sub\040path rw,nodev - xfs /dev/state rw' + b'\n')

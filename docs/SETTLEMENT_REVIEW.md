@@ -9,6 +9,23 @@ for synthetic use. This document records engineering checks and the work
 for an independent reviewer. Keep the service disconnected from public
 order entry.
 
+## Obtain the decision
+
+Use the [read-only inventory](../ops/settlement/runtime/HOST_CHECK.md)
+on the proposed Linux server. Record its volume identities privately,
+then verify the actual release files, recovery drills and limits on that host.
+Review the [release criteria](AUDIT_SCOPE.md#release-decision), including
+setup provenance and upgrade authority. Record unresolved items and
+retest decisions explicitly. A test pass or scan status alone supplies
+neither of the two signatures.
+
+The [offline checker](../ops/settlement/runtime/README.md#check-the-review-package-offline)
+checks the exact release bytes against the review record, independently
+measured artifact hashes and expiry. After the independent reviewer and
+owner decide, it can also verify both detached signatures against their
+separately trusted public keys. Keep the actual release, report, identities
+and signatures outside the public repository.
+
 ## Candidate and scope
 
 - The [20 December operator replay](evidence/2026-12-20-v70-replay.json)

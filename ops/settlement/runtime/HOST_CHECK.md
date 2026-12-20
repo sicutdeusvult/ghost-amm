@@ -1,5 +1,30 @@
 # Read-only settlement host diagnostics
 
+## First look at an existing Linux server
+
+Run the standalone script from a verified checkout in the administrative
+shell on the intended machine. No sudo, Python packages, wallet or SSH key
+file is needed.
+
+```sh
+/usr/bin/python3 -I -S -B ops/settlement/runtime/host_check.py --existing
+```
+
+Only the line beginning with `GHOST_HOST` is intended for sharing. It
+reports Linux architecture, kernel and Python compatibility, WSL and systemd
+indicators, the CPU affinity count, visible RAM and the mount and account
+metadata below. These describe the current namespace. Memory available to
+the service may be lower.
+
+The optional `lsblk` query counts fixed disks and unmounted whole disks
+larger than 1 GiB with no visible children. It omits names, serials, mount
+paths and UUIDs. An unavailable or ambiguous inventory returns `null`.
+Unmounted disks can contain important data. Never choose a device to
+format or repurpose based on these counts. Check the actual inventory
+privately with the administrator.
+
+## Service context
+
 Run this as the account and in the service context that would run the
 [supervised worker](README.md). No credentials or ring activation are required.
 

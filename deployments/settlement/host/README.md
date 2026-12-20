@@ -1,11 +1,61 @@
-# Fresh settlement host on AWS
+# Settlement host
+
+## Existing Linux server
+
+Start with the unprivileged [read-only inventory](../../../ops/settlement/runtime/HOST_CHECK.md).
+It does not select disks. The following administrative check is only for
+first use on a dedicated Linux x86-64 server with kernel 6.8 or newer,
+Python 3.10+, util-linux and swap disabled. Keep all writers stopped.
+Verify the checkout independently and install it under `/opt/ghost-amm`
+with root-owned files and directories protected from other writers.
+The worker must be able to read the storage scripts.
+
+Use three **already mounted**, distinct, encrypted data volumes with
+read-write ext4 or XFS filesystems. Verify encryption, isolation, persistent
+mounts and capacity separately. The [helper](existing.py) checks whole
+filesystem mounts and distinct device numbers. Separate partitions can
+share one physical disk. The administrator must confirm the backing storage.
+
+| Mount | Service account | First-use requirement |
+| --- | --- | --- |
+| `/srv/ghost-state` | `ghost` | Empty, at least 1 GiB available |
+| `/srv/ghost-vault` | `ghost` | Empty, at least 1 GiB available |
+| `/var/lib/ghost-fee-signer` | `ghost-signer` | Empty, space and inodes available |
+
+Use distinct non-root service accounts. Each mount root and any empty
+`lost+found` directory must belong to its service account with mode 0700.
+The worker also needs a private 0700 directory on tmpfs at `/run/ghost-proof`.
+For a previously initialized host, use the [recovery procedure](../../../ops/settlement/backup/README.md).
+Never clear a volume to make the check pass.
+
+In a private root shell set the three lowercase, hyphenated filesystem UUIDs
+from the independently confirmed volume inventory. The check compares each
+mounted device with its `/dev/disk/by-uuid` entry and a direct read-only
+`blkid` probe. Run without the write option first.
+
+```sh
+/usr/bin/python3 -I -S -B /opt/ghost-amm/deployments/settlement/host/existing.py \
+  --state-uuid "$STATE_UUID" --vault-uuid "$VAULT_UUID" --signer-uuid "$SIGNER_UUID"
+```
+
+`pair_checked` means the blank layout passed without initialization.
+Only after authorizing first use, repeat that command with `--prepare`.
+The worker account creates the two private layouts. The signer journal
+stays empty. On refusal stop and inspect the mounts privately. A failure
+during preparation may leave partial state. The helper never formats a
+disk, changes ownership, installs credentials or starts services.
+`pair_prepared` still leaves storage unqualified and the release blocked.
+Complete [host testing and independent review](../../../docs/SETTLEMENT_REVIEW.md)
+on the actual deployment.
+
+## Fresh settlement host on AWS
 
 [build.py](build.py) emits a standalone CloudFormation template for a single-purpose
 Ubuntu 24.04 x86-64 VM on standard EC2 tenancy. The candidate runs no worker or
 signer and contains no credentials. It leaves settlement blocked. The template
 has no dependency on the Render staging service.
 
-## Resource and cost decisions
+### Resource and cost decisions
 
 Choose an AWS account, region, existing VPC, private subnet, its availability
 zone, instance type and volume size. The subnet needs DNS and outbound HTTPS
@@ -31,7 +81,7 @@ workload measurement. All disks share an availability zone and host. Keep a
 separate protected off-host copy, independent receipt inventory and checkpoint
 authority for recovery.
 
-## Offline build
+### Offline build
 
 Run from the root of a trusted checkout. The tests use simulated devices and
 the builder verifies the five embedded kit files against the review manifest.
@@ -47,7 +97,7 @@ cfn-lint -t ghost-host.json
 The last command uses the optional local CloudFormation linter. Neither passing
 tests nor linting establishes that the AWS account can create the resources.
 
-## Approved fresh deployment only
+### Approved fresh deployment only
 
 The following command creates billable resources. Set all variables to the
 approved inventory, including a new stack name. Use an AWS principal allowed

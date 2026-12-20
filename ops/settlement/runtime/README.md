@@ -150,6 +150,46 @@ The backup scope uses the [same digest](../backup/README.md) of release,
 genesis and market. New fills leave at least 65 slots after order expiry.
 A separate plan must cover every refund beyond the pilot or after a halt.
 
+## Check the review package offline
+
+Start with the [independent review scope](../../../docs/SETTLEMENT_REVIEW.md).
+The reviewer checks the actual release, including the host tests and the
+remediation evidence. On the controlled release host, independently measure
+the seven artifacts with `artifacts.py --print-pins /opt/ghost`. Compare the
+measurements to the reviewed artifacts. Keep the resulting JSON, exact
+release and report in separate private files. Use absolute Linux paths to
+regular files without links. Never take the measurements or trusted public
+keys from the candidate's own assertions.
+
+Before signing, each party can check the proposed documents and measurements.
+Use Linux with Python 3.10+ and the distribution's python3-cryptography.
+
+```sh
+check=ops/settlement/runtime/review_release.py
+/usr/bin/python3 -I -B "$check" inspect --release "$RELEASE" --report "$REVIEW" --pins "$MEASURED"
+```
+
+Review the identities, market, custody, limits, expiry and recovery
+obligations. Compare all three digests between parties independently.
+The payload digest covers the domain prefix, zero byte and exact JSON
+bytes. The signatures cover those bytes directly. A change to whitespace
+or a trailing newline changes the payload. Keep both private keys outside
+the tools and release host. After the reviewer and owner sign externally,
+verify their detached signatures using independently authenticated role keys.
+
+```sh
+/usr/bin/python3 -I -B "$check" verify --release "$RELEASE" --report "$REVIEW" --pins "$MEASURED" \
+  --reviewer-pub "$REVIEWER_PUB" --owner-pub "$OWNER_PUB" \
+  --reviewer-sig "$REVIEWER_SIG" --owner-sig "$OWNER_SIG"
+```
+
+Exit 0 means the selected checks passed. Only `verify` can report
+`signatures_verified=true`. The [checker](review_release.py) reads local
+files and emits digests or a failure stage. It never writes an approval,
+tests the host, authenticates the reviewers' independence or starts a service.
+Both modes report `release=BLOCKED`. The supervisor still checks signatures
+and deployment prerequisites at startup.
+
 ## Prepare the systemd files
 
 On the intended Linux host, install the pinned checkout, release, accounts

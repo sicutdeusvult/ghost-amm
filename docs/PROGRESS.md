@@ -34,6 +34,14 @@ mounts, separate worker and signer accounts and private proof scratch
 directory were absent. This service can monitor the ring and test recovery.
 It cannot run the settlement service.
 
+An [existing Linux server](../deployments/settlement/host/README.md#existing-linux-server)
+can now be inventoried without privileges. The administrator can then check
+three blank mounts against the expected filesystem UUIDs. The
+[offline release check](../ops/settlement/runtime/README.md#check-the-review-package-offline)
+can compare the proposed release with its report and seven measurements
+before verifying both detached signatures. Actual host qualification and
+independent approval remain open.
+
 [PR #28](https://github.com/sicutdeusvult/ghost-amm/pull/28) adds an
 [original workspace check](RELEASE_INPUTS.md#check-the-original-workspace-in-one-command)
 and [offline service preparation](../ops/settlement/runtime/README.md#prepare-the-systemd-files).
