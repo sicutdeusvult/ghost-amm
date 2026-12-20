@@ -1,0 +1,44 @@
+name: Check four synthetic Rust Helius v1 routes once
+on:
+  push:
+    branches: [codex/verify-ghost-helius-v1-f3e9f6a]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'sicutdeusvult/ghost-amm' && github.run_attempt == 1 && github.event.created == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_STRIP: 'debuginfo'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f3e9f6adbe5da9ff4c0441605a4d6621c14f489e
+          persist-credentials: false
+      - name: Fetch pinned tools and public inputs
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c docs/review.sha256
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          cargo fetch --locked --manifest-path engine/host/Cargo.toml
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/go.tgz" https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+          echo "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40  $RUNNER_TEMP/go.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/go.tgz" -C "$RUNNER_TEMP"
+          /usr/bin/python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+      - name: Test only the four fixed synthetic statements through the existing relay
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I -B - <<'PY'
+          import json,urllib.request,ipaddress
+          def source():
+              with urllib.request.urlopen("https://privacycash.fun/api/ip",timeout=10) as r:
+                  return ipaddress.ip_address(json.load(r)["ip"])
+          if source() != source():
+              raise SystemExit("Unstable runner address, stopped before submitting")
+          PY
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"
+          bash ops/settlement/interop/proofs/check.sh "$RUNNER_TEMP/spr/keys" --rust-hosted-v1
