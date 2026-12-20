@@ -4,6 +4,54 @@ This [read-only inventory](../tools/check_release_inputs.py) checks the operator
 
 Use a trusted checkout, Python 3.10+, Node 22.13+ and the locked launchpad dependencies (`npm ci --prefix launchpad --ignore-scripts`). Use a private, isolated host with the operator files mounted read-only outside the checkout. Supply absolute paths to ordinary files and directories without symlinks. No wallet, service master, setup randomness or RPC credentials are needed. Never publish the operator workspace.
 
+## Check the original workspace in one command
+
+On the original Linux or WSL machine, run this from the reviewed checkout.
+
+```bash
+python3 -I -B tools/check_release_workspace.py "$HOME"
+```
+
+The [workspace helper](../tools/check_release_workspace.py) looks for one
+`ghost-amm-atomic-cpi.*` directory directly under the selected home and one
+`launchpad-v70.*` directory directly inside it. It reads the public
+`ghost-values.txt` and `powersOfTau28_hez_final_15.ptau` from that home.
+If the phase-one file is elsewhere, append `--ptau "$POWER15"` with its
+absolute path. The helper never searches other folders for a build or follows
+paths in a candidate's `evidence/paths.txt`.
+
+To locate the originals on the build machine, inspect that six-line file
+locally. The [V70 script](../gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh)
+records the workspace, V62A project, site checkout, public phase-one file,
+setup directory and public values file in that order. Keep the file and
+those directories off GitHub. The worker download contains executables
+and cannot replace the original proving projects.
+
+The [public power-15 file](https://circom.info/powersOfTau28_hez_final_15.ptau)
+can be recovered separately. On 20 December 2026 its 37,831,832 bytes
+matched the [pinned BLAKE2b-512 digest](../tools/settlement_inputs.py).
+The inventory requires the same digest and the matching operator record
+in `keys/phase1.txt`. A copy of the public file alone cannot verify a setup.
+
+The [two public circuit digests](../deployments/mainnet/circuit.sha256)
+match the [first isolated build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50381284681/job/155434413627),
+the [repeat build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50384379602/job/155445416995)
+and the [public rehearsal](../ops/settlement/seeded/xark/stage.py).
+This supplies the circuit reference for the nine existing checks without
+requiring a V62A folder. The original V70 proving projects and deployment
+verifiers still have to match. Keep V62A for the separate
+[worker rehearsal](../ops/settlement/CANDIDATE.md).
+
+`workspace_status=selected` means the helper found a unique build. Check
+`inventory_ok` and `failed_or_unchecked` for the actual result. A missing,
+ambiguous or linked build, an unreadable workspace or a changed circuit
+record leaves all nine checks unrun and exits **2**. The report omits
+operator paths. Use the explicit command below for a different layout or
+multiple builds. With a trusted checkout you can set
+`TRUSTED_CIRCUIT_RECORD="$PWD/deployments/mainnet/circuit.sha256"`.
+
+## Check explicit inputs
+
 ```bash
 python3 -B tools/test_release_inputs.py
 python3 -B tools/check_release_inputs.py

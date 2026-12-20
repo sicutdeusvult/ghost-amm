@@ -120,6 +120,31 @@ The backup scope uses the [same digest](../backup/README.md) of release,
 genesis and market. New fills leave at least 65 slots after order expiry.
 A separate plan must cover every refund beyond the pilot or after a halt.
 
+## Prepare the systemd files
+
+On the intended Linux host, install the pinned checkout, release, accounts
+and signed configuration described above. From the trusted checkout run
+
+```sh
+sudo /usr/bin/python3 -I -B /opt/ghost-amm/ops/settlement/runtime/prepare_units.py
+```
+
+[Preparation](prepare_units.py) verifies both signatures, report digest,
+expiry, stop flag, separate service UIDs, seven release pins and reviewed
+unit templates. It stages a private `/root/ghost-units-<release SHA-256>`
+directory and refuses to replace an existing package. No network request,
+credential read, journal creation, installation or service start occurs.
+The full SDK inventory still runs as the worker during its preflight.
+
+Review the [five policy values](../custody/README.md#host-configuration)
+and all three units. Reconfirm the release digest and host UIDs before
+installation. After approval, the root-owned `fee-signer.env` belongs under
+`/etc/ghost` with mode 0400. The three root-owned service units belong under
+`/etc/systemd/system` with mode 0644. The signer initializer is a separate
+one-shot service for a fresh journal only. Follow the
+[signer lifecycle](../custody/README.md#service-lifecycle) and preserve
+existing journals. Package creation leaves settlement blocked.
+
 ## Operations and outstanding evidence
 
 Run `supervisor.py check` as the worker under the same protected environment.

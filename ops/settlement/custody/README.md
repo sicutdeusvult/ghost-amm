@@ -33,8 +33,10 @@ exclusive to their services. Install the independently approved binaries
 under `/opt/ghost/bin`. Restrict changes to root. The signer has no network
 access beyond Unix sockets.
 
-Supply `/etc/ghost/fee-signer.env` as a root-owned policy file. Use one
-`NAME=value` per line. Include only these five values.
+After both release signatures are available, [prepare the service files](../runtime/README.md#prepare-the-systemd-files)
+on the intended host. The generated `fee-signer.env` contains only the five
+values below. Review them against the host accounts and the signed release.
+Its installation path is `/etc/ghost/fee-signer.env`, owned by root with mode 0400.
 
 | Setting | Source |
 | --- | --- |
@@ -59,14 +61,14 @@ environment, release tree, journals, worker snapshots or command lines.
 
 ## Service lifecycle
 
-Install `ghost-fee-signer.service` under `/etc/systemd/system`. Retain
-`RequiresMountsFor` and `AssertPathIsMountPoint` for the retained volume.
-The unit has no automatic startup or restart. After release approval and
-mount verification, initialize **once per fresh authorization** with the
-same unit settings and `ExecStart=/opt/ghost/bin/ghost-fee-signer --initialize`
-in a one-shot copy. Omit both `ExecStartPost` and `ExecStopPost` in that copy.
-Initialization creates and syncs `ledger.v1` exclusively, without reading
-a seed. Never initialize on a missing or restored journal.
+The [package](../runtime/prepare_units.py) includes the regular signer and a
+separate `ghost-fee-signer-init.service`. Both require the signer mount.
+Neither restarts automatically. The one-shot initializer uses the same
+restrictions, passes `--initialize` and omits the socket hooks. After release
+approval and mount verification, use it **once per fresh authorization**
+only on a freshly provisioned, empty journal volume. It creates and syncs
+`ledger.v1` exclusively, without reading a seed. Never initialize to replace
+a missing or restored journal.
 
 Start the normal `--serve` unit before the supervised worker. On each
 authenticated connection the signer supplies its policy digest. The worker
