@@ -1,4 +1,77 @@
-# Checking the hosted prover before any proof request
+# Helius hosted proof delivery
+
+**20 December 2026. All four Ghost routes worked on v1. The v2 prover explicitly
+declined all four.** The [operator report](evidence/2026-12-20-helius.json)
+records one encrypted request per route on each wire through the existing
+[PrivacyCash relay](https://privacycash.fun/ghost-amm). Production uses
+`@heliuslabs/spr` 0.9.0-alpha. Keep the 0.10.0-alpha upgrade separate.
+
+| POST path below `/api/helius/v1/spr` | SDK 0.9 · v1 | SDK 0.10 · v2 |
+| --- | --- | --- |
+| `/prove/transfer_ring_1_2` | 200 · verified | 404 · `proving_key_not_served` |
+| `/prove/transfer_ring_2_4` | 200 · verified | 404 · `proving_key_not_served` |
+| `/prove/transfer_ring_3_4` | 200 · verified | 404 · `proving_key_not_served` |
+| `/prove/transfer_eddsa_ring_1_2` | 200 · verified | 404 · `proving_key_not_served` |
+
+Both sessions verified the signed mainnet policy and a fresh AWS Nitro
+challenge. The SDK authenticated and decrypted each response, including
+the four v2 refusals. Each request had a separate permit bound to its route
+and ciphertext. The path prefix stays the same on both wires. The signed
+policy determines which wire the SDK uses.
+
+The [local verifier](HOSTED_PROOFS.md) checked all four v1 responses against
+the pinned public inputs and proving key files. All four proofs failed on
+their alternate statements as expected. The three known [reader warnings](GNARK.md)
+persist. Two finalized RPC reads confirmed the program and four embedded
+key digests for `mainnet-482586541` at slots 483722525 and 483722523.
+Ring activation remained pending. The test used synthetic notes only.
+It sent no wallet data or transactions and made no change to admission.
+
+## Replay the four v1 results
+
+With the [public SPR files](SPR_RESTORE.md), Go 1.27.3, Python 3.10+ and Git,
+run from the repository root. This builds pinned upstream code and reruns the
+proof checks without contacting a hosted prover.
+
+```bash
+bash ops/settlement/interop/proofs/check.sh "$SPR_DIR/keys" \
+  --responses docs/evidence/2026-12-20-helius-v1
+```
+
+[CI](../.github/workflows/settlement-readiness.yml) compares the full receipt,
+including the canonical proof hashes, with the recorded result. The public
+[proofs](evidence/2026-12-20-helius-v1) prove the synthetic statements. The
+operator's original session provides the delivery observation. Replaying a
+saved proof alone cannot authenticate its origin or date. The offline receipt
+therefore keeps `provenance_verified` and `hosted_compatibility_verified` false.
+
+## Repeat the live probe only when needed
+
+Each live run can spend [Helius credits](https://www.helius.dev/docs/billing/credits#solana-privacy-rings-api-credits).
+The [driver](../tools/prove_routes.py) installs one locked SDK with Node 24
+and npm. The [collector](../ops/settlement/interop/proofs/hosted.mjs) accepts
+only the four exact generated request hashes and the previously recorded
+enclave image for that SDK. It requires the SDK key pins to match the pool.
+A missing catalog entry allows a synthetic route check. A conflicting key
+or image stops the run before dispatch.
+
+```bash
+bash ops/settlement/interop/proofs/check.sh "$SPR_DIR/keys" --hosted-v1
+```
+
+Use `--hosted-v2` to test the upgrade separately. The command never switches
+wires or retries a dispatch. Exit 0 requires all four encrypted responses,
+four positive proof checks and four rejected alternatives. Exit 2 records
+incomplete delivery. Exit 1 indicates an incomplete check or verification
+failure. Check for prior dispatches before repeating a failed run.
+Neither CI nor the metadata observer submits proof jobs.
+
+The result applies to this relay, image, pool and test set at observation
+time. It does not certify future availability, identify the provider's
+reader build or authorize trading. Helius must serve the four keys on v2
+before the same check can pass there.
+
+## Earlier metadata checks
 
 On 19 December 2026 [both installed SDK versions](evidence/2026-12-19-hosted-routes.json) verified AWS Nitro attestation
 through the PrivacyCash relay. Each requested encrypted health information
@@ -15,7 +88,7 @@ programs and all four key hashes at finalized slots 483499577 and 483499576.
 Both providers reported activation pending. Both comparisons returned
 exit 2. No witness, proof job, wallet or transaction was submitted.
 
-## Reproduce an observation
+### Reproduce a metadata observation
 
 Use Python 3.10+ on Linux and Node 24. In a separate trusted SDK checkout,
 install the locked dependencies with `npm ci --ignore-scripts --no-audit --no-fund`.

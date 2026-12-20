@@ -1,0 +1,180 @@
+{
+  "chain": {
+    "activated": false,
+    "authority_rail": false,
+    "checked_at": 1797752636,
+    "error": null,
+    "healthy": true,
+    "paused": false,
+    "profile": "mainnet-482586541",
+    "providers": {
+      "api.mainnet-beta.solana.com": {
+        "block_time": 1797752633,
+        "head": 483722509,
+        "slot": 483722525
+      },
+      "solana-rpc.publicnode.com": {
+        "block_time": 1797752633,
+        "head": 483722508,
+        "slot": 483722523
+      }
+    },
+    "release": "BLOCKED",
+    "release_authorized": false,
+    "schema": 1,
+    "state": "pending"
+  },
+  "observations": [
+    {
+      "delivery": {
+        "attested": true,
+        "catalog_entries": 136,
+        "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+        "finished": 1797752618,
+        "matching_artifacts": [
+          "transfer_ring_1_2.key",
+          "transfer_ring_2_4.key",
+          "transfer_ring_3_4.key",
+          "transfer_eddsa_ring_1_2.key"
+        ],
+        "pcr0": "5d5b9e4c051c99c21c2553419850c36ea2c1889cc406fe5d92f264a2a89b3b65f9cc57df82c47db8d143db74df0cff98",
+        "release": "BLOCKED",
+        "routes": [
+          {
+            "dispatched": true,
+            "http": 200,
+            "outcome": "received",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_1_2",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "http": 200,
+            "outcome": "received",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_2_4",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "http": 200,
+            "outcome": "received",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_3_4",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "http": 200,
+            "outcome": "received",
+            "permit_http": 200,
+            "route": "/prove/transfer_eddsa_ring_1_2",
+            "wire_header": true
+          }
+        ],
+        "sdk": "0.9.0-alpha",
+        "started": 1797752602,
+        "synthetic": true,
+        "wire": "v1"
+      },
+      "release": "BLOCKED",
+      "release_authorized": false,
+      "schema": 1,
+      "synthetic_delivery_verified": true,
+      "verification": {
+        "alternate_statements_rejected": 4,
+        "canonical_proof_sha256": {
+          "transfer_eddsa_ring_1_2.key": "6d2151b7dc52fd3cb089c0658319356b4a8de61ad84722523205ba0fe8d194da",
+          "transfer_ring_1_2.key": "10115f243e107cf12bf6469b0626d16eff42859bcc2b7df5c867f0906528dc00",
+          "transfer_ring_2_4.key": "86ef4133f9f781484d59c52d89066b0740ed525e6ef10bc06d7b93bb0a3fac2b",
+          "transfer_ring_3_4.key": "98c836f44cfd5c5545c0f17004eda95b66da9d8c0d58c97a90df8c7e0f19825f"
+        },
+        "evidence": "supplied",
+        "hosted_compatibility_verified": false,
+        "key_sha256": {
+          "transfer_eddsa_ring_1_2.key": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+          "transfer_ring_1_2.key": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+          "transfer_ring_2_4.key": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+          "transfer_ring_3_4.key": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd"
+        },
+        "proofs_verified": 4,
+        "provenance_verified": false,
+        "public_statement_sha256": {
+          "transfer_eddsa_ring_1_2.key": "4a48c0be92a8c258ffaa2585428b0d029c55917a4b55cf7e1a39ab0bedd5f7d7",
+          "transfer_ring_1_2.key": "641415c34e2438ee60e89e979792eb64bb692cde1249b48b1b2e8e6bff62e7c3",
+          "transfer_ring_2_4.key": "4b25bd3ceb5edb7abed5f6639695ac2a1f8427f6e9a33c90289c8488ae95a181",
+          "transfer_ring_3_4.key": "b1394c0435683bbd695af41ac368b8f0a0e0573432c902762f910d15c338609f"
+        },
+        "release": "BLOCKED",
+        "release_authorized": false,
+        "schema": 1,
+        "synthetic": true,
+        "validator_executed": false,
+        "version_warnings": 3
+      }
+    },
+    {
+      "delivery": {
+        "attested": true,
+        "catalog_entries": 41,
+        "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+        "finished": 1797752637,
+        "matching_artifacts": [],
+        "pcr0": "49ff983826e530f84e32e3388d9ff8edd87651456f652f404f11117e0f142fadf03da6e03dd182a678c4f4a5b625d47a",
+        "release": "BLOCKED",
+        "routes": [
+          {
+            "dispatched": true,
+            "encrypted_status": 404,
+            "http": 404,
+            "outcome": "proving_key_not_served",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_1_2",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "encrypted_status": 404,
+            "http": 404,
+            "outcome": "proving_key_not_served",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_2_4",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "encrypted_status": 404,
+            "http": 404,
+            "outcome": "proving_key_not_served",
+            "permit_http": 200,
+            "route": "/prove/transfer_ring_3_4",
+            "wire_header": true
+          },
+          {
+            "dispatched": true,
+            "encrypted_status": 404,
+            "http": 404,
+            "outcome": "proving_key_not_served",
+            "permit_http": 200,
+            "route": "/prove/transfer_eddsa_ring_1_2",
+            "wire_header": true
+          }
+        ],
+        "sdk": "0.10.0-alpha",
+        "started": 1797752633,
+        "synthetic": true,
+        "wire": "v2"
+      },
+      "release": "BLOCKED",
+      "release_authorized": false,
+      "schema": 1,
+      "synthetic_delivery_verified": false,
+      "verification": null
+    }
+  ],
+  "release": "BLOCKED",
+  "release_authorized": false,
+  "schema": 1,
+  "source": "Operator observation via the PrivacyCash relay, using only the deterministic public test requests."
+}

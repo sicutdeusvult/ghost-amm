@@ -54,7 +54,9 @@ GHOST is a ring of a pool it did not write. It relies on the pool's program, on 
 the pool's rules for rings. The pool's governance activates a ring and can switch one off.
 
 A proof of the pool is made by the pool's prover. Whoever makes that proof is handed everything about the notes
-it spends and makes. In every run here the prover was on the same machine as what asked it.
+it spends and makes. The local rehearsals used a prover on the same machine.
+The [hosted test](HOSTED_ROUTES.md) sent only deterministic synthetic inputs
+to the attested prover. No real order or wallet witness was sent.
 
 ### The platform, which runs the service
 

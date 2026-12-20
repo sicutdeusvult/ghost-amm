@@ -1,5 +1,9 @@
 # Verify four synthetic SPR proof responses
 
+The [20 December hosted test](HOSTED_ROUTES.md) includes four replayable
+v1 responses and the encrypted v2 refusal results. The steps below describe
+the offline verifier used for those responses.
+
 Use this check when a provider or reviewer returns synthetic results for
 Ghost AMM. It answers whether each proof verifies against the expected
 public inputs and the verifier in the exact pinned key. It cannot tell
