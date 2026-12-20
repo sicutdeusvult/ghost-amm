@@ -65,14 +65,25 @@ def as_user(name, *args):
                    extra_groups=(), env={})
 
 
-def dispatch(*args, **kwargs):
-    # The initramfs has no PAM database or systemd manager. Drop all groups
-    # and privileges before running the production initializer.
+def dispatch(*args, plan=None, **kwargs):
+    # This initramfs has no PAM database. Check the real bootstrap command
+    # and run its read-only equivalent under the worker UID before preparing
+    # the same two filesystems through the existing-host entry point.
     if args[0] == '/usr/sbin/runuser':
-        require(args[:7] == ('/usr/sbin/runuser', '-u', 'ghost', '--', '/usr/bin/python3', '-I', '-B')
-                and not kwargs, 'unexpected_initialization')
+        require(plan and not kwargs, 'unexpected_initialization')
+        expected = ['/usr/sbin/runuser', '-u', 'ghost', '--', '/usr/bin/python3', '-I', '-B',
+                    '/opt/ghost-bootstrap/prepare_storage.py', 'pair', '--prepare',
+                    '--min-free-bytes', '1073741824']
+        for flag, disk in zip(('--source', '--target'), plan[:2], strict=True):
+            expected.extend([flag, disk['mount'], flag + '-device', disk['device'],
+                             flag + '-id', disk['uuid'].replace('-', '')])
+        require(args == tuple(expected), 'pair_arguments')
         stage('prepare')
-        return as_user('ghost', *args[7:])
+        dry = as_user('ghost', *(arg for arg in args[7:] if arg != '--prepare'))
+        require(json.loads(dry)['result'] == 'pair_checked', 'pair_check')
+        result = existing_mounts(plan)
+        require(result.pop('signer_started') is False, 'unexpected_signer')
+        return json.dumps(result)
     if args == ('/usr/bin/systemctl', 'daemon-reload'):
         return ''
     require(args[0] in ('/usr/sbin/useradd', '/usr/bin/lsblk', '/usr/sbin/mkfs.ext4',
@@ -152,9 +163,59 @@ print(hashlib.sha256(data).hexdigest())
     return h.hexdigest()
 
 
+def existing_mounts(plan):
+    # This initramfs has devtmpfs but no udev daemon. Recreate only the UUID
+    # links for the three synthetic disks. The helper also probes each node.
+    stage('existing_mounts')
+    links = Path('/dev/disk/by-uuid')
+    links.mkdir(parents=True)
+    for disk in plan:
+        require(identifier(disk) == disk['uuid'], 'guest_uuid')
+        (links / disk['uuid']).symlink_to('../../' + Path(disk['device']).name)
+    proof = Path('/run/ghost-proof')
+    proof.mkdir(mode=0o700)
+    account = pwd.getpwnam('ghost')
+    os.chown(proof, account.pw_uid, account.pw_gid)
+
+    # Exercise the same metadata-only inventory a non-root operator uses.
+    line = as_user('ghost', '/opt/ghost-amm/ops/settlement/runtime/host_check.py', '--existing')
+    prefix, data = line.strip().split(' ', 1)
+    facts = json.loads(data)
+    require(prefix == 'GHOST_HOST' and facts['release'] == 'BLOCKED'
+            and facts['distinct_devices'] is True and facts['proof_scratch'] == 'private_tmpfs'
+            and facts['block_devices']['fixed_disks'] >= 3, 'host_inventory')
+
+    def invoke(order, write, expected):
+        argv = ['/usr/bin/python3', '-I', '-B', '-S',
+                '/opt/ghost-amm/deployments/settlement/host/existing.py']
+        for role, d in zip(('state', 'vault', 'signer'), order, strict=True):
+            argv += ['--' + role + '-uuid', d['uuid']]
+        if write:
+            argv.append('--prepare')
+        call = subprocess.run(argv, env={}, capture_output=True, timeout=90)
+        row = json.loads(call.stdout)
+        require(call.returncode == (2 if expected == 'refused' else 0)
+                and not call.stderr and row['result'] == expected and row['release'] == 'BLOCKED'
+                and not any(row[k] for k in ('worker_started', 'signer_started',
+                                             'release_authorized', 'production_storage_qualified')),
+                'existing_' + expected)
+        return row
+
+    invoke([plan[1], plan[0], plan[2]], True, 'refused')
+    invoke(plan, False, 'pair_checked')
+    require(all(set(os.listdir(d['mount'])) == {'lost+found'} for d in plan), 'read_only')
+    row = invoke(plan, True, 'pair_prepared')
+    invoke(plan, True, 'refused')
+    return row
+
+
 def first_boot(plan):
     stage('setup')
-    b.setup(plan)
+    b.run = lambda *args, **kwargs: dispatch(*args, plan=plan, **kwargs)
+    try:
+        b.setup(plan)
+    finally:
+        b.run = dispatch
     report = json.loads(Path('/root/ghost-inventory.json').read_text())
     require(report['volumes'] == plan and report['preparation']['result'] == 'pair_prepared'
             and report['preparation']['release'] == 'BLOCKED', 'inventory_record')

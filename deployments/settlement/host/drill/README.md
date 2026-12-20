@@ -24,7 +24,13 @@ test harness includes [fee_client.rs](fee_client.rs).
 The first guest calls the real [bootstrap](../bootstrap.py) setup function.
 It scans all three devices, creates the worker and signer accounts, formats
 and mounts ext4, prepares the worker and vault pair, checks the fstab entries
-and creates the protected runtime directories. Each worker volume must pass
+and creates the protected runtime directories. The guest checks the exact
+bootstrap command and exercises the pair tool in check mode as the worker.
+It runs the standalone host inventory, rejects swapped filesystem UUIDs
+and verifies the [existing-host check](../existing.py) leaves all three
+mounts empty. Explicit preparation uses that helper to run the same pair
+tool under the worker UID. A second attempt must fail.
+Each worker volume must pass
 the independent lock and child exit test with 1 GiB free. The kernel must
 deny access to the other service's private mount. The worker UID creates
 the seven-file synthetic fixture and seals it to the vault with the real

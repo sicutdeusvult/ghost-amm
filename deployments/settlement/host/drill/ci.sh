@@ -88,6 +88,12 @@ for name, data in files.items():
     (root / name).write_text(data)
 PY
 ops="$here/../../../../ops/settlement"
+# A minimal, root-controlled checkout for the existing-host path in the same VM.
+repo=root/opt/ghost-amm
+install -Dm644 "$ops/../../docs/review.sha256" "$repo/docs/review.sha256"
+install -Dm644 "$here/../existing.py" "$repo/deployments/settlement/host/existing.py"
+install -Dm644 "$ops/runtime/host_check.py" "$repo/ops/settlement/runtime/host_check.py"
+install -m 644 "$ops"/{guard,host_volume,prepare_storage,qualify_volume,storage_monitor}.py "$repo/ops/settlement/"
 install -m 644 "$ops"/{admission,intent,limits,restore_drill,test_guard}.py root/opt/ghost-bootstrap/
 mkdir root/opt/ghost-bootstrap/backup
 install -m 644 "$ops"/backup/{snapshot,test_snapshot}.py root/opt/ghost-bootstrap/backup/
@@ -149,6 +155,7 @@ first=$boot
 pin=$digest
 journals dirty 1 2 3
 echo 'The guest prepared three NVMe filesystems, enforced separate UIDs and reset without unmounting.'
+echo 'Existing-mount check passed. Swapped UUIDs and a second initialization were refused.'
 boot_guest "$pin" COMPLETE 3 2 1 4
 [[ $first != "$boot" && $pin == "$digest" ]] || fail 'Boot identity or record mismatch.'
 journals clean 1 2 3 4
