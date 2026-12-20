@@ -1,0 +1,485 @@
+{
+  "schema": 1,
+  "evidence": "github_actions_public_test_keys",
+  "profile": "public-seeded-test-only",
+  "production_keys": false,
+  "independent_review": false,
+  "release": "BLOCKED",
+  "operator_reference": "worker-0944461-v70.json",
+  "operator_summary_fields": 23,
+  "program": {
+    "bytes": 94792,
+    "sha256": "f284dc89bce36df58e270999cdc2172396160f7eef2b0b63f52d9b1a034b4f04"
+  },
+  "summary": {
+    "creator_exit_lamports": 670674166,
+    "creator_fee_lamports": 1341348333,
+    "duplicate_claims_rejected": 2,
+    "expected_rejections": 3,
+    "fills": 2,
+    "finalized": 25,
+    "gnark_version_warning": true,
+    "graduated": true,
+    "leaves": 24,
+    "market_version": 5,
+    "original_sell_reconciled": true,
+    "platform_fee_lamports": 3129812778,
+    "refunded_lamports": 100000000,
+    "release": "BLOCKED",
+    "restart_submissions": 0,
+    "sell_confirmation_interrupted": true,
+    "sell_intent_matched": true,
+    "seller_exit_lamports": 27995459653,
+    "settlement_proofs": 6,
+    "synthetic": true,
+    "validator_executed": true,
+    "worker_restarts": 2,
+    "worker_transactions": 5
+  },
+  "ledgers": [
+    {
+      "head": "96c8451c24ecc4d5663db48c6fe3ec715035d18a",
+      "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50608960262/job/156160694438",
+      "genesis": "DwjAcr1mutSuNuZrX7Egcvumw7NKWBAtnH1n6aPbu49k",
+      "receipts": [
+        {
+          "slot": 65,
+          "bytes": 303,
+          "code": null,
+          "label": "Register via CPI",
+          "lamports": 5000,
+          "units": 8706
+        },
+        {
+          "slot": 66,
+          "bytes": 239,
+          "code": 7003,
+          "label": "Non-governance activation",
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 1",
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 2",
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 3",
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 4",
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "bytes": 487,
+          "code": null,
+          "label": "Issue ECHO to creator",
+          "lamports": 5000,
+          "units": 13886
+        },
+        {
+          "slot": 72,
+          "bytes": 270,
+          "code": null,
+          "label": "Create ECHO asset counter",
+          "lamports": 5000,
+          "units": 1930
+        },
+        {
+          "slot": 73,
+          "bytes": 402,
+          "code": null,
+          "label": "Register ECHO",
+          "lamports": 5000,
+          "units": 5423
+        },
+        {
+          "slot": 74,
+          "bytes": 239,
+          "code": null,
+          "label": "Local governance activation",
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 75,
+          "bytes": 1451,
+          "code": 1,
+          "label": "Roll back repeated ECHO funding",
+          "lamports": 6400,
+          "units": 121707
+        },
+        {
+          "slot": 76,
+          "bytes": 1054,
+          "code": null,
+          "label": "Create and fund ECHO",
+          "lamports": 5260,
+          "units": 71446
+        },
+        {
+          "slot": 77,
+          "bytes": 871,
+          "code": 1,
+          "label": "Repeated creation deposit from empty account",
+          "lamports": 5200,
+          "units": 50271
+        },
+        {
+          "slot": 78,
+          "bytes": 215,
+          "code": null,
+          "label": "Fund worker",
+          "lamports": 5000,
+          "units": 150
+        },
+        {
+          "slot": 80,
+          "bytes": 1855,
+          "code": null,
+          "label": "Worker opening",
+          "lamports": 5500,
+          "units": 341803
+        },
+        {
+          "slot": 81,
+          "bytes": 673,
+          "code": null,
+          "label": "Buy deposit",
+          "lamports": 5200,
+          "units": 44115
+        },
+        {
+          "slot": 84,
+          "bytes": 2299,
+          "code": null,
+          "label": "Worker buy fill",
+          "lamports": 5500,
+          "units": 375352
+        },
+        {
+          "slot": 117,
+          "bytes": 1192,
+          "code": null,
+          "label": "Sell order",
+          "lamports": 5280,
+          "units": 203763
+        },
+        {
+          "slot": 120,
+          "bytes": 2110,
+          "code": null,
+          "label": "Worker sell fill",
+          "lamports": 5500,
+          "units": 372794
+        },
+        {
+          "slot": 154,
+          "bytes": 2044,
+          "code": null,
+          "label": "Worker creator claim",
+          "lamports": 5500,
+          "units": 372435
+        },
+        {
+          "slot": 189,
+          "bytes": 2044,
+          "code": null,
+          "label": "Worker platform claim",
+          "lamports": 5500,
+          "units": 370923
+        },
+        {
+          "slot": 224,
+          "bytes": 1050,
+          "code": null,
+          "label": "Seller SOL withdrawal",
+          "lamports": 5320,
+          "units": 206178
+        },
+        {
+          "slot": 228,
+          "bytes": 1050,
+          "code": null,
+          "label": "Creator SOL withdrawal",
+          "lamports": 5320,
+          "units": 206550
+        },
+        {
+          "slot": 231,
+          "bytes": 673,
+          "code": null,
+          "label": "Expired deposit",
+          "lamports": 5200,
+          "units": 44107
+        },
+        {
+          "slot": 234,
+          "bytes": 1238,
+          "code": null,
+          "label": "Worker refund",
+          "lamports": 5350,
+          "units": 251564
+        }
+      ]
+    },
+    {
+      "head": "345f31d466ce7b7c54d984f532617dac04e7c469",
+      "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50609823574/job/156163421280",
+      "genesis": "2J2irfvqx1Ms6efLJxqxAWEANEx96ZaktQKbGLHt2xRT",
+      "receipts": [
+        {
+          "slot": 65,
+          "bytes": 303,
+          "code": null,
+          "label": "Register via CPI",
+          "lamports": 5000,
+          "units": 8706
+        },
+        {
+          "slot": 66,
+          "bytes": 239,
+          "code": 7003,
+          "label": "Non-governance activation",
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 1",
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 2",
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 3",
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "bytes": 413,
+          "code": null,
+          "label": "Tree step 4",
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "bytes": 487,
+          "code": null,
+          "label": "Issue ECHO to creator",
+          "lamports": 5000,
+          "units": 13886
+        },
+        {
+          "slot": 72,
+          "bytes": 270,
+          "code": null,
+          "label": "Create ECHO asset counter",
+          "lamports": 5000,
+          "units": 1930
+        },
+        {
+          "slot": 73,
+          "bytes": 402,
+          "code": null,
+          "label": "Register ECHO",
+          "lamports": 5000,
+          "units": 5423
+        },
+        {
+          "slot": 74,
+          "bytes": 239,
+          "code": null,
+          "label": "Local governance activation",
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 75,
+          "bytes": 1451,
+          "code": 1,
+          "label": "Roll back repeated ECHO funding",
+          "lamports": 6400,
+          "units": 121707
+        },
+        {
+          "slot": 76,
+          "bytes": 1054,
+          "code": null,
+          "label": "Create and fund ECHO",
+          "lamports": 5260,
+          "units": 71446
+        },
+        {
+          "slot": 77,
+          "bytes": 871,
+          "code": 1,
+          "label": "Repeated creation deposit from empty account",
+          "lamports": 5200,
+          "units": 50271
+        },
+        {
+          "slot": 78,
+          "bytes": 215,
+          "code": null,
+          "label": "Fund worker",
+          "lamports": 5000,
+          "units": 150
+        },
+        {
+          "slot": 81,
+          "bytes": 1855,
+          "code": null,
+          "label": "Worker opening",
+          "lamports": 5500,
+          "units": 341803
+        },
+        {
+          "slot": 82,
+          "bytes": 673,
+          "code": null,
+          "label": "Buy deposit",
+          "lamports": 5200,
+          "units": 44115
+        },
+        {
+          "slot": 87,
+          "bytes": 2299,
+          "code": null,
+          "label": "Worker buy fill",
+          "lamports": 5500,
+          "units": 375352
+        },
+        {
+          "slot": 122,
+          "bytes": 1192,
+          "code": null,
+          "label": "Sell order",
+          "lamports": 5280,
+          "units": 204127
+        },
+        {
+          "slot": 127,
+          "bytes": 2110,
+          "code": null,
+          "label": "Worker sell fill",
+          "lamports": 5500,
+          "units": 374600
+        },
+        {
+          "slot": 162,
+          "bytes": 2044,
+          "code": null,
+          "label": "Worker creator claim",
+          "lamports": 5500,
+          "units": 373512
+        },
+        {
+          "slot": 199,
+          "bytes": 2044,
+          "code": null,
+          "label": "Worker platform claim",
+          "lamports": 5500,
+          "units": 370564
+        },
+        {
+          "slot": 236,
+          "bytes": 1050,
+          "code": null,
+          "label": "Seller SOL withdrawal",
+          "lamports": 5320,
+          "units": 206179
+        },
+        {
+          "slot": 242,
+          "bytes": 1050,
+          "code": null,
+          "label": "Creator SOL withdrawal",
+          "lamports": 5320,
+          "units": 207273
+        },
+        {
+          "slot": 246,
+          "bytes": 673,
+          "code": null,
+          "label": "Expired deposit",
+          "lamports": 5200,
+          "units": 44107
+        },
+        {
+          "slot": 251,
+          "bytes": 1238,
+          "code": null,
+          "label": "Worker refund",
+          "lamports": 5350,
+          "units": 251564
+        }
+      ]
+    }
+  ],
+  "separate_deposit_control": {
+    "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50608960163/job/156160694095",
+    "finalized": 15,
+    "settlement_proofs": 0,
+    "sha256": {
+      "ghost-service": "8128a2bc4a3755a66b48684178e0f396568559e89aba37b03db0ff58ce6f638d",
+      "worker_fixture": "0b08c2c39e61b8e1b9cde11f92687c6937ca1dd08bb056d0386a2b89e937c314"
+    }
+  },
+  "host_template": {
+    "source": "deployments/settlement/host/build.py",
+    "sha256": "e23f55667101e60ceea886580ac66908b56efdc7b451b6327ba7ea4602fcc512",
+    "static_check": "cfn-lint 1.64.0",
+    "checked_schemas": [
+      "eu-west-1",
+      "us-east-1",
+      "eu-central-1"
+    ],
+    "deployed": false
+  },
+  "guest_recovery": {
+    "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50609823574/job/156163421519",
+    "retained_devices": 3,
+    "restore_device_separate": true,
+    "source_unmounted": true,
+    "encrypted_files_verified": 7,
+    "quarantined": true,
+    "worker_started": false,
+    "production_storage_qualified": false
+  }
+}

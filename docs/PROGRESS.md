@@ -2,6 +2,31 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Settlement with public test keys.** [PR #23](https://github.com/sicutdeusvult/ghost-amm/pull/23)
+completed a buy, sell, fee claims, withdrawals and an expired-deposit
+refund on two fresh ledgers. The [first run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50608960262/job/156160694438)
+and [repeat run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50609823574/job/156163421280) used different genesis hashes.
+The [transaction results](evidence/2026-12-20-seeded.json) show 22 successes
+and three expected rejections on each ledger. Both runs verified six
+settlement proofs, recovered the interrupted sell without resubmission
+and matched all 23 V70 summary fields, including the known gnark warning.
+All transaction sizes and fees matched between runs. Slot numbers differed
+on 11 rows and compute use differed on six. The
+[separate control](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50608960163/job/156160694095)
+rebuilt both archived worker executables with their original SHA-256 values.
+The [public rehearsal](../ops/settlement/seeded/README.md) uses test keys
+and cannot verify the original market and refund proving projects.
+
+**Recovery and activation.** The [guest test](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50609823574/job/156163421519)
+booted the host setup, sealed an encrypted snapshot and forced a reset
+with three mounted disks. The next boot recognized all three disks in a
+different order. With the source unmounted it recovered seven files onto
+a fresh fourth disk and kept the worker in quarantine. The
+[CloudFormation template](../deployments/settlement/host/README.md)
+passed static validation against three regional schemas. No cloud host
+was provisioned. Both [mainnet reads](evidence/2026-12-20-readiness.json)
+still showed activation pending. Funded order entry stays closed.
+
 **Settlement candidate.** [PR #22](https://github.com/sicutdeusvult/ghost-amm/pull/22)
 adds a [separate supervised build](../ops/settlement/runtime/README.md).
 The [binary check](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50603406458/job/156143247733)
