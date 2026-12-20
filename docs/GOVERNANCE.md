@@ -1,6 +1,13 @@
 # GHOST ring activation and governance
 
-**19 December 2026 · Registered, awaiting activation.** Two [finalized reads](evidence/2026-12-19-readiness.json) matched the Ghost and pool images and all four embedded key digests. Activation, pause and authority rail were off at slots 483,370,715 and 483,370,713. The worker candidate cannot send to mainnet. Activation alone does not open funded orders.
+**20 December 2026 · Registered, awaiting activation.** The
+[finalized snapshots](evidence/2026-12-20-readiness.json) at slots
+483,758,906 and 483,758,911 matched the deployed Ghost and pool images
+and all four embedded proving key digests. Both observers then reported
+activation, pause and the authority rail off at slot 483,758,962.
+The [supervised candidate](../ops/settlement/runtime/README.md) remains
+disconnected. The [test validator](../ops/settlement/seeded/README.md)
+uses its own local authority. It cannot change the mainnet ring.
 
 **18 December baseline.** The [read-only preflight](../launchpad/ops/engine-preflight.ts) returned exit code 2 on two mainnet RPC endpoints. Both verified the [deployed GHOST program](../deployments/mainnet/README.md) and reported the same pool settings. Neither check authorized a launch.
 
