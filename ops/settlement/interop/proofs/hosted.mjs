@@ -71,7 +71,7 @@ export function transport(wire, send) {
       body: JSON.stringify({ route: row.route, digest: sha(body) }),
     });
     row.permit_http = permit.status;
-    if (!permit.ok) {
+    if (permit.status !== 200) {
       await permit.body?.cancel();
       throw Error('Permit unavailable');
     }

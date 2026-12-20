@@ -113,7 +113,8 @@ test('refuses alternate destinations, re-attestation, queue, poll and malformed 
 });
 
 test('denied or malformed permits never dispatch and cannot be retried', async () => {
-  for (const reply of [new Response(null, { status: 429 }), Response.json({ ticket: 'short' }),
+  for (const reply of [new Response(null, { status: 429 }), Response.json({ ticket }, { status: 202 }),
+    Response.json({ ticket: 'short' }),
     Response.json({ ticket: 'g'.repeat(64) }), new Response('{')]) {
     const { begin, guarded, post, calls } = await session('v1', () => reply);
     const row = begin(stems[0] + '.key');
