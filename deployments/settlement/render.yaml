@@ -11,6 +11,9 @@ services:
     autoDeployTrigger: "off"
     buildCommand: >-
       sha256sum --quiet -c docs/review.sha256 &&
+      python3 -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r deployments/settlement/requirements.txt &&
+      python3 -I -B ops/settlement/runtime/test_host_check.py &&
+      python3 -I -B deployments/settlement/test_managed_restore.py &&
       python3 -I -B deployments/settlement/test_preflight.py
     startCommand: python3 -I -B -u deployments/settlement/preflight.py
     disk:

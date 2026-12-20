@@ -20,6 +20,33 @@ Every five minutes after the last sample, logs report one of these states.
 
 Treat silence for more than seven minutes as a failed probe. This is a feasibility test. A persistent mount, independent identity, single-host fencing across restarts, actual memory and disk budgets, recovery and custody still require review on the chosen production host. No worker state, backups or user funds belong on this disk.
 
+## Startup recovery and host diagnostics
+
+The existing service keeps its original marker, seven-file checkpoint, disk
+and start command. The new build command installs only hash-checked Linux
+wheels from [requirements.txt](requirements.txt) and tests the restore and
+host diagnostics. Review the existing Blueprint plan before updating the
+worker. Keep automatic sync and automatic deployments off.
+
+After reopening both pinned receipts under the disk lock, the worker runs
+one [encrypted recovery](managed_restore.py) per process. A separate
+synthetic ledger is sealed with a fresh in-memory key through the settlement
+backup codec. Its authenticated checkpoint includes the pinned Render
+inventory digest. Only ciphertext is written to an anonymous file on the
+managed disk. A temporary source is removed before readback. The restored
+copy must match all seven hashes and stay quarantined. Altered receipts and
+a different authenticated generation must fail. The file vanishes on close.
+A failure stops the check without replacing either existing receipt.
+
+The `recovery` result describes a same-process exercise. It cannot recover
+data across loss of this disk. The [guest exercise](host/drill/README.md)
+separately tests a forced reset and fresh replacement disk. Every sample
+also reports a [bounded host assessment](../../ops/settlement/runtime/HOST_CHECK.md)
+under `host`. It can run while ring activation is pending. A managed mount,
+missing service identities or an insufficient memory lock limit remain
+visible even when encrypted readback succeeds. No recovery result grants
+permission to settle.
+
 ## Cold redeploy check
 
 Only the designated disposable service may keep a marker. A child process

@@ -72,6 +72,17 @@ class Preflight(unittest.TestCase):
             self.assertFalse(data["release_authorized"])
             self.assertFalse(data["worker_started"])
             self.assertEqual(data["release"], "BLOCKED")
+            self.assertFalse(data["host"]["production_storage_qualified"])
+            self.assertNotIn("recovery", data)
+
+    def test_unexpected_recovery_evidence_is_refused(self):
+        import managed_restore
+        for result in (dict(encrypted_restore_checked=True),
+                       dict(encrypted_restore_checked=1, encrypted_files_verified=7,
+                            changed_archive_rejected=True, quarantine_verified=True)):
+            with patch.object(managed_restore, "exercise", return_value=result), self.assertRaisesRegex(
+                    p.guard.Hold, "restore_check"):
+                p.encrypted_check(1, "ab"*32)
 
     def test_failed_probe_prevents_observation(self):
         with patch.object(p.guard, "probe", side_effect=OSError()), self.assertRaises(OSError):
@@ -185,6 +196,8 @@ class Preflight(unittest.TestCase):
             with patch.object(p, "EXPECTED_RECEIPT", first["marker_sha256"]), \
                     patch.object(p, "EXPECTED_CHECKPOINT", None):
                 second = sample()
+                self.assertNotIn("recovery", first)
+                self.assertNotIn("recovery", second)
                 self.assertEqual(second["marker_origin"], "reopened")
                 self.assertTrue(second["receipt_pinned"])
                 self.assertEqual(second["marker_sha256"], first["marker_sha256"])
@@ -192,7 +205,17 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(second["checkpoint_origin"], "created")
                 self.assertFalse(second["checkpoint_pinned"])
                 with patch.object(p, "EXPECTED_CHECKPOINT", second["checkpoint_sha256"]):
+                    with patch.object(p, "encrypted_check", side_effect=p.guard.Hold("restore_check")):
+                        self.observe.reset_mock()
+                        with self.assertRaisesRegex(p.guard.Hold, "restore_check"):
+                            sample()
+                        self.observe.assert_not_called()
                     third = sample()
+                    self.assertEqual(third["recovery"], dict(encrypted_restore_checked=True,
+                                                             encrypted_files_verified=7,
+                                                             changed_archive_rejected=True,
+                                                             quarantine_verified=True))
+                    self.assertEqual(set(os.listdir(self.mount)), {p.MARKER, p.CHECKPOINT})
                 self.assertEqual(third["checkpoint_origin"], "reopened")
                 self.assertEqual(third["checkpoint_files"], 7)
                 self.assertTrue(third["checkpoint_pinned"])

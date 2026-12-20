@@ -1,4 +1,5 @@
 """No external calls. Synthetic approvals are generated in memory for one test only."""
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -8,7 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -128,6 +130,75 @@ class Supervisor(unittest.TestCase):
         self.assertEqual(args[7], s.RPC)
         self.assertEqual(env['GHOST_SIGNER_MINT'], env['GHOST_MINT'])
         self.assertFalse(set(env) & {'GHOST_SIGNER_SEED_FILE', 'GHOST_TEST_GENESIS','HTTPS_PROXY','LD_PRELOAD'})
+
+    @contextmanager
+    def launch_fixture(self, launch=True, *, missing=False):
+        # Exercise run() with a real directory fd, socket pair, child process,
+        # framed Rust-compatible requests and a real disposable limits ledger.
+        # All dependencies on a live release, RPC and credentials stop here.
+        disk = os.open(self.path.parent, s.guard.DIR)
+        self.addCleanup(os.close, disk)
+        initialize = Mock()
+        probe = Mock(return_value=(100, 102))
+        build_args = s.worker
+        child = """
+import json, os, socket, stat, sys
+assert stat.S_ISDIR(os.fstat(int(sys.argv[1])).st_mode)
+with socket.socket(fileno=int(os.environ['GHOST_CONTROL_FD'])) as channel:
+    channel.settimeout(4)
+    for item in (['check'], ['fill', 105, 'fa'*32, 'ab'*32, 7, 155]):
+        frame = json.dumps(item).encode('ascii')
+        channel.sendall(len(frame).to_bytes(4, 'big') + frame)
+        if channel.recv(1) != bytes([1]):
+            sys.exit(3)
+"""
+        def fixture_worker(plan, files, uid, fd):
+            _, env = build_args(plan, files, uid, fd)
+            return ([str(self.path.parent/'absent')] if missing else
+                    [sys.executable, '-I', '-B', '-c', child, str(disk)]), env
+
+        files = {k:k for k in ('worker','platform','xark','market','refund')}
+        with (patch.object(s, 'WORK', self.path.parent),
+              patch.object(s.os, 'geteuid', return_value=os.geteuid() or 101),
+              patch.object(s.pwd, 'getpwuid', return_value=SimpleNamespace(pw_name='ghost')),
+              patch.object(s.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=os.geteuid()+1)),
+              patch.object(s, 'approval', return_value=(self.raw, self.plan, self.policy)),
+              patch.object(s.artifacts, 'validate', return_value=files),
+              patch.object(s, 'scratch'),
+              patch.object(s, 'volumes', return_value=nullcontext((disk, initialize))) as mounts,
+              patch.object(s, 'monitor', return_value=probe),
+              patch.object(s.subprocess, 'run') as metadata,
+              patch.object(s, 'worker', side_effect=fixture_worker) as worker):
+            yield initialize, probe, worker
+            mounts.assert_called_once_with(self.plan, launch)
+            metadata.assert_called_once()
+            self.assertEqual(metadata.call_args.args[0], ['worker','--check-helius'])
+
+    def test_run_launches_real_control_channel_and_halts_on_disconnect(self):
+        with self.launch_fixture() as (initialize, probe, worker):
+            with self.assertRaisesRegex(s.guard.Hold, 'worker_disconnected'):
+                s.run(True)
+            initialize.assert_called_once_with(self.policy)
+            worker.assert_called_once()
+            self.assertEqual(probe.call_count, 4)
+        totals = s.limits.inspect(self.path, self.policy)
+        self.assertTrue(totals.halted)
+        self.assertEqual((totals.aggregate, totals.outstanding, totals.unresolved), (7, 7, 1))
+
+    def test_failed_spawn_after_initialization_halts_intake(self):
+        with self.launch_fixture(missing=True) as (initialize, _, _):
+            with self.assertRaises(FileNotFoundError):
+                s.run(True)
+            initialize.assert_called_once_with(self.policy)
+        self.assertTrue(s.limits.inspect(self.path, self.policy).halted)
+
+    def test_check_does_not_initialize_or_launch(self):
+        with self.launch_fixture(False) as (initialize, probe, worker):
+            s.run(False)
+            initialize.assert_not_called()
+            worker.assert_not_called()
+            self.assertEqual(probe.call_count, 2)
+        self.assertFalse(s.limits.inspect(self.path, self.policy).halted)
 
     def test_rust_channel(self):
         binary = os.getenv('GHOST_WORKER_TEST_BIN')

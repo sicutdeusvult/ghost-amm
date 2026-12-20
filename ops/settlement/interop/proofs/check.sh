@@ -3,9 +3,10 @@
 set -euo pipefail
 umask 077
 ulimit -c 0
-[[ ( $# == 1 || ( $# == 2 && ( $2 == --loopback || $2 == --hosted-v[12] ) ) ||
+[[ ( $# == 1 || ( $# == 2 && ( $2 == --loopback || $2 == --hosted-v[12] ||
+                                   $2 == --rust-replay || $2 == --rust-hosted-v1 ) ) ||
     ( $# == 3 && $2 == --responses && -d $3 && ! -L $3 ) ) && -d $1 ]] ||
-  { echo 'Usage: check.sh KEY_DIR [--loopback | --responses RESPONSE_DIR | --hosted-v1 | --hosted-v2]' >&2; exit 1; }
+  { echo 'Usage: check.sh KEY_DIR [--loopback | --responses RESPONSE_DIR | --hosted-v1 | --hosted-v2 | --rust-replay | --rust-hosted-v1]' >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd -P)"
 tools="$(cd "$here/../../../../tools" && pwd -P)"
 keys="$(cd "$1" && pwd -P)"
@@ -50,6 +51,10 @@ verify=(/usr/bin/python3 -I -B "$tools/verify_hosted_proofs.py" --keys "$keys"
 if [[ ${2-} == --hosted-v[12] ]]; then
   /usr/bin/python3 -I -B "$tools/prove_routes.py" "${2#--hosted-}" "$keys" \
     "$(sha256sum new-check | cut -d' ' -f1)"
+elif [[ ${2-} == --rust-replay || ${2-} == --rust-hosted-v1 ]]; then
+  # Verify all generated binary statements and pinned responses before Rust.
+  "${verify[@]}" --responses "${tools%/tools}/docs/evidence/2026-12-20-helius-v1" >&2
+  /usr/bin/python3 -I -B "$here/../../prover/fixtures.py" "$2"
 elif [[ $# == 3 ]]; then
   "${verify[@]}" --responses "$responses"
 else

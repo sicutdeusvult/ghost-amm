@@ -21,10 +21,18 @@ bash ops/settlement/runtime/check.sh
 /usr/bin/python3 -I -B deployments/settlement/host/test_host.py
 ```
 
+The [read-only host check](HOST_CHECK.md) reports mount layout, account
+separation and memory constraints even before activation. It never starts
+a signer. A separate [isolated guest](../../../deployments/settlement/host/drill/README.md)
+exercises the signer with a test-only worker client, including recovery.
+
 The check script builds the service and fee signer, runs offline tests and
 passes an inherited socket to the Rust test process. Synthetic approvals and
 a temporary limits journal exercise admission, retries, rejection and refunds.
-No operator key is needed. The observer separately checks two finalized views
+A second test exercises the supervisor launch path with a disposable child
+and the actual Unix socket pair. Failure to spawn after initialization or a
+child disconnect halts new intake. No operator key is needed.
+The observer separately checks two finalized views
 and always reports release blocked, including when governance is active.
 
 To build an inspectable candidate and check the public Helius metadata from

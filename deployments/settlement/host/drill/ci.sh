@@ -5,7 +5,7 @@ set +x
 set -euo pipefail
 umask 077
 ulimit -c 0
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+export LC_ALL=C
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 [[ $# == 0 && ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux &&
    ${GHOST_RUNNER_ENVIRONMENT:-} == github-hosted && $EUID -ne 0 &&
@@ -15,6 +15,8 @@ fail() { printf '%s\n' "$1" >&2; exit 1; }
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 tmp=$(mktemp -d -- "$RUNNER_TEMP/ghost-host.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
+bash "$here/build.sh" "$tmp"
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 cd "$tmp"
 sudo -n /usr/bin/apt-get -qq update
 sudo -n /usr/bin/apt-get -qq install --no-install-recommends -y qemu-system-x86 cpio e2fsprogs kmod zstd python3-cryptography python3-cffi-backend
@@ -69,7 +71,7 @@ cp --parents -t root /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so
 find "$dist/cryptography" -type f \( -name '*.py' -o -name '*.so' \) -print0 | xargs -0 cp --parents -t root
 cp --parents -t root "$dist"/_cffi_backend*.so
 mapfile -t libs < <(find "$dist/cryptography" -type f -name '*.so')
-ldd "${libs[@]}" "$dist"/_cffi_backend*.so "${bins[@]}" "$stdlib"/lib-dynload/*.so |
+ldd ./signer ./client "${libs[@]}" "$dist"/_cffi_backend*.so "${bins[@]}" "$stdlib"/lib-dynload/*.so |
     awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// && $2 ~ /^\(0x/ {print $1}' |
     sort -u | while read -r lib; do install -Dm755 "$lib" "root$lib"; done
 python3 -I -B - "$here/.." <<'PY'
@@ -89,6 +91,12 @@ ops="$here/../../../../ops/settlement"
 install -m 644 "$ops"/{admission,intent,limits,restore_drill,test_guard}.py root/opt/ghost-bootstrap/
 mkdir root/opt/ghost-bootstrap/backup
 install -m 644 "$ops"/backup/{snapshot,test_snapshot}.py root/opt/ghost-bootstrap/backup/
+mkdir root/opt/ghost-bootstrap/runtime root/tools
+install -m 644 "$ops"/runtime/{supervisor,artifacts}.py root/opt/ghost-bootstrap/runtime/
+install -m 644 "$ops/observer.py" "$here/fee.py" root/opt/ghost-bootstrap/
+install -m 644 "$ops"/../../tools/{check_release_inputs,check_mainnet,check_pool_release,rebuild_mainnet,settlement_inputs}.py root/tools/
+install -m 755 signer root/usr/bin/ghost-fee-signer
+install -m 755 client root/usr/bin/ghost-test-client
 install -m 644 "$here/guest.py" "$here/cold.py" root/
 install -m 755 "$here/init" root/
 (cd root && find . -print0 | cpio --null -o -H newc --owner=0:0 --quiet | gzip -1 >../initramfs.gz)
@@ -110,7 +118,7 @@ boot_guest() {
         devices+=(-drive "if=none,id=d$id,file=$id.img,format=raw" -device "nvme,drive=d$id,serial=$serial")
     done
     timeout -k 5s 330s env -i PATH="$PATH" HOME="$tmp" qemu-system-x86_64 \
-        -accel tcg -cpu max -smp 2 -m 1024 -nodefaults -display none -monitor none -nic none \
+        -rtc base=2026-01-01T00:00:00,clock=vm -accel tcg -cpu max -smp 2 -m 1024 -nodefaults -display none -monitor none -nic none \
         -smbios 'type=1,product=Ghost disposable NVMe drill' -serial file:console -no-reboot \
         -kernel "guest/boot/vmlinuz-$version" -initrd initramfs.gz \
         -append "console=ttyS0 quiet panic=1 random.trust_cpu=on ghost_pin=$pin" \
@@ -145,5 +153,6 @@ boot_guest "$pin" COMPLETE 3 2 1 4
 [[ $first != "$boot" && $pin == "$digest" ]] || fail 'Boot identity or record mismatch.'
 journals clean 1 2 3 4
 echo 'All three retained disks refused blank checks. Reordered disks, UUIDs and signer marker verified.'
+echo 'Split signer, worker limits, restart reservation, duplicate refusal and signature cap verified.'
 echo 'Encrypted recovery matched seven files on a fresh fourth disk after reset. Quarantine held.'
 echo '{"synthetic":true,"production_storage_qualified":false,"worker_started":false,"release":"BLOCKED"}'

@@ -6,6 +6,10 @@ on:
       - .github/workflows/settlement-rehearsal.yml
       - ops/settlement/seeded/**
       - ops/settlement/host/**
+      - ops/settlement/runtime/**
+      - ops/settlement/custody/**
+      - ops/settlement/indexer/**
+      - ops/settlement/prover/**
       - ops/settlement/*.py
       - ops/settlement/backup/*.py
       - docs/evidence/worker-0944461-v70.json
@@ -21,16 +25,23 @@ permissions:
 jobs:
   storage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_STRIP: 'debuginfo'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Recover seven encrypted files on a fresh disk after a guest reset
+      - name: Exercise the split fee signer, limits and seven-file recovery across a guest reset
         env:
           GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           sha256sum --quiet -c docs/review.sha256
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          cargo fetch --locked --manifest-path engine/host/Cargo.toml
           bash deployments/settlement/host/drill/ci.sh
   settlement:
     runs-on: ubuntu-22.04

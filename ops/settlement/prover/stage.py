@@ -48,7 +48,7 @@ def stage(src: Path) -> None:
                                          ' "serde",\n "serde_json",') + frozen[end:]
     out = src / 'helius'
     out.mkdir()
-    for name in ('worker.rs', 'hosted.rs', 'transport.rs', 'tests.rs', 'transport_tests.rs'):
+    for name in ('worker.rs', 'hosted.rs', 'transport.rs', 'tests.rs', 'transport_tests.rs', 'synthetic.rs'):
         shutil.copyfile(HERE / name, out / name)
     for name in ('transfer_ring_1_2', 'transfer_ring_2_4', 'transfer_ring_3_4', 'transfer_eddsa_ring_1_2'):
         shutil.copyfile(EVIDENCE / f'{name}.key.json', out / f'{name}.key.json')

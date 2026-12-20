@@ -117,7 +117,12 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --quiet -c docs/review.sha256
-          /usr/bin/python3 -I -B deployments/settlement/test_preflight.py
+          python3 -m venv "$RUNNER_TEMP/render-check"
+          py="$RUNNER_TEMP/render-check/bin/python3"
+          "$py" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r deployments/settlement/requirements.txt
+          "$py" -I -B ops/settlement/runtime/test_host_check.py
+          "$py" -I -B deployments/settlement/test_managed_restore.py
+          "$py" -I -B deployments/settlement/test_preflight.py
           node --check ops/settlement/hosted.mjs
           /usr/bin/python3 -I -B tools/test_hosted_routes.py
           /usr/bin/python3 -I -B tools/test_verify_hosted_proofs.py

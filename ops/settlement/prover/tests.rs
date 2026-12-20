@@ -12,7 +12,7 @@ use spr_client::{
 
 // Public statement hashes of the reproducible synthetic inputs used for
 // docs/evidence/2026-12-20-helius-v1. No input files or wallet data required.
-const VECTORS: [(&str, &str); 4] = [
+pub(super) const VECTORS: [(&str, &str); 4] = [
     (
         include_str!("transfer_ring_1_2.key.json"),
         "2320662496e10671da04b0faa9b9967d9d6ad6b06350ae224047acbd2687d03e",
@@ -31,7 +31,7 @@ const VECTORS: [(&str, &str); 4] = [
     ),
 ];
 
-fn statement(s: &str) -> [u8; 32] {
+pub(super) fn statement(s: &str) -> [u8; 32] {
     std::array::from_fn(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
 }
 

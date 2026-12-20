@@ -14,7 +14,10 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ops/settlement"))
+HERE = Path(__file__).resolve().parent
+OPS = HERE.parents[1] / "ops/settlement"
+sys.path[:0] = [str(HERE), str(OPS), str(OPS / "runtime")]
+import host_check
 import guard
 import observer
 import qualify_volume
@@ -38,6 +41,8 @@ REASONS = frozenset({
     "managed_layout_mismatch", "unsafe_scratch", "lock_not_exclusive",
     "staging_receipt", "missing_marker", "invalid_marker", "child_check_failed",
     "invalid_checkpoint", "missing_checkpoint", "checkpoint_receipt", "checkpoint_publish",
+    "restore_check", "anonymous_archive", "archive_readback", "restore_mismatch", "restore_hold",
+    "restore_count", "restore_layout", "restore_hash", "delivery_hold", "limits_hold", "lock_lost",
 })
 
 
@@ -255,6 +260,17 @@ def validate(fd, mount, continuity=False):
     return mid, kind
 
 
+def encrypted_check(disk, digest):
+    """Run once per process on a reopened, pinned fixture, under the volume lock."""
+    import managed_restore
+    result = managed_restore.exercise(disk, digest)
+    expected = dict(encrypted_restore_checked=True, encrypted_files_verified=7,
+                    changed_archive_rejected=True, quarantine_verified=True)
+    guard.require(result == expected and all(type(result[k]) is type(v) for k, v in expected.items()),
+                  "restore_check")
+    return expected
+
+
 @contextmanager
 def volume(mount, evidence=None):
     guard.require(os.geteuid() and mount.is_absolute() and mount.resolve(strict=True) == mount,
@@ -277,6 +293,10 @@ def volume(mount, evidence=None):
                 evidence.update(checkpoint_sha256=digest, checkpoint_files=count,
                                 checkpoint_origin="created" if created else "reopened",
                                 checkpoint_pinned=EXPECTED_CHECKPOINT is not None)
+                if EXPECTED_CHECKPOINT is not None and not created:
+                    evidence["recovery"] = encrypted_check(disk, digest)
+                    # Verify both original pins and the directory allowlist again
+                    # in probe() before any result is emitted.
 
         def probe():
             fd = os.open(mount, guard.DIR)
@@ -317,6 +337,7 @@ def run(mount, stop):
     with volume(mount, evidence) as probe:
         while not stop.is_set():
             kind = probe()
+            host = host_check.inspect(mount)
             result = observer.observe()
             if stop.is_set():
                 break
@@ -333,7 +354,7 @@ def run(mount, stop):
             emit(status if healthy else "chain_unknown", layout=kind, exclusive_lock=True,
                  ring=state if healthy else "unknown", disk_probe_passed=not managed,
                  managed_io_passed=managed, dedicated_guard="rejected" if managed else "passed",
-                 **evidence)
+                 host=host, **evidence)
             stop.wait(INTERVAL)
 
 
