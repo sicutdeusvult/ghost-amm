@@ -9,6 +9,10 @@ on:
       - tools/build_storage_kit.py
       - tools/observe_routes.py
       - tools/test_observe_routes.py
+      - tools/prove_routes.py
+      - tools/test_prove_routes.py
+      - docs/evidence/2026-12-20-helius*
+      - docs/evidence/2026-12-20-helius-v1/**
       - tools/spr-v2-delta.json
       - tools/prover_loopback.py
       - tools/test_prover_loopback.py
@@ -37,6 +41,8 @@ jobs:
         run: |
           sha256sum --quiet -c docs/review.sha256
           /usr/bin/python3 -I -B tools/test_observe_routes.py
+          /usr/bin/python3 -I -B tools/test_prove_routes.py
+          node --test ops/settlement/interop/proofs/hosted.test.mjs
       - name: Observe public hosted metadata and ring state without submitting proofs
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
@@ -143,3 +149,11 @@ jobs:
           bash ops/settlement/interop/proofs/check.sh "$RUNNER_TEMP/spr/keys" --loopback >"$RUNNER_TEMP/proofs.json"
           diff -u docs/evidence/gnark-proofs-2026-12-19.json "$RUNNER_TEMP/proofs.json"
           echo '7 fresh synthetic proofs and 6 cross-version checks. No hosted authorization.'
+      - name: Replay four saved Helius v1 responses without sending new proof requests
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"
+          bash ops/settlement/interop/proofs/check.sh "$RUNNER_TEMP/spr/keys" \
+            --responses docs/evidence/2026-12-20-helius-v1 >"$RUNNER_TEMP/replay.json"
+          jq -S '.observations[0].verification' docs/evidence/2026-12-20-helius.json >"$RUNNER_TEMP/expected.json"
+          diff -u "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/replay.json"

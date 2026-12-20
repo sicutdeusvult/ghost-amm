@@ -1,10 +1,12 @@
 # Checking Ghost AMM prover compatibility
 
-**Production support remains unverified.** The 19 December 2026
-[worker result](WORKER_REHEARSAL.md) covers an isolated prover and the
-[mainnet-482586541 pool snapshot](POOL_RELEASE.md). It exercised all four
-key shapes. A production decision still needs evidence from the intended
-provider.
+**20 December 2026.** The [hosted check](HOSTED_ROUTES.md) confirmed
+delivery and verification for all four synthetic statements on the current
+v1 relay. The attested v2 service returned `proving_key_not_served` on all
+four requests. The [saved report](evidence/2026-12-20-helius.json) covers
+the pinned pool. Production release and ongoing service support remain open.
+
+## Earlier public catalog
 
 On 19 December a public HTTPS read of the
 [PrivacyCash relay catalog](https://privacycash.fun/api/helius/v1/spr/proving-keys)
@@ -30,7 +32,7 @@ matched all 41 static default digests. The same four Ghost files were absent.
 The optional runtime table was unpublished. The full metadata check failed.
 At finalized slots 483,370,715 and 483,370,713 the deployed pool still contained
 all four expected Ghost digests. A missing catalog entry does not rule out a
-separate custom service. We have no successful attested proof for these routes.
+separate custom service. That metadata check made no proof requests.
 
 The SDK runtime set concerns default confidential signer and merge shapes.
 An omitted custom runtime entry alone does not determine routing. The
@@ -52,19 +54,17 @@ Exit 0 means the observation completed, 2 means the SDK declined a runtime
 set and 1 means an incomplete check. None of these results demonstrates
 custom proof delivery.
 
-## Latest comparison on 19 December
+## Local comparison on 19 December
 
 A [repeat attested check](evidence/2026-12-19-hosted-catalogs.json) returned
 the same two catalog results. The [local proof comparison](GNARK.md#fresh-proofs-under-both-pinned-readers)
 passed seven fresh proofs and six cross-version verifications with the
-four exact key files. Production still requires the provider's attested
-custom route, its supported reader and synthetic proofs generated through
-that route. No user witness or test proof was sent to a provider.
+four exact key files. That local comparison sent no witness or proof to a provider.
 
 ## Hosted support and the local build
 
 The [Rust provider limitations](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/docs/prover-server.md#L507-L510) exclude the two ring families used by Ghost. The [served key list](https://github.com/helius-labs/privacy-rings/blob/774de6e106b0b38bd8decdc22ebe7afcf2f1bd25/prover/prover-server/src/proving/keys.rs#L21-L25) differs from the download catalog.
-The [CLI release](https://github.com/helius-labs/privacy-rings/releases/tag/cli-v0.10.0) pins the matching local binary. That identifies the rehearsal tool. The [gnark comparison](GNARK.md) still needs a supported reader and four new proofs under the intended production prover. The [core ceremony report](https://github.com/helius-labs/spr-ceremony/blob/ee3c1deed92f29cb50f68b302305e7aca3201abd/docs/evidence/gnark-crypto-v022/report.json) covers a different set of circuits.
+The [CLI release](https://github.com/helius-labs/privacy-rings/releases/tag/cli-v0.10.0) pins the matching local binary. That identifies the rehearsal tool. The [gnark comparison](GNARK.md) still needs confirmation of the supported reader. The [core ceremony report](https://github.com/helius-labs/spr-ceremony/blob/ee3c1deed92f29cb50f68b302305e7aca3201abd/docs/evidence/gnark-crypto-v022/report.json) covers a different set of circuits.
 
 ## Check the advertised keys offline
 
@@ -156,4 +156,4 @@ the request encoding against the binary witnesses and runs the server and
 client in a network namespace with only loopback. The verifier checks each
 response against its intended statement and rejects the alternate statement.
 The local test requires the six public assets in the layout from
-`tools/restore_spr.py`. No witness is sent to the public relay.
+`tools/restore_spr.py`. The loopback job sends no witness to the public relay.

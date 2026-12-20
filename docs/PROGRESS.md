@@ -1,6 +1,12 @@
-# Ghost AMM · 19 December 2026
+# Ghost AMM · 20 December 2026
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
+
+**Helius hosted proofs.** The [live relay test](HOSTED_ROUTES.md) verified
+all four synthetic Ghost proofs on SDK 0.9 and rejected four alternate
+statements. SDK 0.10 received four authenticated `proving_key_not_served`
+refusals. The [report](evidence/2026-12-20-helius.json) includes the key,
+statement and proof hashes. Production stays on v1. Trading remains closed.
 
 **V70 rehearsal for 0944461.** The [operator report](evidence/worker-0944461-v70.json)
 matches all 23 expected summary fields and the [published hashes](evidence/worker-0944461.json).
@@ -43,14 +49,11 @@ recovery after the reset and were clean after restart. A separate
 matched all seven files with the source disk detached. The recovered
 files stayed quarantined. A real production host still needs qualification.
 
-**Hosted prover.** [Encrypted catalog and health checks](HOSTED_ROUTES.md)
-found all four files on SDK 0.9 and none on SDK 0.10. Neither service returned
-a served circuit list. The [local reader tests](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654248/job/155894328095)
+The [local reader tests](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654248/job/155894328095)
 repeated all seven fresh proofs and six cross-version checks. The
 [validator run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50523654333/job/155894327770)
 rebuilt the same worker and fixture binaries as the 0944461 rehearsal and
-repeated the 15-transaction deposit control. Hosted delivery and independent
-review are outstanding.
+repeated the 15-transaction deposit control. Independent review remains open.
 
 **Worker candidate and live terminal.** The [Recovery tab](https://privacycash.fun/ghost-amm#recovery)
 compares the operator's interrupted sell with a separate withheld deposit control.

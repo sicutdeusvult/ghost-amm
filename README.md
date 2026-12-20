@@ -4,7 +4,7 @@
 The service reads encrypted orders, computes fills and prepares proofs. The on-chain program checks
 whether each proposed movement of shielded notes follows the market rules.
 
-**19 December 2026 · Pre-release · Independent audit pending**
+**20 December 2026 · Pre-release · Independent audit pending**
 
 The program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
@@ -25,13 +25,13 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | The [operator report for 0944461](docs/evidence/worker-0944461-v70.json) covers 25 finalized synthetic transactions, including three expected rejections. Six settlement proofs, two fills, graduation, fees, withdrawals and a 0.1 test SOL refund matched expectations. Independent replay is pending. |
 | [Lost confirmation](docs/INTERRUPTION.md) | The worker recovered the original sell after confirmation was interrupted. The operator reported two restarts and zero new submissions during recovery. |
 | [Isolated worker candidate](ops/settlement/CANDIDATE.md) | Authenticated local controls, durable pending sends, byte-for-byte finality checks and a restart hold. [Public validator results](docs/evidence/worker-0944461.json) cover deposits. Pilot limits are offline only. |
-| [gnark serialization](docs/GNARK.md#cross-version-serialization-results-19-december-2026) | All 21 component round trips matched. [Seven fresh local proofs](docs/GNARK.md#fresh-proofs-under-both-pinned-readers) passed, including six additional cross-version checks on the shared shapes. Three warnings remain. Hosted support is unconfirmed. |
+| [gnark serialization](docs/GNARK.md#cross-version-serialization-results-19-december-2026) | All 21 component round trips matched. [Seven fresh local proofs](docs/GNARK.md#fresh-proofs-under-both-pinned-readers) passed, including six additional cross-version checks on the shared shapes. Three reader warnings remain. |
 | [Render preflight](deployments/settlement/README.md) | Two live builds matched the same synthetic disk record across a redeploy. The staging disk fails the dedicated volume check. The worker only monitors the ring and tests the disk. |
 | [Storage qualification kit](ops/settlement/STORAGE_KIT.md) | Prepare blank disks, compare a synthetic record across boots and recover seven files from encrypted backup with the source detached. The recovered worker stays quarantined. Production storage remains unqualified. |
 | [Proof response verification](docs/HOSTED_PROOFS.md) | The offline checker verifies four synthetic responses against the pinned pool keys and public inputs. Local proofs cover the response format. Provider identity and delivery require separate evidence. |
-| [Hosted routes](docs/HOSTED_ROUTES.md) | Both SDKs verified enclave identities. The health endpoint returned HTTP 404 before and after each catalog check. SDK 0.9 listed all four Ghost files. SDK 0.10 listed none. Hosted proof delivery remains unverified. |
+| [Hosted routes](docs/HOSTED_ROUTES.md) | **Helius v1 delivered all four synthetic proofs through the live relay.** All four verified against the pinned pool keys and rejected alternate statements. V2 returned encrypted `proving_key_not_served` errors on all four routes. [Results](docs/evidence/2026-12-20-helius.json) |
 | [Staging storage](ops/settlement/STORAGE_MONITOR.md) | Offline disk monitor with a single writer lock, watchdog, child exit drill and restore checks. The [V70 result checker](ops/settlement/V70_RESULT.md) requires all 25 transactions from the original operator environment. |
-| [Settlement review](docs/SETTLEMENT_REVIEW.md) | Added [storage and restart checks](ops/settlement/README.md). [Encrypted catalog checks](docs/PROVIDER_REVIEW.md) found four matching files on SDK 0.9 and none on SDK 0.10. [Current provider and mainnet results](docs/evidence/2026-12-19-readiness.json) leave hosted proving unverified. |
+| [Settlement review](docs/SETTLEMENT_REVIEW.md) | [Storage and restart checks](ops/settlement/README.md) cover rehearsal conditions. [Provider review](docs/PROVIDER_REVIEW.md) and governance activation remain open. |
 | [Launchpad checks](docs/VERIFY.md#launchpad-client-and-server-checks) | The client checks the requested market, quoted amounts, approved price limit and expiry before signing. The relay limits simultaneous proof jobs, input sizes, logical RPC work and local artwork storage. Independent review remains open. |
 | [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
 | [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
@@ -249,9 +249,9 @@ A reading order, shortest first.
    a ring, and how the program refuses both.
 5. [docs/STATUS.md](docs/STATUS.md): what is not done, and the weaknesses that are known and not fixed.
 
-Three questions are open with the pool's maker: the activation of the ring; a prover and an indexer of the pool
-for a ring of its own; and whether a node names a transaction for an address as soon as it says that slot is
-confirmed.
+Open questions include ring activation, ongoing support for the v1 prover,
+v2 availability, the custom ring indexer and how soon a confirmed transaction
+appears in an address lookup.
 
 ## Run the launchpad
 
