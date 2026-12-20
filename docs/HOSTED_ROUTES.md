@@ -27,6 +27,37 @@ key digests for `mainnet-482586541` at slots 483722525 and 483722523.
 Ring activation remained pending. The test used synthetic notes only.
 It sent no wallet data or transactions and made no change to admission.
 
+## Rust client through the live relay
+
+On 20 December at 10:58 UTC, a [single hosted run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50616058525/job/156183016138)
+checked the [staged Rust transport](../ops/settlement/prover/README.md)
+at commit [f3e9f6a](https://github.com/sicutdeusvult/ghost-amm/tree/f3e9f6adbe5da9ff4c0441605a4d6621c14f489e).
+The [four results](evidence/2026-12-20-rust-v1.json) match the relay's
+four HTTP 200 permits and four HTTP 200 uploads. Each fresh session checked
+the signed policy, attestation and catalog. The SDK accepted each proof
+for the expected input and rejected it for an altered input.
+
+| Synthetic route | Total time including session setup |
+| --- | ---: |
+| `/prove/transfer_ring_1_2` | 1408 ms |
+| `/prove/transfer_ring_2_4` | 1448 ms |
+| `/prove/transfer_ring_3_4` | 1054 ms |
+| `/prove/transfer_eddsa_ring_1_2` | 1939 ms |
+
+Earlier Rust uploads were refused at admission. The relay had observed
+different internal addresses across requests even from a single runner.
+The site was redeployed with its documented `CLIENT_IP_HEADER=cf-connecting-ip`
+setting. The client then saw a stable public address. The same one-time
+ticket, IP, route and request digest checks stayed in force. A deployment
+check can compare several `/api/ip` replies with the caller's known
+egress address without storing the addresses or requesting a proof.
+
+This run used the public test ring field 90. Its SDK digests cover the
+uncompressed proof components and differ from the earlier canonical JSON
+hashes. It exercised no operator signer, funded transaction or production
+market. The timings are single samples on a hosted runner. They cannot
+establish the full settlement deadline under load. V2 was unchanged.
+
 ## Replay the four v1 results
 
 With the [public SPR files](SPR_RESTORE.md), Go 1.27.3, Python 3.10+ and Git,
@@ -64,7 +95,7 @@ wires or retries a dispatch. Exit 0 requires all four encrypted responses,
 four positive proof checks and four rejected alternatives. Exit 2 records
 incomplete delivery. Exit 1 indicates an incomplete check or verification
 failure. Check for prior dispatches before repeating a failed run.
-Neither CI nor the metadata observer submits proof jobs.
+Routine CI and the metadata observer never submit proof jobs. The one-time Rust run used a separate opt-in workflow.
 
 The result applies to this relay, image, pool and test set at observation
 time. It does not certify future availability, identify the provider's

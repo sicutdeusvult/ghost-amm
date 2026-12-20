@@ -2,6 +2,36 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Hosted proving from Rust.** The [Rust client](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50616058525/job/156183016138)
+obtained and verified all four [synthetic v1 proofs](evidence/2026-12-20-rust-v1.json)
+through the live PrivacyCash relay. Each permit and upload returned HTTP 200.
+The client rejected all four altered statements. [PR #25](https://github.com/sicutdeusvult/ghost-amm/pull/25)
+also fixed supervisor startup. In an [isolated guest](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50615240574/job/156180431163)
+the separate fee signer refused a duplicate after a forced restart. Recovery
+matched all seven files on a fresh disk and kept the worker stopped.
+A [third public rehearsal](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50615240574/job/156180430968)
+matched all 23 summary fields again, with 22 successful test transactions,
+three expected rejections and no duplicate submission after restart.
+
+**What still blocks funded trades.** The website provides the interface and
+proof relay. The Render [test worker](../deployments/settlement/README.md)
+checks storage and observes the ring. It cannot settle orders. The
+[settlement service](../ops/settlement/runtime/README.md) still needs all
+of the following.
+
+- On the original build machine, locate `launchpad-v70.*` and
+  `tokens-stay-v62a.*` under the original `ghost-amm-atomic-cpi.*`
+  workspace, along with `~/ghost-values.txt` and the public phase-one file.
+  Run the [release inventory](RELEASE_INPUTS.md) and replay the original
+  [V70 build](../ops/settlement/CANDIDATE.md). Keep these files private.
+- Qualify a Linux host with separate devices for trade records, encrypted
+  backups and the fee signer's journal. Exercise signing, indexing, recovery
+  and the full 32-slot settlement deadline on that host under load.
+- Obtain the [independent review](SETTLEMENT_REVIEW.md) and separate owner
+  authorization for the actual release and limits.
+- [Pool governance](GOVERNANCE.md) controls mainnet ring activation. Both
+  finalized views still reported it pending at slot 483,775,384.
+
 **Settlement with public test keys.** [PR #23](https://github.com/sicutdeusvult/ghost-amm/pull/23)
 completed a buy, sell, fee claims, withdrawals and an expired-deposit
 refund on two fresh ledgers. The [first run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50608960262/job/156160694438)
