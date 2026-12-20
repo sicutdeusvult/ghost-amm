@@ -5,11 +5,15 @@ on:
     paths:
       - .github/workflows/settlement-rehearsal.yml
       - ops/settlement/seeded/**
-      - ops/settlement/v70_result.py
+      - ops/settlement/host/**
+      - ops/settlement/*.py
+      - ops/settlement/backup/*.py
+      - docs/evidence/worker-0944461-v70.json
+      - deployments/mainnet/**
       - deployments/settlement/host/**
       - tools/proof-review/**
       - tools/svm/**
-      - tools/v68a_local.py
+      - tools/*.py
       - tools/xark-native.sh
       - engine/**
 permissions:
@@ -19,18 +23,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Boot a disposable guest twice with three simulated volumes
+      - name: Recover seven encrypted files on a fresh disk after a guest reset
         env:
           GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash deployments/settlement/host/drill/ci.sh
+        run: |
+          sha256sum --quiet -c docs/review.sha256
+          bash deployments/settlement/host/drill/ci.sh
   settlement:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Check templates and namespace support

@@ -15,6 +15,7 @@ import bootstrap as b
 
 require = b.require
 IDS = ['vol-' + c * 17 for c in '123']
+TARGET = 'vol-' + '4' * 17
 MIB = 1 << 20
 SIZES = (1280 * MIB, 1280 * MIB, 128 * MIB)
 HOST = 'Ghost disposable NVMe drill'
@@ -31,7 +32,7 @@ def inventory():
     # QEMU test model into the EBS model expected by resolve().
     rows = RAW_INVENTORY()
     disks = [row for row in rows if row['type'] == 'disk' and row['name'].startswith('nvme')]
-    require(len(disks) == 3, 'nvme_count')
+    require(len(disks) == (3 if 'ghost_pin=fresh' in Path('/proc/cmdline').read_text() else 4), 'nvme_count')
     for row in disks:
         name = row['name']
         require(re.fullmatch(r'nvme[0-9]+n1', name), 'nvme_name')
@@ -39,7 +40,7 @@ def inventory():
         serial = (ctrl / 'serial').read_text().strip()
         require((ctrl / 'model').read_text().strip() == 'QEMU NVMe Ctrl' and
                 row['model'].strip() == 'QEMU NVMe Ctrl' and
-                serial in [i.replace('-', '') for i in IDS] and
+                serial in [i.replace('-', '') for i in IDS + [TARGET]] and
                 row['serial'].strip() == serial, 'not_synthetic')
         row['model'] = 'Amazon Elastic Block Store'
     return disks
@@ -123,12 +124,15 @@ sys.exit(1)
 ''', denied)
 
 
-def record(plan, first):
-    # This digest stays on the runner across the forced reset. Store one
-    # fsynced canary at each mount under the corresponding unprivileged UID.
-    h = hashlib.sha256()
+def record(plan, first, archive):
+    # Bind the sealed archive to all three disk identities and a separate
+    # signer marker. The runner holds this digest across the forced reset.
+    h = hashlib.sha256(archive.encode())
     for i, d in enumerate(plan):
-        value = as_user('ghost-signer' if i == 2 else 'ghost', '-c', '''
+        h.update((d['ebs'] + d['uuid']).encode('ascii'))
+        if i < 2:
+            continue
+        value = as_user('ghost-signer', '-c', '''
 import hashlib,os,sys
 sys.path.insert(0, '/opt/ghost-bootstrap')
 import guard
@@ -142,7 +146,7 @@ data = os.read(fd, 65)
 if len(data) != 64: sys.exit(1)
 print(hashlib.sha256(data).hexdigest())
 ''', d['mount'], 'write' if first else 'read')
-        h.update((d['ebs'] + d['uuid'] + value).encode('ascii'))
+        h.update(value.encode('ascii'))
     return h.hexdigest()
 
 
@@ -195,8 +199,29 @@ def main():
         second_boot(plan)
     check_mounts(plan, pin == "fresh")
     stage('records')
-    digest = record(plan, pin == 'fresh')
+    ids = [d['uuid'].replace('-', '') for d in plan[:2]]
+    if pin == 'fresh':
+        stage('seal')
+        archive = as_user('ghost', '/cold.py', 'seal', *ids).strip()
+    else:
+        archive = hashlib.sha256(Path(plan[1]['mount'], 'ghost/work/snapshot-00000000000000000001.gcm').read_bytes()).hexdigest()
+    require(re.fullmatch('[a-f0-9]{64}', archive), 'archive_pin')
+    digest = record(plan, pin == 'fresh', archive)
     require(pin in ('fresh', digest), 'readback')
+    if pin != 'fresh':
+        stage('restore')
+        RAW_RUN('/bin/busybox', 'umount', plan[0]['mount'])
+        node, number = b.resolve(inventory(), TARGET, 128 * MIB)
+        mount = '/srv/ghost-restore'
+        disk = dict(ebs=TARGET, bytes=128 * MIB, mount=mount, device=node, number=number, uuid=str(uuid.uuid4()))
+        b.check(disk)
+        Path(mount).mkdir(mode=0o700)
+        b.initialize(disk, pwd.getpwnam('ghost'))
+        target_id = disk['uuid'].replace('-', '')
+        as_user('ghost', '/opt/ghost-bootstrap/prepare_storage.py', '--mount', mount, '--expected-device',
+                node, '--volume-id', target_id, '--min-free-bytes', '1048576')
+        require(as_user('ghost', '/cold.py', 'restore', *ids, target_id, archive).strip() == 'seven_verified',
+                'restore_result')
     print(uuid.UUID(BOOT.read_text().strip()).hex, digest)
 
 

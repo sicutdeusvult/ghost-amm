@@ -34,6 +34,14 @@ class Synthetic(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 api['sources'](root)
 
+    def test_recorded_operator_reference(self):
+        path = api['ROOT'] / 'docs/evidence/worker-0944461-v70.json'
+        doc = json.loads(path.read_bytes(), object_pairs_hook=reference.unique)
+        self.assertEqual(doc['source'], reference.SOURCE)
+        self.assertEqual(doc['evidence'], 'operator_report')
+        self.assertEqual(doc['sha256'], reference.PINS)
+        reference.exact(json.dumps(doc['summary']), reference.EXPECTED)
+
     def test_comparison(self):
         result = check(ledger(), True)
         self.assertEqual(result['summary'], reference.EXPECTED)

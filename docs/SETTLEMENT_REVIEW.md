@@ -16,6 +16,9 @@ order entry.
   Independently verify the 25 transaction receipts, including the original
   interrupted sell, and match the six settlement proofs to the ledger.
   The public 15-transaction deposit control covers a separate scenario.
+  The [seeded settlement workflow](../ops/settlement/seeded/README.md)
+  provides a repeatable comparison with public test keys. It leaves the
+  original operator ledger and exact production keys unverified.
 - Review the [isolated worker candidate](../ops/settlement/CANDIDATE.md), including
   its staged source replacements. Compare the archived build and candidate
   separately. Test loss of the sender, local volume and confirmation at each
