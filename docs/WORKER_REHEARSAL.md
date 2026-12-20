@@ -5,6 +5,14 @@
 access the original V70 proving projects. A successful public job and an
 operator run answer different questions.
 
+## Public test setup
+
+The [seeded rehearsal](../ops/settlement/seeded/README.md) runs the full
+lifecycle with public test keys on a private ledger. It compares all 25
+transaction results and 23 accounting and recovery fields. It uses its own
+test program, market and worker. The existing public deposit control still
+uses the pinned deployed images.
+
 ## Candidate 0944461
 
 The [operator's V70 report](evidence/worker-0944461-v70.json) records a

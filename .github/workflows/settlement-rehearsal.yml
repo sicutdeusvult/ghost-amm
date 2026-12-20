@@ -1,0 +1,76 @@
+name: Isolated settlement rehearsal
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/settlement-rehearsal.yml
+      - ops/settlement/seeded/**
+      - ops/settlement/host/**
+      - ops/settlement/*.py
+      - ops/settlement/backup/*.py
+      - docs/evidence/worker-0944461-v70.json
+      - deployments/mainnet/**
+      - deployments/settlement/host/**
+      - tools/proof-review/**
+      - tools/svm/**
+      - tools/*.py
+      - tools/xark-native.sh
+      - engine/**
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Recover seven encrypted files on a fresh disk after a guest reset
+        env:
+          GHOST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          sha256sum --quiet -c docs/review.sha256
+          bash deployments/settlement/host/drill/ci.sh
+  settlement:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check templates and namespace support
+        run: |
+          echo "GHOST_RUNNER_ENVIRONMENT=${{ runner.environment }}" >> "$GITHUB_ENV"
+          sha256sum --quiet -c docs/review.sha256
+          if [ ! -x /usr/bin/bwrap ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          bash tools/xark-native.sh probe
+          for test in ops/settlement/seeded/{,*/}test_*.py; do
+            if [ -f "$test" ]; then /usr/bin/python3 -I -B "$test"; fi
+          done
+      - name: Fetch pinned public inputs and compiler dependencies
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --no-self-update
+          CARGO_HOME="$RUNNER_TEMP/fresh-registry" cargo +1.98.1 fetch --locked --manifest-path engine/host/Cargo.toml
+          python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+          bash tools/proof-review/prepare-echo.sh "$RUNNER_TEMP/echo-public"
+          cd "$RUNNER_TEMP"
+          curl -q --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
+            https://github.com/anza-xyz/agave/releases/download/v4.3.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2 \
+            -o agave.tar.bz2
+          echo '5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933  agave.tar.bz2' | sha256sum --check
+          tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/solana-test-validator
+      - name: Compile isolated test circuits, SBF and worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ops/settlement/seeded/xark/build.sh "$RUNNER_TEMP/seeded-xark" &
+          xark=$!
+          bash ops/settlement/seeded/sbf/build.sh "$RUNNER_TEMP/ghost-seeded.so"
+          /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py compile
+          wait "$xark"
+      - name: Finalize the 25 test transactions and compare V70 accounting
+        run: /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py run
