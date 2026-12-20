@@ -1,0 +1,98 @@
+{
+  "attested_sessions": 4,
+  "chain_observation_before_run": {
+    "activated": false,
+    "authority_rail": false,
+    "checked_at": 1797764055,
+    "error": null,
+    "healthy": true,
+    "paused": false,
+    "profile": "mainnet-482586541",
+    "providers": {
+      "api.mainnet-beta.solana.com": {
+        "block_time": 1797764052,
+        "head": 483775369,
+        "slot": 483775384
+      },
+      "solana-rpc.publicnode.com": {
+        "block_time": 1797764052,
+        "head": 483775368,
+        "slot": 483775384
+      }
+    },
+    "release": "BLOCKED",
+    "release_authorized": false,
+    "schema": 1,
+    "state": "pending"
+  },
+  "client_source": "f3e9f6adbe5da9ff4c0441605a4d6621c14f489e",
+  "deadline_under_load_tested": false,
+  "job": "https://github.com/sicutdeusvult/ghost-amm/actions/runs/50616058525/job/156183016138",
+  "observed_utc": "2026-12-20T10:58:41Z",
+  "production_worker_started": false,
+  "public_test_ring_field": 90,
+  "relay": "https://privacycash.fun/api/helius/v1/spr",
+  "relay_source": "e49582d5315d147b8f99fca7758266c82fdff861",
+  "release": "BLOCKED",
+  "routes": [
+    {
+      "alternate_rejected": true,
+      "attestation_and_catalog_ms": 1047,
+      "dispatch_http": 200,
+      "elapsed_ms": 1408,
+      "key_sha256": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+      "permit_http": 200,
+      "public_input_hash": "2320662496e10671da04b0faa9b9967d9d6ad6b06350ae224047acbd2687d03e",
+      "release": "BLOCKED",
+      "route": "/prove/transfer_ring_1_2",
+      "sdk_proof_sha256": "34db04e2c20e4181228fb30e4013415bf7902cedf8d6b95dc295c07a74b813bb",
+      "synthetic": true,
+      "verified": true
+    },
+    {
+      "alternate_rejected": true,
+      "attestation_and_catalog_ms": 812,
+      "dispatch_http": 200,
+      "elapsed_ms": 1448,
+      "key_sha256": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+      "permit_http": 200,
+      "public_input_hash": "1a8e5fd77b43acf1ea1ba5bf1677661f91f7d27c80f529df1be5340bbed9e257",
+      "release": "BLOCKED",
+      "route": "/prove/transfer_ring_2_4",
+      "sdk_proof_sha256": "a95bea0355b93afdad9ab3e0d72d866f01d8b0fd4517e4af377419ddb2990a74",
+      "synthetic": true,
+      "verified": true
+    },
+    {
+      "alternate_rejected": true,
+      "attestation_and_catalog_ms": 657,
+      "dispatch_http": 200,
+      "elapsed_ms": 1054,
+      "key_sha256": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd",
+      "permit_http": 200,
+      "public_input_hash": "19fcc8f6eb228021f25949f8291d3fdfa6506c91a70a6569ca5ce17f30dc96d8",
+      "release": "BLOCKED",
+      "route": "/prove/transfer_ring_3_4",
+      "sdk_proof_sha256": "b7510d8d208cdee0880da806a4f4252bdef8462c829d8919e06d8903ad8f841a",
+      "synthetic": true,
+      "verified": true
+    },
+    {
+      "alternate_rejected": true,
+      "attestation_and_catalog_ms": 896,
+      "dispatch_http": 200,
+      "elapsed_ms": 1939,
+      "key_sha256": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+      "permit_http": 200,
+      "public_input_hash": "02fe977c0741561fbd11b2fe8fa7bb73c9385a127c3b88115d203f0bf290d5a5",
+      "release": "BLOCKED",
+      "route": "/prove/transfer_eddsa_ring_1_2",
+      "sdk_proof_sha256": "56fb4416441f1afc47992b5e935cfc19f2e67c35c50b565e8fe9a9c5f12ea2ff",
+      "synthetic": true,
+      "verified": true
+    }
+  ],
+  "schema": 1,
+  "synthetic": true,
+  "wire": "v1"
+}
