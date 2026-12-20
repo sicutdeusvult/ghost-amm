@@ -27,6 +27,35 @@ on:
 permissions:
   contents: read
 jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../runtime-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage and test both binaries, spending limits and the control channel
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c docs/review.sha256
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          cargo fetch --locked --manifest-path engine/host/Cargo.toml
+          bash ops/settlement/runtime/check.sh
+          units=$(mktemp -d)
+          cp ops/settlement/runtime/ghost-settlement.service "$units"
+          sed "s@/opt/ghost/bin/ghost-fee-signer@$(realpath "$CARGO_TARGET_DIR/release/ghost-fee-signer")@" \
+            ops/settlement/custody/ghost-fee-signer.service > "$units/ghost-fee-signer.service"
+          systemd-analyze verify "$units/ghost-settlement.service" "$units/ghost-fee-signer.service"
+      - name: Read signed mainnet metadata without sending proofs or transactions
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          set -euo pipefail
+          timeout 90 "$CARGO_TARGET_DIR/release/ghost-service" --check-helius
   routes:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -43,6 +72,15 @@ jobs:
           /usr/bin/python3 -I -B tools/test_observe_routes.py
           /usr/bin/python3 -I -B tools/test_prove_routes.py
           node --test ops/settlement/interop/proofs/hosted.test.mjs
+      - name: Build and test the isolated loopback router
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d)
+          python3 -I -B ops/settlement/bridge/stage.py "$out/router"
+          cd "$out/router"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:server
+          node --test test-bridge.mjs
       - name: Observe public hosted metadata and ring state without submitting proofs
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
@@ -90,6 +128,9 @@ jobs:
           /usr/bin/python3 -I -B ops/settlement/test_v70_result.py
           bash ops/settlement/ci_storage.sh
           bash ops/settlement/ci_backup.sh
+          bash ops/settlement/backup/ci_snapshot.sh
+          /usr/bin/python3 -I -B deployments/settlement/host/test_host.py
+          /usr/bin/python3 -I -B deployments/settlement/host/build.py > "$RUNNER_TEMP/ghost-host.json"
       - name: Reproduce and exercise the offline host kit outside the checkout
         run: |
           set -euo pipefail

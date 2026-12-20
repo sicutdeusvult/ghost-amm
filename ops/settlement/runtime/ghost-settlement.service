@@ -1,0 +1,37 @@
+[Unit]
+Description=Ghost supervised settlement pilot
+Requires=ghost-fee-signer.service
+After=network-online.target time-sync.target ghost-fee-signer.service
+Wants=network-online.target
+RequiresMountsFor=/srv/ghost-state /srv/ghost-vault
+AssertPathIsMountPoint=/srv/ghost-state
+AssertPathIsMountPoint=/srv/ghost-vault
+
+[Service]
+Type=exec
+User=ghost
+Group=ghost
+UMask=0077
+Environment=PATH=/usr/bin:/bin
+ExecStart=/usr/bin/python3 -I -B /opt/ghost-amm/ops/settlement/runtime/supervisor.py start
+Restart=no
+KillMode=mixed
+TimeoutStopSec=30
+LimitCORE=0
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/run/ghost-proof /srv/ghost-state /srv/ghost-vault
+InaccessiblePaths=/run/ghost-signer-secrets /var/lib/ghost-fee-signer

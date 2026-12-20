@@ -1,0 +1,38 @@
+[Unit]
+Description=Ghost settlement fee signer
+RequiresMountsFor=/var/lib/ghost-fee-signer
+AssertPathIsMountPoint=/var/lib/ghost-fee-signer
+After=systemd-tmpfiles-setup.service time-sync.target
+
+[Service]
+Type=exec
+User=ghost-signer
+Group=ghost-signer
+UMask=0077
+EnvironmentFile=/etc/ghost/fee-signer.env
+Environment=GHOST_SIGNER_SOCKET=/run/ghost-fee-signer/signer.sock
+Environment=GHOST_SIGNER_JOURNAL=/var/lib/ghost-fee-signer/ledger.v1
+ExecStart=/opt/ghost/bin/ghost-fee-signer --serve
+ExecStartPost=/usr/bin/timeout 10 /bin/sh -c 'until test -S /run/ghost-fee-signer/signer.sock; do sleep 0.1; done'
+ExecStopPost=/bin/sh -c 'if [ "$$SERVICE_RESULT" = success ]; then /usr/bin/rm -f /run/ghost-fee-signer/signer.sock; fi'
+Restart=no
+LimitCORE=0
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ReadWritePaths=/run/ghost-fee-signer /var/lib/ghost-fee-signer
+InaccessiblePaths=/run/ghost-worker-secrets /run/ghost-proof /srv/ghost-state /srv/ghost-vault

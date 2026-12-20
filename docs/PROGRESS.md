@@ -2,6 +2,17 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Settlement candidate.** [PR #22](https://github.com/sicutdeusvult/ghost-amm/pull/22)
+adds a [separate supervised build](../ops/settlement/runtime/README.md).
+The [binary check](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50603406458/job/156143247733)
+verified the signed Helius v1 policy, enclave image and four key entries over
+direct HTTPS. The [restore drill](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50603406458/job/156143247787)
+matched seven files across three disposable filesystems. Two finalized
+reads at slots 483739885 and 483739888 matched the deployed Ghost executable
+and both application verifiers. Activation was pending. No new worker runs on
+mainnet. A qualified host, original V70 proving projects, live timing and
+recovery trials, approval signatures and independent review remain outstanding.
+
 **Helius hosted proofs.** The [live relay test](HOSTED_ROUTES.md) verified
 all four synthetic Ghost proofs on SDK 0.9 and rejected four alternate
 statements. SDK 0.10 received four authenticated `proving_key_not_served`
