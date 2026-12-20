@@ -264,17 +264,22 @@ def run(launch):
         if not launch:
             print('Preflight passed. No writer started.')
             return
-        with socket.socketpair() as (parent, child):
+        parent, child = socket.socketpair()
+        with parent, child:
             args, env = worker(plan, files, signer_uid, child.fileno())
             initialize(policy)
-            proc = subprocess.Popen(args, env=env, pass_fds=(disk, child.fileno()), stdin=subprocess.DEVNULL)
-            child.close()
+            proc = None
             try:
+                proc = subprocess.Popen(args, env=env, pass_fds=(disk, child.fileno()), stdin=subprocess.DEVNULL)
+                child.close()
                 serve(parent, check, WORK / 'limits', policy)
             finally:
-                if proc.poll() is None:
-                    proc.kill()
-                proc.wait()
+                # A failed exec after initialization must also close intake.
+                # Never drop the writer lock while a child could still run.
+                if proc is not None:
+                    if proc.poll() is None:
+                        proc.kill()
+                    proc.wait()
                 limits.halt(WORK / 'limits', policy)
 
 

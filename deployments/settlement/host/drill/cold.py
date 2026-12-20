@@ -1,4 +1,5 @@
 """Only the deterministic public seven-file test fixture inside the offline guest."""
+from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -7,12 +8,36 @@ import sys
 import tempfile
 
 sys.path.insert(0, '/opt/ghost-bootstrap/backup')
-from test_snapshot import codec, guard, invoke, populate, snap
+from test_snapshot import admission, codec, guard, invoke, limits, populate, snap
+import fee
 
 
 def check(ok):
     if not ok:
         raise RuntimeError('invalid synthetic recovery')
+
+
+def fixture(source_id, vault_id):
+    """Compute expected inventory independently of the worker and sealed archive."""
+    with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+        tmp = Path(tmp)
+        conf = populate(tmp, source_id, vault_id)
+        files = {name: (tmp / 'store' / name).read_bytes() for name in conf['store']}
+        wire, = conf['archives']
+        receipt = json.loads((tmp / 'delivery' / f'finalized-{wire}.json').read_bytes())
+        receipt['scope'] = fee.MARKET
+        body = json.dumps(receipt, sort_keys=True, separators=(',', ':')).encode('ascii')
+        scope = snap.scope_sha256(conf['genesis'], fee.MARKET, conf['release_sha256'])
+        policy = limits.Policy(scope, (fee.PAYEE,), 100, 240, 1000000, 1000000, 1000000, 1000000)
+        expected = tmp / 'expected'
+        limits.initialize(expected, policy)
+        limits.reserve(expected, policy, 104, '33' * 32, fee.PAYEE, 1000000, 147)
+        limits.halt(expected, policy)
+        conf.update(market=fee.MARKET, archives={wire: codec.digest(body)}, policy=asdict(policy),
+                    limits_sha256=codec.digest((expected / limits.STATE).read_bytes()))
+    contents = dict(store=files, delivery={'genesis': conf['genesis'].encode('ascii'),
+                                         f'finalized-{wire}.json': body})
+    return policy, conf, contents
 
 
 def main():
@@ -24,9 +49,21 @@ def main():
     # Public test material only. The real snapshot tool still receives both
     # inputs from independent anonymous pipes, never on its command line.
     key = hashlib.sha256(b'QEMU public disposable fixture').digest()
-    if action == 'seal':
+    policy, conf, contents = fixture(source_id, vault_id)
+    if action == 'fill':
         with guard.reserve_writer(source, source_id, 1048576, 'initial'):
-            conf = populate(source / 'ghost/work', source_id, vault_id)
+            with admission._delivery_lock(source / 'ghost/work') as root:
+                for folder, files in contents.items():
+                    with codec._directory(root, folder, create=True) as dst:
+                        for name, body in files.items():
+                            guard.write_synced(dst, name, body)
+            fee.supervise(True, policy)
+        return
+    if action == 'replay':
+        with guard._volume(source, source_id, review=True):
+            fee.supervise(False, policy)
+        return
+    if action == 'seal':
         result = invoke(key, conf, 'seal', '--source', source, '--vault', vault)
         check(result.returncode == 0 and not result.stderr)
         receipt = json.loads(result.stdout)
@@ -35,10 +72,6 @@ def main():
         return
     check(action == 'restore' and not source.is_mount())
     target_id, pin = args
-    # Recreate the deterministic expected inventory only in volatile memory.
-    # No checkpoint or key is obtained from the archive or source device.
-    with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
-        conf = populate(Path(tmp), source_id, vault_id)
     result = invoke(key, conf, 'restore', '--target', target, '--target-id', target_id,
                     '--vault', vault, '--archive-sha256', pin)
     check(result.returncode == 0 and not result.stderr and json.loads(result.stdout) == dict(

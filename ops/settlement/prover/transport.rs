@@ -31,7 +31,7 @@ struct Relay<C> {
 }
 
 pub(super) fn relay(circuit: Option<&Circuit>) -> Checked<impl BlockingHttpClient + 'static> {
-    // No live proof session in any test build.
+    // Never grant live proof access through the worker in a test build.
     if cfg!(test) {
         return Err("live prover disabled in tests");
     }
@@ -55,6 +55,11 @@ fn client_builder() -> reqwest::blocking::ClientBuilder {
 // a ticket or dispatch a proof, even with a nonconforming SDK.
 #[cfg(test)]
 pub(super) fn probe() -> Checked<()> {
+    super::authenticate(Relay::new(test_client()?, None)).map(drop)
+}
+
+#[cfg(test)]
+fn test_client() -> Checked<Client> {
     let mut builder = client_builder();
     if let Ok(url) = std::env::var("HTTPS_PROXY") {
         builder = builder.proxy(reqwest::Proxy::https(url).map_err(|_| "test proxy")?);
@@ -67,8 +72,7 @@ pub(super) fn probe() -> Checked<()> {
             builder = builder.add_root_certificate(cert);
         }
     }
-    let http = builder.build().map_err(|_| "test client")?;
-    super::authenticate(Relay::new(http, None)).map(drop)
+    builder.build().map_err(|_| "test client")
 }
 
 fn refused() -> ApiError {
@@ -211,4 +215,9 @@ impl<C: BlockingHttpClient> BlockingHttpClient for Relay<C> {
 #[cfg(test)]
 mod tests {
     include!("transport_tests.rs");
+}
+
+#[cfg(test)]
+mod synthetic {
+    include!("synthetic.rs");
 }

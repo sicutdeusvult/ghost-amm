@@ -227,3 +227,118 @@ fn malformed_ticket_or_http_failure_spends_session_without_retry() {
         assert_eq!(relay.http.requests.lock().unwrap().len(), 5);
     }
 }
+
+// Exercise the SDK's real BlockingHttpClient implementation. A recorder
+// alone cannot establish that the sensitive ticket reaches the HTTP wire.
+#[test]
+fn http_ticket_and_proof() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    #[derive(Debug)]
+    struct Loopback(std::net::SocketAddr, Client);
+
+    impl BlockingHttpClient for Loopback {
+        fn send(&self, mut req: HttpRequest) -> Result<HttpResponse, ApiError> {
+            let path = req
+                .url
+                .strip_prefix("https://privacycash.fun/")
+                .ok_or_else(refused)?;
+            req.url = format!("http://{}/{path}", self.0);
+            req.timeout = Some(Duration::from_secs(5));
+            self.1.send(req)
+        }
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = listener.local_addr().unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let pin = &CIRCUITS[0];
+    let path = pin.route();
+    let server = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        for permit in [true, false] {
+            let mut socket = loop {
+                match listener.accept() {
+                    Ok((socket, _)) => break socket,
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::WouldBlock
+                            && Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(5))
+                    }
+                    _ => panic!("missing local request"),
+                }
+            };
+            socket.set_nonblocking(false).unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut input = BufReader::new((&socket).take(4096));
+            let mut h = String::new();
+            while !h.ends_with("\r\n\r\n") {
+                assert!(input.read_line(&mut h).unwrap() > 0);
+            }
+            let length = h
+                .lines()
+                .find_map(|s| s.strip_prefix("content-length: "))
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            assert!(length <= 512);
+            let mut body = vec![0; length];
+            input.read_exact(&mut body).unwrap();
+            let (payload, extra) = if permit {
+                assert!(h.starts_with("POST /api/proof-ticket HTTP/1.1"));
+                assert!(h.lines().any(|s| s == "content-type: application/json"));
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&body).unwrap(),
+                    json!({
+                        "route":path,
+                        "digest":"ecd35069b1fc8554cc74a5a0e198f4bb6cf4d9211b2ea2c52f3c225c114bc9f1"
+                    })
+                );
+                (json!({"ticket":"ab".repeat(32)}).to_string(), "")
+            } else {
+                assert!(h.starts_with(&format!("POST /api/helius/v1/spr{path} HTTP/1.1")));
+                for field in [
+                    "x-sync: true",
+                    "content-type: application/octet-stream",
+                    "spr-tee: v1",
+                    &format!("spr-tee-enc: {}", "c".repeat(64)),
+                    &format!("x-proof-ticket: {}", "ab".repeat(32)),
+                ] {
+                    assert_eq!(h.lines().filter(|line| *line == field).count(), 1);
+                }
+                assert_eq!(body, vec![43u8; 64]);
+                ("a".repeat(64), "spr-tee: v1\r\n")
+            };
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n{}",
+                payload.len(),
+                extra,
+                payload
+            )
+            .unwrap();
+        }
+    });
+    let local = Loopback(
+        local,
+        Client::builder()
+            .no_proxy()
+            .http1_only()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .build()
+            .unwrap(),
+    );
+    let relay = Relay {
+        http: local,
+        phase: Mutex::new(Phase::Proof),
+        route: Some(pin.route()),
+    };
+    relay.send(proof(pin)).unwrap();
+    server.join().unwrap();
+}

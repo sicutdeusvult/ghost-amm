@@ -12,6 +12,7 @@ import uuid
 
 sys.path.insert(0, '/opt/ghost-bootstrap')
 import bootstrap as b
+import fee
 
 require = b.require
 IDS = ['vol-' + c * 17 for c in '123']
@@ -128,6 +129,7 @@ def record(plan, first, archive):
     # Bind the sealed archive to all three disk identities and a separate
     # signer marker. The runner holds this digest across the forced reset.
     h = hashlib.sha256(archive.encode())
+    h.update(fee.evidence())
     for i, d in enumerate(plan):
         h.update((d['ebs'] + d['uuid']).encode('ascii'))
         if i < 2:
@@ -201,6 +203,8 @@ def main():
     stage('records')
     ids = [d['uuid'].replace('-', '') for d in plan[:2]]
     if pin == 'fresh':
+        stage('fee_authorization')
+        fee.exercise(as_user, True, ids)
         stage('seal')
         archive = as_user('ghost', '/cold.py', 'seal', *ids).strip()
     else:
@@ -209,6 +213,8 @@ def main():
     digest = record(plan, pin == 'fresh', archive)
     require(pin in ('fresh', digest), 'readback')
     if pin != 'fresh':
+        stage('fee_restart')
+        fee.exercise(as_user, False, ids)
         stage('restore')
         RAW_RUN('/bin/busybox', 'umount', plan[0]['mount'])
         node, number = b.resolve(inventory(), TARGET, 128 * MIB)
