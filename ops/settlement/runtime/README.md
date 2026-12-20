@@ -52,6 +52,36 @@ send three fixed synthetic nullifiers to the public indexer. CI uses an
 unoptimized build for correctness. Measure latency with the exact optimized
 release on the qualified host.
 
+## Prepare the original inputs for private review
+
+The [20 December operator replay](../../../docs/evidence/2026-12-20-v70-replay.json)
+passed the original inventory on the isolated worker. To prepare the files
+for review of the supervised worker, use the [offline helper](prepare_inputs.py)
+on the trusted Linux machine holding the originals. Keep the results private.
+Use the [inventory prerequisites](../../../docs/RELEASE_INPUTS.md), including
+the locked SDK and a trusted Node installation. Mount the source files
+read-only. Use an ordinary account with absolute paths and an existing,
+private directory (`$PRIVATE`, owned by that account with mode 0700) outside
+the checkout and both originals. The destination must be new.
+
+```sh
+/usr/bin/python3 -I -B ops/settlement/runtime/prepare_inputs.py \
+  --v70 "$V70" --v62a "$V62A" --values "$PUBLIC_VALUES" \
+  --ptau "$POWER15" --out "$PRIVATE/inputs"
+```
+
+The helper checks the nine inventory results, Xark, both schemas and the
+public circuit record. It copies 44 named V70 files, Xark, the public values,
+the circuit record and the power-15 file. It repeats the checks on the copy
+and compares every file against the original before publishing the local
+directory. It refuses linked inputs and existing destinations. The copy
+uses mode 0700 for directories, 0400 for data and 0500 for Xark.
+
+Keep the 48 files on protected storage. They include private proving material.
+Do not upload them to GitHub or include them in logs. The helper does not
+run Xark, install the release, include the worker or signer, or grant approval.
+The deployment ownership and permissions below apply separately.
+
 ## Deployment boundaries
 
 - [Host preparation](../../../deployments/settlement/host/README.md) provides
@@ -165,9 +195,9 @@ a clean exit. Preserve state if any operation is uncertain. Follow the
 preserving signer custody and off-host copies. Recovery does not automatically
 resume signing, reopen orders or discard pending deliveries.
 
-Still required before funded use are the original operator release and full
-receipt replay, dedicated-host qualification and failure drills, an
-independent review, separately authorized caps and custody, and governance
-activation. Demonstrate that Xark, indexer, Helius, signing and delivery fit
+Funded use still requires independent receipt replay for the exact release,
+dedicated-host qualification and failure drills, independent review,
+separately authorized caps and custody, and governance activation.
+Demonstrate that Xark, indexer, Helius, signing and delivery fit
 the 32-slot window under load. A read-only probe, archived proof or isolated
 validator run cannot establish this. Keep the pilot closed on any mismatch.

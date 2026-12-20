@@ -14,6 +14,7 @@ sys.path[:0] = [str(HERE), str(ROOT / 'tools/proof-review')]
 import gnark
 import v70_result as v
 import worker_control
+import wsl
 
 CONTROL = json.loads((ROOT / 'docs/evidence/worker-0944461.json').read_text())
 EARLIER = json.loads((ROOT / 'docs/evidence/worker-6b5be48.json').read_text())
@@ -81,6 +82,18 @@ class Results(unittest.TestCase):
                              summary=v.EXPECTED))
         self.assertEqual(CONTROL['workerControl']['finalized'], 15)
         self.assertEqual(CONTROL['workerControl']['settlement_proofs'], 0)
+
+    def test_original_workspace_replay_matches_both_revisions(self):
+        # Compare only the sanitized operator record. No private inputs or ledger.
+        evidence = ROOT / 'docs/evidence'
+        earlier = json.loads((evidence / 'worker-0944461-v70.json').read_text())
+        self.assertNotIn('harness', earlier)
+        harness = dict(source=wsl.HARNESS, manifest_sha256=wsl.REVIEW)
+        report = (evidence / '2026-12-20-v70-replay.json').read_text()
+        v.exact(report, dict(evidence=dict(earlier, harness=harness),
+                             inventory_ok=True, owner='matched', passed=9, total=9,
+                             failed_or_unchecked=[], missing_or_mismatched_tools=[],
+                             replay='matched', worker='matched', release='BLOCKED'))
 
     def test_gnark_shape_matches_pinned_diagnostic(self):
         expected = v.gnark_report()

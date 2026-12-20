@@ -2,6 +2,25 @@
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 
+**Original V70 build located and replayed.** The [operator's local run](evidence/2026-12-20-v70-replay.json)
+passed all nine [file checks](RELEASE_INPUTS.md), including the deployed
+program, platform owner and both proving projects. The worker archive and
+tools matched. Harness `b147ae2` ran worker `0944461` on an isolated validator.
+All 23 results matched the [earlier report](evidence/worker-0944461-v70.json).
+Of 25 finalized test transactions, 22 succeeded and three were rejected as
+expected. Six settlement proofs verified. After two restarts the worker
+reconciled the interrupted sell without resubmitting it. The known
+[gnark warning](GNARK.md) remains in both reports.
+
+This closes the original workspace search and operator rehearsal. The
+[supervised worker](../ops/settlement/runtime/README.md) is a separate build.
+The operator report alone cannot verify the setup ceremony, establish
+independent review or approve a release.
+
+For the supervised release, the [offline preparation tool](../ops/settlement/runtime/README.md#prepare-the-original-inputs-for-private-review)
+selects 48 files for private review. It checks the source and the staged copy
+and leaves the original projects in place. Its tests use disposable inputs.
+
 **Settlement host and release.** [Two Render deployments](evidence/2026-12-20-settlement-host.json)
 of [the recovery fix](https://github.com/sicutdeusvult/ghost-amm/pull/27)
 reopened the same seven-file checkpoint. At each startup the test worker
@@ -43,12 +62,6 @@ checks storage and observes the ring. It cannot settle orders. The
 [settlement service](../ops/settlement/runtime/README.md) still needs all
 of the following.
 
-- On the original build machine, locate `launchpad-v70.*` and
-  `tokens-stay-v62a.*` under the original `ghost-amm-atomic-cpi.*`
-  workspace, along with `~/ghost-values.txt` and the public phase-one file.
-  The local file `launchpad-v70.*/evidence/paths.txt` records their original
-  locations. Run the [release inventory](RELEASE_INPUTS.md) and replay the original
-  [V70 build](../ops/settlement/CANDIDATE.md). Keep these files private.
 - Qualify a Linux host with separate devices for trade records, encrypted
   backups and the fee signer's journal. Exercise signing, indexing, recovery
   and the full 32-slot settlement deadline on that host under load.
@@ -90,8 +103,9 @@ direct HTTPS. The [restore drill](https://github.com/sicutdeusvult/ghost-amm/act
 matched seven files across three disposable filesystems. Two finalized
 reads at slots 483739885 and 483739888 matched the deployed Ghost executable
 and both application verifiers. Activation was pending. No new worker runs on
-mainnet. A qualified host, original V70 proving projects, live timing and
-recovery trials, approval signatures and independent review remain outstanding.
+mainnet. The operator has since checked the original V70 projects. Host
+qualification, live timing and recovery trials, approval signatures and
+independent review remain outstanding.
 
 **Helius hosted proofs.** The [live relay test](HOSTED_ROUTES.md) verified
 all four synthetic Ghost proofs on SDK 0.9 and rejected four alternate

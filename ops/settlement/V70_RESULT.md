@@ -3,9 +3,24 @@
 The [validator](v70_result.py) runs offline on the operator's machine. It recognizes
 the [0944461 candidate](../../docs/evidence/worker-0944461.json) only. It does
 not execute the archive. The included tests generate **simulated transcripts**.
-The [operator report](../../docs/evidence/worker-0944461-v70.json) records
+The [first operator report](../../docs/evidence/worker-0944461-v70.json) records
 the 25-transaction result for the original candidate. It contains no
 `harness` field, so it does not establish that the updated WSL launcher ran.
+
+## Original workspace replay on 20 December 2026
+
+The [second operator report](../../docs/evidence/2026-12-20-v70-replay.json)
+preserves the JSON from the final `GHOST_RESULT` line. The outer fields
+record the [nine input checks](../../docs/RELEASE_INPUTS.md), matched owner,
+worker archive and local prerequisites. Inside `evidence`, `source` identifies
+the worker and `harness.source` identifies the updated rehearsal code. Their
+review manifests have different digests. The two runs agree on the worker
+archive, both executable hashes and all 23 summary fields, including the
+gnark warning and zero submissions on recovery.
+
+The regression test compares that public record with the pinned values.
+It has no access to the private files or ledger. Both reports retain
+`independently_verified: false` and `release: BLOCKED`.
 
 ## Collect and check on the original machine
 

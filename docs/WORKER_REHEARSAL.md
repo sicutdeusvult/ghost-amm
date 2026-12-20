@@ -15,6 +15,13 @@ uses the pinned deployed images.
 
 ## Candidate 0944461
 
+On 20 December the operator [ran the original projects again](evidence/2026-12-20-v70-replay.json)
+using [harness b147ae2](https://github.com/sicutdeusvult/ghost-amm/tree/b147ae2b498d6e25797281970889bc52e4fac5a8).
+All nine inventory checks passed, including the platform owner. Both the
+worker archive and the 23 result fields matched the earlier run. This
+report carries the [launcher and worker identities](../ops/settlement/V70_RESULT.md)
+separately. The supervised mainnet service did not run.
+
 The [operator's V70 report](evidence/worker-0944461-v70.json) records a
 successful local rehearsal with the [candidate binaries](evidence/worker-0944461.json).
 All 23 summary fields match the interruption test, including six settlement

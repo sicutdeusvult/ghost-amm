@@ -11,8 +11,10 @@ order entry.
 
 ## Candidate and scope
 
-- The [0944461 operator report](evidence/worker-0944461-v70.json) matches all
-  23 expected summary fields and the [candidate artifact hashes](evidence/worker-0944461.json).
+- The [20 December operator replay](evidence/2026-12-20-v70-replay.json)
+  identifies harness `b147ae2` and reports nine passing input checks.
+  The worker hashes and all 23 results match the [earlier operator report](evidence/worker-0944461-v70.json)
+  for [0944461](evidence/worker-0944461.json). Both runs used the isolated worker.
   Independently verify the 25 transaction receipts, including the original
   interrupted sell, and match the six settlement proofs to the ledger.
   The public 15-transaction deposit control covers a separate scenario.

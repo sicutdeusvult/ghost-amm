@@ -22,7 +22,7 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Shielded pool](docs/SPR_RESTORE.md) | Eight synthetic pool proofs verified across four SPR circuits, with 16 negative checks. |
 | [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
 | [Agave 4.3.2](docs/AGAVE_REHEARSAL.md) | [58 finalized transactions](docs/evidence/agave-50332272511.json) across three isolated ledgers using both deployed binaries. These public ledgers covered creation and funding. |
-| [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | The [operator report for 0944461](docs/evidence/worker-0944461-v70.json) covers 25 finalized synthetic transactions, including three expected rejections. Six settlement proofs, two fills, graduation, fees, withdrawals and a 0.1 test SOL refund matched expectations. Independent replay is pending. |
+| [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | The [20 December operator replay](docs/evidence/2026-12-20-v70-replay.json) passed all nine original input checks. Worker `0944461` finalized 25 synthetic transactions with three expected rejections, six settlement proofs and a 0.1 test SOL refund. All 23 results matched the earlier run. Independent replay is pending. |
 | [Lost confirmation](docs/INTERRUPTION.md) | The worker recovered the original sell after confirmation was interrupted. The operator reported two restarts and zero new submissions during recovery. |
 | [Isolated worker candidate](ops/settlement/CANDIDATE.md) | Authenticated local controls, durable pending sends, byte-for-byte finality checks and a restart hold. [Public validator results](docs/evidence/worker-0944461.json) cover deposits. Pilot limits are offline only. |
 | [gnark serialization](docs/GNARK.md#cross-version-serialization-results-19-december-2026) | All 21 component round trips matched. [Seven fresh local proofs](docs/GNARK.md#fresh-proofs-under-both-pinned-readers) passed, including six additional cross-version checks on the shared shapes. Three reader warnings remain. |
@@ -146,7 +146,7 @@ tools/          verify_tree.py, scan_secrets.py, export-deployment.sh
 
 ## Where it stands
 
-See the [18 December progress report](docs/PROGRESS.md) and [historical validator notes](docs/STATUS.md).
+See the [latest progress report](docs/PROGRESS.md) and [historical validator notes](docs/STATUS.md).
 
 | | |
 |---|---|
@@ -154,8 +154,8 @@ See the [18 December progress report](docs/PROGRESS.md) and [historical validato
 | Its ring | Registered with the pool at `FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ`. **Not activated**: until the pool's governance activates it, the pool refuses everything in it. |
 | The keys of the two relations | Made from a public phase-1 file and **one** part, by one person. |
 | The service | The operator reported a V68A local validator run. Current public checks use loopback and synthetic inputs. Production service disconnected. |
-| The launchpad | V70 tested the V62A engine. The combined release candidate still needs a full run. |
-| Review | None. No audit, no review by anybody but the writers. |
+| The launchpad | The original V70 projects passed an isolated settlement replay. The [supervised settlement build](ops/settlement/runtime/README.md) still needs end-to-end testing on its production host. |
+| Review | Independent approval of the production release is pending. |
 
 ## Check it yourself
 
