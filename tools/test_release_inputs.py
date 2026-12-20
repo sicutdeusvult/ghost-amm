@@ -1,12 +1,15 @@
 """Offline checks with synthetic files. Never read an operator bundle."""
 import json
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import check_release_inputs as audit
+import check_release_workspace as workspace
 
 
 def put(path, data):
@@ -208,6 +211,91 @@ class ReleaseInputs(unittest.TestCase):
         self.assertEqual(report['release'], 'BLOCKED')
         self.assertFalse(report['ceremony_verified'])
         self.assertFalse(report['validator_executed'])
+
+
+class OriginalWorkspace(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve() / 'private-operator'
+        self.work = self.home / 'ghost-amm-atomic-cpi.ABCDEF'
+        self.bundle = self.work / 'launchpad-v70.ABCDEF'
+        self.bundle.mkdir(parents=True)
+
+    def test_published_record_matches_the_public_rebuild(self):
+        pins = runpy.run_path(str(audit.ROOT / 'tools/proof-review/fresh.py'))['CIRCUITS']
+        self.assertEqual(pins.keys(), audit.PROJECT.keys())
+        expected = ''.join(f'{pin}  {folder}/{audit.BUILD}/circuit.xbc\n'
+                           for folder, pin, _ in pins.values())
+        self.assertEqual(audit.read(workspace.RECORD), expected)
+        self.assertEqual(audit.sha(expected.encode()), workspace.RECORD_SHA256)
+
+    def test_only_the_trusted_record_is_used_even_without_v62a(self):
+        values = self.home / 'ghost-values.txt'
+        default = self.home / audit.POWER
+        other = self.home / 'public.ptau'
+        # Neither the V70 path list nor a sibling's circuit record provides trust.
+        put(self.bundle / 'evidence/paths.txt', 'ignore this operator path')
+        for supplied in (None, other):
+            with self.subTest(default=supplied is None), \
+                    patch.object(audit, 'inventory', wraps=audit.inventory) as inventory:
+                report = workspace.inspect(self.home, supplied)
+                self.assertEqual(report['workspace_status'], 'selected')
+                self.assertEqual(len(report['failed_or_unchecked']), 9)
+                inventory.assert_called_once_with(bundle=self.bundle, values=values,
+                                                  ptau=supplied or default, circuits=workspace.RECORD)
+            put(self.work / 'tokens-stay-v62a.ABCDEF/evidence/circuit.sha256', 'untrusted')
+        with patch.object(workspace, 'RECORD', self.work / 'tokens-stay-v62a.ABCDEF/evidence/circuit.sha256'):
+            self.rejected(self.home, 'circuit_record_mismatch')
+
+    def rejected(self, home, status):
+        with patch.object(audit, 'inventory', wraps=audit.inventory) as inventory:
+            result = workspace.inspect(home)
+            inventory.assert_called_once_with()
+        self.assertEqual(result['workspace_status'], status)
+        self.assertFalse(result['inventory_ok'])
+        self.assertEqual(result['release'], 'BLOCKED')
+        self.assertNotIn(str(self.home), json.dumps(result))
+
+    def test_requires_exactly_one_direct_candidate_without_links(self):
+        self.rejected(Path('.'), 'invalid_or_unreadable')
+        self.rejected(Path('/'), 'invalid_or_unreadable')
+        self.rejected(self.work / '..', 'invalid_or_unreadable')
+        link = self.home.parent / 'alias'
+        link.symlink_to(self.home)
+        self.rejected(link, 'invalid_or_unreadable')
+        self.rejected(link / self.work.name, 'invalid_or_unreadable')
+        second = self.home / 'ghost-amm-atomic-cpi.OTHER'
+        second.mkdir()
+        self.rejected(self.home, 'workspace_ambiguous')
+        second.rmdir()
+        alias = self.work / 'launchpad-v70.OTHER'
+        alias.symlink_to(self.bundle)
+        self.rejected(self.home, 'v70_ambiguous')
+        self.bundle.rmdir()
+        self.rejected(self.home, 'v70_invalid')
+        alias.unlink()
+        (self.work / 'nested' / self.bundle.name).mkdir(parents=True)
+        self.rejected(self.home, 'v70_missing')
+        self.rejected(self.home.parent, 'workspace_missing')
+
+    def test_cli_partial_result_uses_release_verifiers_and_redacts_paths(self):
+        for name in audit.PROJECT:
+            data = (audit.pinned_vk(name) if name == 'market' else
+                    (audit.ROOT / 'engine/verifier/refund.verifying_key.solana.bin').read_bytes())
+            put(self.bundle / 'export' / name / 'verifying_key.solana.bin', data)
+        run = subprocess.run([sys.executable, '-I', '-B', workspace.__file__, self.home],
+                             capture_output=True, timeout=15)
+        self.assertEqual(run.returncode, 2)
+        self.assertFalse(run.stderr)
+        self.assertNotIn(b'private-operator', run.stdout)
+        report = json.loads(run.stdout)
+        self.assertTrue(report['checks']['market/exported_verifier'])
+        self.assertFalse(report['checks']['refund/exported_verifier'])
+        self.assertEqual(len(report['failed_or_unchecked']), 8)
+        self.assertFalse(report['ceremony_verified'])
+        self.assertFalse(report['validator_executed'])
+        self.assertEqual(report['release'], 'BLOCKED')
 
 
 if __name__ == '__main__':
