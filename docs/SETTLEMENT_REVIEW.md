@@ -1,6 +1,9 @@
 # Ghost AMM settlement review handoff
 
-**Status on 19 December 2026 — no independent sign-off.** The current
+**Status on 20 December 2026 — no independent sign-off.** Review the
+[separate supervised mainnet candidate](../ops/settlement/runtime/README.md)
+including the staged source, signing policy, custody boundary, proof relay,
+indexer, backup controller and both release signatures. The archived
 [service entry point](../engine/host/src/bin/ghost-service.rs) is marked
 for synthetic use. This document records engineering checks and the work
 for an independent reviewer. Keep the service disconnected from public
