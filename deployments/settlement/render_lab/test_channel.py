@@ -90,6 +90,25 @@ class Checks(unittest.TestCase):
         with patch.dict(os.environ, LAB_SIGNER_HOST='ghost-lab-signer-ab12'):
             self.assertEqual(service.address('signer'), ('ghost-lab-signer-ab12', 10000))
 
+    def test_strict_render_key_parsing(self):
+        import base64
+        for encoder in (base64.b64encode, base64.urlsafe_b64encode):
+            encoded = encoder(self.key).decode()
+            for data in (encoded, encoded.rstrip('=')):
+                with patch.dict(os.environ, LAB_SIGNER_KEY=data):
+                    self.assertEqual(service.secret('signer'), self.key)
+                    self.assertNotIn('LAB_SIGNER_KEY', os.environ)
+        for data in ('', 'invalid', 'A' * 43, 'A' * 42 + 'B=', 'x' * 45):
+            with patch.dict(os.environ, LAB_SIGNER_KEY=data), self.assertRaises(ValueError):
+                service.secret('signer')
+
+    def test_authenticated_failure_never_logs_payload(self):
+        def fail(_):
+            raise OSError('private diagnostic')
+        with patch.object(service, 'emit') as log, self.assertRaises(OSError):
+            service.measured('vault', fail, {'private': 'private request'})
+        log.assert_called_once_with('operation_failed', role='vault', kind='OSError')
+
     def test_refuse_web_service_or_wrong_identity_before_start(self):
         for kind, name in [('web', 'ghost-lab-vault'), ('pserv', 'ghost-lab-prover'),
                            ('worker', 'ghost-lab-vault'), ('pserv', 'privacycash')]:

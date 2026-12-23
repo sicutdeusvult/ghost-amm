@@ -38,6 +38,8 @@ def respond(root: Path, request: dict) -> dict:
             disk = opened(part, guard.DIR, disk)
         fresh = False
         if request['intent'] == 'fill':
+            if FOLDER not in os.listdir(disk):
+                require(not os.listdir(disk), 'signer_wrong_disk')
             try:
                 os.mkdir(FOLDER, 0o700, dir_fd=disk)
                 fresh = True

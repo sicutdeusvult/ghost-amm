@@ -34,7 +34,10 @@ def emit(event, **details):
 
 def secret(key):
     value = os.environ.pop('LAB_' + key.upper() + '_KEY')
-    raw = base64.b64decode(value, validate=True)
+    require(re.fullmatch(r'[A-Za-z0-9+/_-]{43}=?', value))
+    encoded = value.rstrip('=') + '='
+    raw = base64.b64decode(encoded, altchars=b'-_', validate=True)
+    require(encoded.encode() in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)))
     require(len(raw) == 32 and raw != bytes(32))
     return raw
 
@@ -133,6 +136,15 @@ def worker(revision, stopping):
             stopping.wait(15)
 
 
+def measured(role, handler, request):
+    """Only authenticated calls reach this point. Never log inputs or exceptions."""
+    try:
+        return handler(request)
+    except Exception as exc:
+        emit('operation_failed', role=role, kind=type(exc).__name__)
+        raise
+
+
 def private(role, revision, stopping):
     link = channel.Link(role, revision, secret(role))
     require(os.environ.get('PORT', str(channel.PORT)) == str(channel.PORT))
@@ -142,8 +154,11 @@ def private(role, revision, stopping):
             handler = stack.enter_context(proving.backend(BUNDLE))
         else:
             recovery.check_mount(MOUNT)
+            allowed = signing.FOLDER if role == 'signer' else recovery.VAULT
+            require(set(os.listdir(MOUNT)) <= {allowed})
             handler = partial(signing.respond if role == 'signer' else recovery.vault, MOUNT)
-        server = stack.enter_context(channel.PrivateServer(('0.0.0.0', channel.PORT), link, handler))
+        server = stack.enter_context(channel.PrivateServer(
+            ('0.0.0.0', channel.PORT), link, partial(measured, role, handler)))
         emit('private_ready', role=role, revision=revision)
         while not stopping.is_set():
             server.handle_request()

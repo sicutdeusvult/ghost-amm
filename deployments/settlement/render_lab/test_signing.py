@@ -97,6 +97,12 @@ class SignerTests(unittest.TestCase):
         with self.assertRaises(OSError):
             self.call(self.request)
 
+    def test_refuse_initialization_beside_unrelated_data(self):
+        (self.root / 'foreign').write_bytes(b'other')
+        with self.assertRaisesRegex(lab.guard.Hold, 'signer_wrong_disk'):
+            self.call(self.request)
+        self.assertEqual(os.listdir(self.root), ['foreign'])
+
 
 if __name__ == '__main__':
     unittest.main()

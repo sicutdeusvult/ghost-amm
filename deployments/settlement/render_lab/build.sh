@@ -12,7 +12,15 @@ case "$1" in
 esac
 test ! -e .lab-bundle
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+cleanup() {
+  # Go makes downloaded module directories read-only. Confine cleanup to
+  # the fresh cache for this invocation, without touching shared Go caches.
+  if [[ -d "$work/modules" ]]; then
+    find "$work/modules" -type d -exec chmod u+w -- {} +
+  fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
 curl -q -fsSL --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' \
   https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$work/go.tar.gz"
 echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $work/go.tar.gz" | sha256sum --check
