@@ -11,6 +11,21 @@ import proving
 from proving import prepare, require, smoke
 
 
+GO_SHA256 = '309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9'
+
+
+def toolchain(work):
+    """Set the environment inside Python after any native runtime PATH setup."""
+    compiler = work / 'go/bin/go'
+    require(compiler.resolve(strict=True) == compiler and prepare.digest(compiler) == GO_SHA256)
+    os.environ.update(PATH=f'{compiler.parent}:/usr/bin:/bin', GOPATH=str(work / 'modules'),
+                      GOMODCACHE=str(work / 'modules/pkg/mod'), GOCACHE=str(work / 'go-build'))
+    env = prepare.build_environment(work)
+    require(shutil.which('go', path=env['PATH']) == str(compiler))
+    require(prepare.run(['go', 'version'], work, env).strip() == prepare.GO)
+    print('Pinned Go executable verified in the builder process.', flush=True)
+
+
 def build(upstream, target):
     require(target.is_absolute() and target.resolve() == target and not os.path.lexists(target))
     # prepare.fetch enforces a fresh build outside the source checkout. Publish
@@ -38,7 +53,10 @@ def build(upstream, target):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--tools', type=Path)
     parser.add_argument('upstream', type=Path)
     parser.add_argument('target', type=Path)
     args = parser.parse_args()
+    if args.tools:
+        toolchain(args.tools.resolve(strict=True))
     build(args.upstream.resolve(strict=True), args.target.absolute())

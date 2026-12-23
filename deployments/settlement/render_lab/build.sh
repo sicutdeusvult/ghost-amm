@@ -11,7 +11,7 @@ case "$1" in
   *) exit 2 ;;
 esac
 test ! -e .lab-bundle
-work=$(mktemp -d)
+work=$(mktemp -d "$PWD/.go-lab.XXXXXXXX")
 cleanup() {
   # Go makes downloaded module directories read-only. Confine cleanup to
   # the fresh cache for this invocation, without touching shared Go caches.
@@ -25,6 +25,7 @@ curl -q -fsSL --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' \
   https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$work/go.tar.gz"
 echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $work/go.tar.gz" | sha256sum --check
 tar -xzf "$work/go.tar.gz" -C "$work"
+"$work/go/bin/go" version
 rev=f328bb498463527664f7bc6455f6d4f69dbdbf56
 git -C "$work" init --quiet
 git -C "$work" -c credential.helper= fetch -q --no-tags --depth=1 https://github.com/helius-labs/privacy-rings.git "$rev"
@@ -32,5 +33,4 @@ test "$(git -C "$work" rev-parse FETCH_HEAD)" = "$rev"
 mkdir "$work/inputs"
 git -C "$work" archive "$rev" prover/server | tar -xf - -C "$work/inputs"
 # The source manifest and all binary pins are checked again by the bundle builder.
-export PATH="$work/go/bin:$PATH" GOPATH="$work/modules" GOMODCACHE="$work/modules/pkg/mod" GOCACHE="$work/go-build"
-python3 -IB "$lab/build_prover.py" "$work/inputs" "$PWD/.lab-bundle"
+python3 -IB "$lab/build_prover.py" --tools "$work" "$work/inputs" "$PWD/.lab-bundle"
