@@ -1,5 +1,8 @@
 # Mainnet settlement candidate
 
+**Local v1.1 candidate.** See the [separate build and signed schema 2 profile](../local_spp/README.md)
+for self-hosted proofs. The following notes describe the historical Helius v1 backend.
+
 **23 December 2026.** The observer recognizes [SPP v1.1](../../../docs/SPP_V11.md).
 This candidate's Rust keys belong to the previous pool. The supervisor rejects
 the new profile, including when a ring is active. The historical procedure

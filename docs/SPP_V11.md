@@ -57,7 +57,9 @@ containing the four files from the [upstream lock](https://github.com/helius-lab
 The [reference](../tools/spp-v11.json) records the source hashes. The local
 proof replay needs Go 1.27.5 on Linux amd64 with the locked modules cached.
 It checks every key and proof, rebuilds both test binaries and regenerates
-the synthetic inputs offline.
+the synthetic inputs offline. The [reproducible build](../tools/local-spp/README.md)
+normalizes shared assembly paths so that the binary checks work in a new
+Go module cache.
 
 ```bash
 python3 -IB tools/test_spp_v11.py
@@ -113,10 +115,13 @@ The test uses only public fixture files and runs without a prover.
 
 The [Helius Custom Rings documentation](https://www.helius.dev/docs/privacy/integration/custom-ring)
 describes an audit in progress with a January 2027 target. Ghost still
-requires its own independent review and governance activation. The historical
-Rust worker uses SPR 0.10.0 and the previous keys. Its supervisor refuses
-the new pool even if governance changes. The upstream Rust workspace now
-uses 0.11.0. A compatible worker needs an end-to-end replay, current hosted
-proof delivery and verification, and qualified storage and signing custody
-before it can be used with funds. The [V70 replay](WORKER_REHEARSAL.md)
+requires its own independent review and governance activation. The [self-hosted worker](../ops/settlement/local_spp/README.md)
+has a separate build, an isolated prover and a signed schema 2 profile.
+The original Rust worker and all schema 1 approvals remain bound to the
+old pool. Review the new release and qualify storage, custody, recovery
+and deployment before using it with funds. The [V70 replay](WORKER_REHEARSAL.md)
 remains evidence for its original worker and pool.
+
+The [upstream contribution](../contrib/helius/README.md) provides the missing
+key packaging and local provider checks. Helius owns the production catalog
+and deployment. Neither the local prover nor the proposed patches change it.

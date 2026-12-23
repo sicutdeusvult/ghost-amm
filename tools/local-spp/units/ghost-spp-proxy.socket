@@ -1,0 +1,11 @@
+[Unit]
+Description=Ghost worker's local proof socket
+
+[Socket]
+ListenStream=/run/ghost-spp.sock
+SocketUser=ghost
+SocketGroup=ghost
+SocketMode=0600
+Accept=no
+Backlog=8
+RemoveOnStop=yes

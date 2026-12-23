@@ -18,6 +18,7 @@ on:
       - tools/check_spp_v11.py
       - tools/test_spp_v11.py
       - tools/replay_spp_v11.py
+      - tools/trim_gnark_asm.py
       - tools/test_replay_spp_v11.py
       - docs/evidence/2026-12-23-spp-v11-local/**
       - tools/spp-v11.json

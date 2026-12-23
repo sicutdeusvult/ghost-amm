@@ -1,0 +1,33 @@
+[Unit]
+Description=Ghost private SPP v1.1 prover
+
+[Service]
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=150
+ExecStart=/usr/bin/python3 -ISB /opt/ghost-amm/tools/local-spp/serve.py --systemd
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+User=ghost-prover
+Group=ghost-prover
+UMask=0077
+Restart=no
+KillMode=control-group
+TimeoutStopSec=15
+LimitCORE=0
+MemorySwapMax=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/srv/ghost-state -/srv/ghost-vault -/run/ghost-worker-secrets -/run/ghost-proof
+InaccessiblePaths=-/run/ghost-signer-secrets -/run/ghost-fee-signer -/var/lib/ghost-fee-signer -/etc/ghost -/opt/ghost

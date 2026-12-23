@@ -1,0 +1,34 @@
+[Unit]
+Description=Forward the Ghost proof socket to the private prover
+BindsTo=ghost-local-spp.service ghost-spp-proxy.socket
+After=ghost-local-spp.service ghost-spp-proxy.socket
+JoinsNamespaceOf=ghost-local-spp.service
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=8 127.0.0.1:3001
+RestrictAddressFamilies=AF_UNIX AF_INET
+User=ghost-prover
+Group=ghost-prover
+UMask=0077
+Restart=no
+KillMode=control-group
+TimeoutStopSec=15
+LimitCORE=0
+MemorySwapMax=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/srv/ghost-state -/srv/ghost-vault -/run/ghost-worker-secrets -/run/ghost-proof
+InaccessiblePaths=-/run/ghost-signer-secrets -/run/ghost-fee-signer -/var/lib/ghost-fee-signer -/etc/ghost -/opt/ghost

@@ -22,6 +22,13 @@ REPORT = ROOT / 'docs/evidence/2026-12-23-spp-v11-local.json'
 REPORT_HASH = '50d722db88da29993e8a56ef28f6fa9cf885cc69ca8d4d03f51636434c5c25d6'
 SOURCE_HASH = '0ce247082243ab40041ae4d827208caf91f5c7f048154b732d4454700b6baa1d'
 PROOFS = ROOT / 'ops/settlement/interop/proofs'
+# Preserve the first build's report above. These pins use the same source
+# and Go version, with path-independent assembly metadata on clean builders.
+REBUILD = {
+    'prover_sha256': 'a7c63e3d9b107600387db6bcdf2860de206de82bfed427b6b4772f2b2e7e3b25',
+    'fixture_binary_sha256': 'c6122c4fbcfbccf33af7542d4fecea4e196f48bc74788a25030e57ae026070a7',
+    'verifier_sha256': 'a3340cbd34e88f40cc230f5e574a0783c8f754697a7439298772c00056518824',
+}
 
 
 def stage_source(source, target):
@@ -79,6 +86,19 @@ def run(args, cwd, env):
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True).stdout
 
 
+def build_flags(server, env):
+    wrapper = Path(__file__).resolve().with_name('trim_gnark_asm.py')
+    cache = run(['go', 'env', 'GOMODCACHE'], server, env).decode().rstrip('\n')
+    require(Path(cache).is_absolute() and ';' not in cache and '=>' not in cache)
+    require('"' not in str(wrapper))
+    env['GOMODCACHE'] = cache
+    # Give Go a distinct cache key for the trimmed assembly. The macro is
+    # unused by gnark-crypto. Go does not key the cache on -toolexec alone.
+    return ['-buildvcs=false', '-trimpath', '-mod=readonly',
+            f'-toolexec=/usr/bin/python3 -ISB "{wrapper}"',
+            '-asmflags=github.com/consensys/gnark-crypto/...=-D=GHOST_SPP_V11']
+
+
 def replay(upstream, keys):
     report = json.loads(pinned(REPORT, REPORT_HASH))
     with tempfile.TemporaryDirectory() as temp:
@@ -92,13 +112,13 @@ def replay(upstream, keys):
         build_env.update(CGO_ENABLED='0', GOWORK='off', GOENV='off', GOTELEMETRY='off',
                          GOTOOLCHAIN='local', GOPROXY='off', GOMAXPROCS='4', TMPDIR=str(root))
         require(run(['go', 'version'], server, build_env).strip() == b'go version go1.27.5 linux/amd64')
-        flags = ['-buildvcs=false', '-trimpath', '-mod=readonly']
+        flags = build_flags(server, build_env)
         run(['go', 'test', '-c', *flags, '-o', '../../fixture.test', './circuits/spp_transaction/shared'],
             server, build_env)
         run(['go', 'build', *flags, '-o', '../../new-check', '../../main.go'], server, build_env)
         run(['go', 'mod', 'verify'], server, build_env)
-        require(digest(root / 'fixture.test') == report['build']['fixture_binary_sha256'])
-        require(digest(root / 'new-check') == report['build']['verifier_sha256'])
+        require(digest(root / 'fixture.test') == REBUILD['fixture_binary_sha256'])
+        require(digest(root / 'new-check') == REBUILD['verifier_sha256'])
         (root / 'inputs').mkdir()
         env = dict(GOMAXPROCS='4', TMPDIR=str(root), AEGLOS_FIXTURES=str(root / 'inputs'))
         run(['./fixture.test', '-test.run', '^TestGhostSyntheticInputs$', '-test.timeout', '2m'], root, env)

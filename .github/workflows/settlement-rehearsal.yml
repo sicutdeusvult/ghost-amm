@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/settlement-rehearsal.yml
       - ops/settlement/seeded/**
+      - ops/settlement/local_spp/**
+      - tools/local-spp/**
       - ops/settlement/host/**
       - ops/settlement/runtime/**
       - ops/settlement/custody/**
@@ -44,12 +46,30 @@ jobs:
           cargo fetch --locked --manifest-path engine/host/Cargo.toml
           bash deployments/settlement/host/drill/ci.sh
   settlement:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [mainnet-482586541, mainnet-484623741]
+    env:
+      POOL_PROFILE: ${{ matrix.profile }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: matrix.profile == 'mainnet-484623741'
+        with:
+          repository: helius-labs/privacy-rings
+          ref: f328bb498463527664f7bc6455f6d4f69dbdbf56
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: matrix.profile == 'mainnet-484623741'
+        with:
+          go-version: '1.27.5'
+          cache: false
       - name: Check templates and namespace support
         run: |
           echo "GHOST_RUNNER_ENVIRONMENT=${{ runner.environment }}" >> "$GITHUB_ENV"
@@ -66,8 +86,12 @@ jobs:
         run: |
           rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown --no-self-update
           CARGO_HOME="$RUNNER_TEMP/fresh-registry" cargo +1.98.1 fetch --locked --manifest-path engine/host/Cargo.toml
-          python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
-          bash tools/proof-review/prepare-echo.sh "$RUNNER_TEMP/echo-public"
+          if [ "$POOL_PROFILE" = mainnet-484623741 ]; then
+            /usr/bin/python3 -ISB tools/local-spp/prepare.py --fetch --upstream "$PWD/upstream" "$RUNNER_TEMP/spr"
+          else
+            python3 -B tools/restore_spr.py --fetch "$RUNNER_TEMP/spr"
+          fi
+          bash tools/proof-review/prepare-echo.sh "$RUNNER_TEMP/echo-public" --pool-profile "$POOL_PROFILE"
           cd "$RUNNER_TEMP"
           curl -q --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
             https://github.com/anza-xyz/agave/releases/download/v4.3.2/solana-release-x86_64-unknown-linux-gnu.tar.bz2 \
@@ -81,7 +105,7 @@ jobs:
           bash ops/settlement/seeded/xark/build.sh "$RUNNER_TEMP/seeded-xark" &
           xark=$!
           bash ops/settlement/seeded/sbf/build.sh "$RUNNER_TEMP/ghost-seeded.so"
-          /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py compile
+          /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py compile --pool-profile "$POOL_PROFILE"
           wait "$xark"
       - name: Finalize the 25 test transactions and compare V70 accounting
-        run: /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py run
+        run: /usr/bin/python3 -I -B -u ops/settlement/seeded/run.py run --pool-profile "$POOL_PROFILE"

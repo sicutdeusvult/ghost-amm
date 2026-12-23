@@ -8,7 +8,11 @@ whether each proposed movement of shielded notes follows the market rules.
 
 [Shielded pool v1.1](docs/SPP_V11.md) rotated all four Ghost proving keys.
 The [updated launchpad](launchpad/docs/sdk-upgrade.md) uses the 22 December Helius source.
-Four proofs passed locally. The v2 service listed one current key. Three settlement and refund routes are missing.
+Four proofs passed locally. The v2 service listed one current key. Three settlement and refund routes are missing from the hosted service.
+
+[Self-hosted proving](ops/settlement/local_spp/README.md) uses the four current
+keys on a private host. The [two proposed Helius patches](contrib/helius/README.md)
+are available for upstream review. Funded trading stays disabled.
 
 The program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser

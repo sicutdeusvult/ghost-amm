@@ -133,6 +133,53 @@ class Supervisor(unittest.TestCase):
                 with self.assertRaises(s.guard.Hold):
                     s.serve(left, lambda:(100,102), self.path, self.policy)
 
+    def test_local_proving_requires_an_independent_signed_release(self):
+        plan = dict(self.plan, schema=2, proving=s.local_profile())
+        raw, sigs = self.signed(plan)
+        parsed, policy = s.verify(raw, b'test', self.keys, sigs)
+        self.assertNotEqual(policy.scope_sha256, self.policy.scope_sha256)
+        with self.assertRaises(InvalidSignature):
+            s.verify(raw, b'test', self.keys, self.signatures)
+        for override in [dict(schema=1), dict(schema=3), dict(proving={}),
+                         dict(proving={**plan['proving'], 'backend':'helius-v1'}),
+                         dict(proving={**plan['proving'], 'keys':{}}),
+                         dict(proving={**plan['proving'], 'prover_sha256':'ff'*32})]:
+            wrong, signatures = self.signed({**plan, **override})
+            with self.assertRaises(s.guard.Hold):
+                s.verify(wrong, b'test', self.keys, signatures)
+        files = {k:k for k in ('worker','platform','xark','market','refund')}
+        args, env = s.worker(parsed, files, 89, 11)
+        self.assertEqual(args[14], 'local-spp-v11')
+        self.assertFalse(any('PROVER' in name or 'PROXY' in name for name in env))
+
+    def test_v11_plan_rejects_old_pool_inactive_registration_and_wrong_slot(self):
+        slot = s.observer.pool.V11_DEPLOYED
+        state = report()
+        policy = SimpleNamespace(first_slot=slot, end_slot=slot+99)
+        profile = s.observer.pool.V11
+        state['providers'] = {h:dict(slot=slot+i) for i,h in enumerate(s.observer.HOSTS)}
+        with self.assertRaises(s.guard.Hold):
+            s.active(state, policy, profile=profile)
+        state['profile'] = profile
+        self.assertEqual(s.active(state, policy, profile=profile), (slot, slot+1))
+        for bad in [dict(activated=False), dict(state='pending'), dict(authority_rail=True),
+                    dict(providers={h:dict(slot=slot-1) for h in s.observer.HOSTS})]:
+            with self.assertRaises(s.guard.Hold):
+                s.active({**state, **bad}, policy, profile=profile)
+
+    def test_local_worker_requires_private_socket(self):
+        # The integration job exercises the real socket in a private namespace.
+        import stat
+        info = dict(st_uid=os.geteuid(), st_mode=stat.S_IFSOCK | 0o600, st_nlink=1)
+        with patch.object(s,'LOCAL_SOCKET') as path, patch.object(s.artifacts, '_entry'):
+            path.lstat.return_value = SimpleNamespace(**info)
+            s.local_socket()
+            for bad in [dict(st_mode=stat.S_IFREG | 0o600), dict(st_mode=stat.S_IFSOCK | 0o660),
+                        dict(st_nlink=2), dict(st_uid=os.geteuid()+1)]:
+                path.lstat.return_value = SimpleNamespace(**{**info, **bad})
+                with self.assertRaises(s.guard.Hold):
+                    s.local_socket()
+
     def test_worker_configuration_has_no_signer_seed_or_environment_inheritance(self):
         files = {k:k for k in ('worker','platform','xark','market','refund')}
         args, env = s.worker(self.plan, files, 89, 11)
