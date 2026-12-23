@@ -26,12 +26,13 @@ from rehearse import (BUDGET, GHOST, POOL, SOL_DEPOSIT, SPL_DEPOSIT, SYSTEM, TOK
                       check, le, load, ro, rw, sign)
 from validator import LOADER, PORT, wait_for
 
-TREE_STEPS, TREE_BYTES, BATCH = 4, 40080, 499900
-BATCHES = (1000, BATCH)
+TREE_STEPS, TREE_BYTES = 4, 40080
+DEFAULT_QUEUE = 1_000
+BATCHES = (DEFAULT_QUEUE, 499_900)
 ORDERS_SHA = "41d91927f085d2f406459b1305309397e724981407a297d67fbbb3bb82f22f7c"
 
 
-def tree_capital(rent, batch=BATCH):
+def tree_capital(rent, batch=DEFAULT_QUEUE):
     # spr-interface::state::tree_creation_lamports reserves three batches.
     check(type(batch) is int and batch in BATCHES, "Unsupported input queue size")
     return rent(TREE_BYTES) + 3 * batch * rent(11)
@@ -85,7 +86,7 @@ def initialize(a, payer, upgrade, roles):
                                       ro(SYSTEM), ro(a.pool), ro(a.program_data)])
 
 
-def create_tree(a, payer, tree_authority, batch=BATCH):
+def create_tree(a, payer, tree_authority, batch=DEFAULT_QUEUE):
     # v1.1.0 tree 0, 100 proof batches, default height and reimbursements.
     check(type(batch) is int and batch in BATCHES, "Unsupported input queue size")
     data = (b"\x02" + le(0, 2) + le(batch) + le(batch // 100) + le(40, 4)
@@ -377,7 +378,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("pool-id", "ghost-id"):
         parser.add_argument("--" + name, type=Pubkey.from_string, required=True)
-    parser.add_argument("--batch", type=int, choices=BATCHES, default=BATCH)
+    parser.add_argument("--batch", type=int, choices=BATCHES, default=DEFAULT_QUEUE)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     os.umask(0o077)

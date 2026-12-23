@@ -2,6 +2,9 @@
 
 **Mainnet preparation · No public deployment · Funded trading disabled**
 
+The unsigned plan selects **1,000 entries per queue and 10 per proof**. The registration
+ends inactive. The 499,900-entry option remains available for an explicit comparison.
+
 A new Solana program owns its own protocol configuration, custody, trees and ring registrations.
 The second program is a new Ghost V70 build bound to that pool. The original deployed programs,
 their governance and their funds stay separate. Balances, notes, liquidity and anonymity sets
@@ -45,21 +48,47 @@ without passing the deployment wallet into the ring. All permissionless flags st
 Protocol administration must register each supported SPL mint. A protocol administrator can
 rotate the activation authority. Deactivating a funded ring can strand its users' notes.
 
-[Mainnet RPC quote on 23 December 2026](../../docs/evidence/2026-12-23-independent/mainnet-rent.json)
-for the first 592,288-byte pool and 94,840-byte Ghost build, using loader v3 and exact program capacity.
+[Mainnet RPC quote on 23 December 2026](../../docs/evidence/2026-12-23-independent/selected-rent.json)
+for the [592,296-byte pool and 94,840-byte Ghost build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/51328112596),
+using loader v3 and exact program capacity.
 
 | Tree queue | Proof batch | Tree rent and reserve | Total persistent funding including both programs |
 | ---: | ---: | ---: | ---: |
-| 1,000 | 10 | 1.177310600 SOL | 2.950035875 SOL |
-| 499,900 | 4,999 | 536.883658100 SOL | 538.656383375 SOL |
+| **1,000 (selected)** | 10 | 1.177310600 SOL | **2.950056475 SOL** |
+| 499,900 | 4,999 | 536.883658100 SOL | 538.656403975 SOL |
 
-Choose one tree. The smaller queue requires more frequent batch proofs. Validate forester
-throughput before choosing it. The [upstream formula](https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/program-libs/interface/src/state/tree.rs)
+The [upstream formula](https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/program-libs/interface/src/state/tree.rs)
 reserves three queue generations of 11-byte nullifier account rent. Local validator rent
 rates can differ. These figures are required balances. Allow for temporary upload buffers
 (about 1.526 SOL for the pool and 0.245 SOL for Ghost), transaction fees, account funding,
 mint registration, operations and separate market liquidity. Reprice the actual build before
 authorizing a transaction.
+
+## Check the smaller queue under load
+
+The forester groups identifiers of spent notes (nullifiers) into proofs of ten and updates
+the tree. It alternates between two buffers of 1,000. When both are full, a single ten-entry
+proof does not free enough space to reuse a buffer. The forester must finish all 100 batches
+in the oldest buffer. Under sustained load, monitor applied batches and free buffer space.
+
+To reproduce the native test on a Linux build host with Rust 1.98.1, Go 1.27.5, a C compiler
+and the upstream checkout described below, run from the repository root.
+
+```bash
+bash deployments/independent/throughput.sh "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/throughput.json"
+```
+
+The test uses the pinned public 40×10 proving key and one local worker with
+`GOMAXPROCS=4`. It fills both buffers, checks refusal at capacity, verifies 210
+consecutive proofs against the upstream tree implementation and an independent
+reference tree, and reuses space for 100 more entries. It also checks replay handling,
+the final empty backlog and the boundary at which earlier accounts can be reclaimed.
+The pinned prover reports gnark 0.16.4 against a constraint system built with 0.16.3.
+Keep this compatibility warning in the release review even when the proofs verify.
+Timings cover witness generation, proving, native verification and application.
+They exclude indexing, network delivery, on-chain execution and account closure.
+Each trade can spend multiple notes, so the resulting rate measures nullifiers per second.
+Validate the full service against actual peak demand before opening funded markets.
 
 ## Prepare public identities
 
@@ -97,13 +126,15 @@ bash "$here/prepare.sh"
 bash "$here/rehearse.sh" "$RUNNER_TEMP/upstream" /path/to/public.json
 # Optional read-only mainnet check and funding estimate for the smaller profile.
 "$RUNNER_TEMP/venv/bin/python3" -IB "$here/mainnet.py" /path/to/public.json plan \
-    "$RUNNER_TEMP" --batch 1000 --read-mainnet
+    "$RUNNER_TEMP" --read-mainnet
 ```
 
 The optional check verifies mainnet genesis, the original deployed code and authority, and
 that the new addresses are unused. It can use `GHOST_RPC_URL` for a trusted HTTPS endpoint.
 Inspect `pool-out/pool.json`, `ring-out/constants.json`, both SBF files, the receipts and
-`review-1000.json` or `review-499900.json` under the temporary directory.
+`review-1000.json` under the temporary directory. The test also produces
+`review-499900.json` for comparison. Only an explicit `--batch 499900` selects
+that profile in the plan command.
 The review plans contain unsigned instruction descriptions. Never combine both profiles.
 The four tree instructions use identical data with distinct recent blockhashes. The asset
 counter takes rent from the protocol signer. Registration ends inactive. The separate

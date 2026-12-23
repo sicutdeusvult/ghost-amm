@@ -41,6 +41,22 @@ class MainnetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             m.identities(self.path)
 
+    def test_unsigned_queue_selection(self):
+        argv = [str(self.path), "plan", str(self.path.parent)]
+        for flags, queue, proof_batch in (([], 1000, 10), (["--batch", "1000"], 1000, 10),
+                                          (["--batch", "499900"], 499900, 4999)):
+            with self.subTest(flags=flags):
+                args = m.parse_args(argv + flags)
+                self.assertFalse(args.read_mainnet)
+                doc = m.proposal(self.a, self.forester, self.sponsor, args.batch)
+                self.assertEqual(doc["default_queue"], 1000)
+                self.assertEqual((doc["queue"], doc["proof_batch"]), (queue, proof_batch))
+                self.assertEqual((doc["transactions_sent"], doc["release"]), (0, "BLOCKED"))
+                for step in doc["unsigned_initialization"][1:5]:
+                    raw = bytes.fromhex(step["data_hex"])
+                    self.assertEqual(int.from_bytes(raw[3:11], "little"), queue)
+                    self.assertEqual(int.from_bytes(raw[11:19], "little"), proof_batch)
+
     def test_wallet_and_registration(self):
         for batch in m.b.BATCHES:
             doc = m.proposal(self.a, self.forester, self.sponsor, batch)

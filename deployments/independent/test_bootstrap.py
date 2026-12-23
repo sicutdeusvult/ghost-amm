@@ -66,6 +66,9 @@ class BootstrapTests(unittest.TestCase):
             b.activation(a, self.roles.activation, 2)
 
     def test_tree_working_capital_and_instruction(self):
+        self.assertEqual(b.create_tree(self.a, self.payer, self.roles.tree),
+                         b.create_tree(self.a, self.payer, self.roles.tree, 1000))
+        self.assertEqual(b.tree_capital(lambda size: size + 10), 40090 + 3000 * 21)
         for batch, proof_size in ((1000, 10), (499900, 4999)):
             ix = b.create_tree(self.a, self.payer, self.roles.tree, batch)
             self.assertEqual(ix.data[:3], bytes([2, 0, 0]))
