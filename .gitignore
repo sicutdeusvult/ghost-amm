@@ -36,3 +36,6 @@ record.bin
 addresses.txt
 claims.txt
 prover-010/
+
+# Local output of the public Render proof builder
+/.lab-bundle/

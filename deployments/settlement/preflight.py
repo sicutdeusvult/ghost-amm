@@ -87,7 +87,23 @@ def managed_mount(fd, mount):
     return mid
 
 
-def managed_scratch(disk, mid):
+def loopback_check(parent):
+    """Rehearse the managed storage protocol without contacting a remote service."""
+    from render_lab import service
+    result = service.scratch(parent)
+    restore, signer = result['recovery'], result['signer']
+    guard.require(result['proofs_requested'] == 0 and result['local_transport'] is True
+                  and restore['resumed'] and restore['generation'] == 2
+                  and restore['encrypted_files_verified'] == 7 and restore['rollback_rejected']
+                  and restore['changed_archive_rejected'] and signer['resumed']
+                  and signer['reservations'] == 1 and signer['retry_verified']
+                  and signer['duplicate_rejected'] and signer['policy_rejected'], "restore_check")
+    return dict(passed=True, transport="encrypted_loopback", synthetic=True, generations=2,
+                files_restored=7, rollback_rejected=True, duplicate_rejected=True,
+                retry_verified=True, remote_services=False, proofs_requested=0)
+
+
+def managed_scratch(disk, mid, report=None):
     # Never use the group-writable parent for any data file. Create a fresh
     # unguessable private directory and refuse substitution or nested mounts.
     name = ".staging-" + secrets.token_hex(24)
@@ -98,6 +114,15 @@ def managed_scratch(disk, mid):
         guard.require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) in (0o700, 0o2700)
                       and guard.mount_id(child) == mid and not os.listdir(child), "unsafe_scratch")
         guard.probe(child)
+        if report is not None:
+            parent = MOUNT / name
+            guard.require(os.path.samestat(info, parent.lstat()), "unsafe_scratch")
+            try:
+                report["render_lab"] = loopback_check(parent)
+            except Exception:
+                # This is an additional capability measurement. The original
+                # mount and continuity checks must still run after the probe.
+                report["render_lab"] = dict(passed=False, remote_services=False)
         guard.require(not os.listdir(child) and
                       os.path.samestat(info, os.stat(name, dir_fd=disk, follow_symlinks=False)), "unsafe_scratch")
         os.rmdir(name, dir_fd=disk)
@@ -310,7 +335,9 @@ def volume(mount, evidence=None):
                 else:
                     raise guard.Hold("lock_not_exclusive")
                 if kind == "managed_subdirectory":
-                    managed_scratch(disk, mid)
+                    lab = (continuity and digest and "recovery" in evidence
+                           and "render_lab" not in evidence)
+                    managed_scratch(disk, mid, evidence if lab else None)
                 else:
                     guard.probe(disk)
                 if receipt:

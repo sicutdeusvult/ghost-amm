@@ -84,6 +84,24 @@ class Preflight(unittest.TestCase):
                     p.guard.Hold, "restore_check"):
                 p.encrypted_check(1, "ab"*32)
 
+    @unittest.skipIf(os.geteuid() == 0, "managed rehearsal needs a non-root identity")
+    def test_managed_lab_cleanup_and_refusal(self):
+        self.mount.chmod(0o2700)
+        with patch.object(p, "MOUNT", self.mount):
+            disk = os.open(self.mount, p.guard.DIR)
+            self.addCleanup(os.close, disk)
+            mid = p.guard.mount_id(disk)
+            report = {}
+            p.managed_scratch(disk, mid, report)
+            self.assertTrue(report["render_lab"]["passed"])
+            self.assertFalse(report["render_lab"]["remote_services"])
+            self.assertEqual(report["render_lab"]["files_restored"], 7)
+            self.assertEqual(os.listdir(disk), [])
+            with patch.object(p, "loopback_check", side_effect=ValueError("private")):
+                p.managed_scratch(disk, mid, report)
+            self.assertEqual(report, {"render_lab": dict(passed=False, remote_services=False)})
+            self.assertEqual(os.listdir(disk), [])
+
     def test_failed_probe_prevents_observation(self):
         with patch.object(p.guard, "probe", side_effect=OSError()), self.assertRaises(OSError):
             p.run(self.mount, Tick())

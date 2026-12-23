@@ -4,7 +4,9 @@ This [Blueprint](render.yaml) runs one **paid** background worker in Frankfurt w
 
 ## What runs
 
-The [foreground process](preflight.py) has no HTTP listener, inbound queue, wallet, signing credential, transaction method or override to enable settlement. Its only network operations are the [observer's](../../ops/settlement/OBSERVER.md) read-only requests to two fixed mainnet RPCs. It does not retrieve provider secrets or make a proof request. Do not configure production environment groups or secret files.
+The [foreground process](preflight.py) has no public listener, inbound queue, wallet, payment credential, transaction method or override to enable settlement. Its only external network operations are the [observer's](../../ops/settlement/OBSERVER.md) read-only requests to two fixed mainnet RPCs. It does not retrieve provider secrets or make a proof request. Do not configure production environment groups or secret files.
+
+After confirming the checkpoint on the selected service, it also exercises the [Render pilot](render_lab/README.md) once per process. Two short-lived encrypted loopback listeners serve the synthetic signer and vault. Temporary worker receipts and two encrypted generations use private scratch directories on the same managed disk. The one-use test signing fixture stays off that disk. The bounded `render_lab` result records this capability separately from disk continuity and the independent four-service deployment. A false or absent result is not a successful lab test.
 
 The worker checks a staging disk at `/var/data/ghost-test` with at least 256 MiB available. The selected staging service retains a pinned 64-byte marker and a separate seven-file synthetic checkpoint. Each sample checks mount identity and confirms a second file descriptor cannot take the held lock. It writes, syncs, renames, reads and removes only its own temporary scratch entries. Unexpected files, interrupted probes and unsupported layouts stop the process. Preserve evidence and suspend a failing service.
 
