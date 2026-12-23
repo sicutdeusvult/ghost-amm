@@ -33,10 +33,8 @@ def build(upstream, target):
     temp = Path(tempfile.gettempdir()).resolve()
     if temp.is_relative_to(prepare.ROOT):
         temp = Path('/tmp')
-    with tempfile.TemporaryDirectory(dir=temp) as work, \
-            tempfile.TemporaryDirectory(dir=target.parent) as stage:
-        root = Path(work).resolve()
-        output = Path(stage).resolve() / 'ready'
+    with proving.private_temp(temp) as root, proving.private_temp(target.parent) as stage:
+        output = stage / 'ready'
         output.mkdir(mode=0o700)
         prepare.fetch(upstream, root / 'spr')
         smoke.controls(root, upstream, root / 'spr/keys')

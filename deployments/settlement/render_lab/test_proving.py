@@ -82,14 +82,27 @@ class Inventory(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def test_inherited_group_bit_is_confined_to_new_scratch(self):
+        with tempfile.TemporaryDirectory() as parent:
+            directory = Path(parent).resolve()
+            directory.chmod(0o2700)
+            with proving.private_temp(directory) as scratch:
+                self.assertEqual(scratch.stat().st_mode & 0o7777, 0o700)
+                child = scratch / 'bundle'
+                child.mkdir(mode=0o700)
+                self.assertEqual(child.stat().st_mode & 0o7777, 0o700)
+            self.assertEqual(directory.stat().st_mode & 0o7777, 0o2700)
+            self.assertFalse(scratch.exists())
+
     def test_root_cannot_launch(self):
         with patch.object(os, 'geteuid', return_value=0), patch.object(proving, 'inspect') as check, \
                 self.assertRaises(ValueError), proving.backend(Path('/unused')):
             self.fail('unexpected backend')
         check.assert_not_called()
 
+    @unittest.skipIf(os.geteuid() == 0, 'use an unprivileged user for private scratch')
     def test_only_command_no_inherited_secrets(self):
-        with patch.object(os, 'geteuid', return_value=1000), patch.object(proving, 'inspect'), \
+        with patch.object(proving, 'inspect'), \
                 patch.object(proving.socket, 'socket'), patch.object(proving.subprocess, 'Popen') as launch, \
                 patch.object(serve, 'drain', side_effect=lambda pipe, loaded, failed: loaded.set()), \
                 patch.object(serve, 'get'), patch.object(serve, 'metadata'), patch.object(proving, 'batch') as batch:

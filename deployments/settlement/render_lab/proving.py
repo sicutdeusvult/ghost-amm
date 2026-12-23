@@ -25,6 +25,26 @@ LEAVES = {key + suffix for key in smoke.REQUESTS
           for suffix in ('.request', '.0.witness', '.1.witness')}
 
 
+@contextmanager
+def private_temp(parent=None):
+    """Prevent host group inheritance in our new, empty private scratch only."""
+    with tempfile.TemporaryDirectory(dir=parent) as work:
+        root = Path(work).resolve(strict=True)
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(fd)
+            require(info.st_uid == os.geteuid() and not os.listdir(fd)
+                    and stat.S_IMODE(info.st_mode) in (0o700, 0o2700))
+            if info.st_mode & stat.S_ISGID:
+                os.fchmod(fd, 0o700)
+            if 'system.posix_acl_default' in os.listxattr(fd):
+                os.removexattr(fd, 'system.posix_acl_default')
+            require(os.path.samestat(info, root.lstat()) and stat.S_IMODE(os.fstat(fd).st_mode) == 0o700)
+        finally:
+            os.close(fd)
+        yield root
+
+
 def inspect(root):
     """Check all runtime artifacts before starting a process or sending bytes."""
     require(root.is_absolute() and root.resolve(strict=True) == root)
@@ -90,8 +110,8 @@ def backend(root):
         require(busy.acquire(blocking=False))
         try:
             ready()
-            with tempfile.TemporaryDirectory() as work:
-                return batch(root, Path(work).resolve(), ready)
+            with private_temp() as work:
+                return batch(root, work, ready)
         finally:
             busy.release()
 
