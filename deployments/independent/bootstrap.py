@@ -288,6 +288,7 @@ def exercise(node, a, payer, upgrade, batch):
     check(rejects == [7003, 7003, 7003, 7003, 7059, 7003, 7059, 7003, 7003], "Missing negative control")
     return dict(**result, batch=batch, proof_batch=batch // 100, tree_lamports=capital, leaves=2,
                 pool=str(a.pool), ghost=str(a.ghost), config=str(a.config), ring=str(a.ring),
+                mint=str(mint), sol_root=after_sol[80:112].hex(), spl_root=after_spl[80:112].hex(),
                 synthetic=True, release="BLOCKED", activation_rotated=True, authority_transact=False,
                 sol_lamports=SOL_DEPOSIT, spl_units=SPL_DEPOSIT, rejections=len(rejects))
 

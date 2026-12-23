@@ -14,7 +14,11 @@ Four proofs passed locally. The v2 service listed one current key. Three settlem
 keys on a private host. The [two proposed Helius patches](contrib/helius/README.md)
 are available for upstream review. Funded trading stays disabled.
 
-The program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
+[Ghost's independent pool](deployments/independent/README.md) runs its own activation policy.
+Two isolated Agave deployments exercised initialization, governance rotation and SOL and SPL deposits.
+The proposed mainnet pair needs new addresses, operator signatures, settlement testing and independent review.
+
+The original program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
 without a wallet. The 36 fills and queued limit order below are simulated.
 

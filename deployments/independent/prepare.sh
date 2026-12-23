@@ -24,5 +24,5 @@ download agave.tar.bz2 agave/releases/download/v4.3.2/solana-release-x86_64-unkn
     5c9599d7fa397375df69d58e8d4f550ee45463dd6d1ecad9e5a1f053ce8e0933
 download platform-tools.tar.bz2 platform-tools/releases/download/v1.54/platform-tools-linux-x86_64.tar.bz2 \
     fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e
-tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/solana-test-validator
+tar -xjf agave.tar.bz2 --strip-components=2 solana-release/bin/{solana-test-validator,solana-keygen}
 echo '2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5  solana-test-validator' | sha256sum --check

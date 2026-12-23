@@ -13,7 +13,7 @@ ulimit -c 0
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 tmp=$(mktemp -d "$RUNNER_TEMP/independent-pool.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
-python3 -B "$here/pool_source.py" "$1" "$2" "$tmp/src" "$4"
+python3 -IB "$here/pool_source.py" "$1" "$2" "$tmp/src" "$4"
 
 # Same driver and compiler pins as the isolated settlement rehearsal.
 (
@@ -55,4 +55,4 @@ if grep -Eq 'overflows the maximum allowed frame space|overwrites values in the 
 fi
 
 # Never export the compiler's auto-generated temporary keypair.
-python3 -B "$here/pool_source.py" "$tmp/src" "$2" "$3" "$4" --collect "$tmp/work/out/shielded_pool_program.so"
+python3 -IB "$here/pool_source.py" "$tmp/src" "$2" "$3" "$4" --collect "$tmp/work/out/shielded_pool_program.so"
