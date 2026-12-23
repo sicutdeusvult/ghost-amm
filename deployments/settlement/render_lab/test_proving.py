@@ -100,8 +100,9 @@ class Lifecycle(unittest.TestCase):
             self.fail('unexpected backend')
         check.assert_not_called()
 
+    @unittest.skipIf(os.geteuid() == 0, 'use an unprivileged user for private scratch')
     def test_only_command_no_inherited_secrets(self):
-        with patch.object(os, 'geteuid', return_value=1000), patch.object(proving, 'inspect'), \
+        with patch.object(proving, 'inspect'), \
                 patch.object(proving.socket, 'socket'), patch.object(proving.subprocess, 'Popen') as launch, \
                 patch.object(serve, 'drain', side_effect=lambda pipe, loaded, failed: loaded.set()), \
                 patch.object(serve, 'get'), patch.object(serve, 'metadata'), patch.object(proving, 'batch') as batch:
