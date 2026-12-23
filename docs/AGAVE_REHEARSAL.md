@@ -2,6 +2,12 @@
 
 **23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
 Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The [v1.1 run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/51301006418)
+finalized 69 synthetic transactions. Its [receipts](evidence/agave-51301006418.json)
+cover 36 order, nine atomic, 13 creation and 11 rotation transactions. Of the 69,
+46 succeeded and 23 failed as expected. Both stale-proof cases returned 7008.
+Neither a market opening nor settlement ran on this profile.
+
 The earlier results below apply to the historical releases.
 
 **19 December 2026 · The V70 worker completed a synthetic market.**
