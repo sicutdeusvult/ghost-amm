@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hosted_routes as routes
 from provider_review import load, require
+from settlement_inputs import read
 
 ROOT = routes.ROOT
 SDK = {"v1": "0.9.0-alpha", "v2": "0.10.0-alpha"}
@@ -21,19 +23,31 @@ LOCK = {
 
 
 def stage(directory, wire):
-    """Reconstruct the exact second lock from its three public npm records."""
+    """Use the pinned launchpad lock for v2 and restore the original v1 bytes."""
+    require(wire in SDK)
     project = load(ROOT / "launchpad/package.json")
-    lock = load(ROOT / "launchpad/package-lock.json")
+    raw = read(ROOT / "launchpad/package-lock.json").encode("utf-8")
+    # Check before replacing any records so a change to a v2-only package
+    # cannot go unnoticed when staging the legacy client.
+    require(hashlib.sha256(raw).hexdigest() == LOCK["v2"])
+    lock = json.loads(raw)
     packages = lock["packages"]
-    if wire == "v2":
+    require(project["dependencies"] == packages[""]["dependencies"])
+    current = load(ROOT / "tools/spr-v2-delta.json")
+    require(set(current) == {"node_modules/@heliuslabs/spr",
+                             "node_modules/@hpke/hybridkem-x-wing", "node_modules/mlkem"})
+    require(all(packages[name] == record for name, record in current.items()))
+    if wire == "v1":
+        legacy = load(ROOT / "tools/spr-v1-delta.json")
+        require(set(legacy) == {"node_modules/@heliuslabs/spr", "node_modules/@lightprotocol/hasher.rs"})
         for owner in (packages[""], project):
             owner["dependencies"]["@heliuslabs/spr"] = SDK[wire]
-        del packages["node_modules/@lightprotocol/hasher.rs"]
-        packages.update(load(ROOT / "tools/spr-v2-delta.json"))
+        for name in current:
+            del packages[name]
+        packages.update(legacy)
         lock["packages"] = dict(sorted(packages.items()))
-    raw = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode()
-    require(hashlib.sha256(raw).hexdigest() == LOCK[wire])
-    require(project["dependencies"] == packages[""]["dependencies"])
+        raw = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        require(hashlib.sha256(raw).hexdigest() == LOCK["v1"])
     require(packages["node_modules/@heliuslabs/spr"]["version"] == SDK[wire])
     directory.mkdir(mode=0o700)
     (directory / "package-lock.json").write_bytes(raw)
@@ -52,7 +66,7 @@ def compare_pair(chain, samples, now):
                             exact_keys=sum(row["artifact"] == "match" for row in info["keys"].values()),
                             health_http=info["health_http"], runtime=info["runtime"],
                             metadata_match=info["metadata_match"], checks=info["checks"])
-    return dict(schema=1, checked_at=chain["checked_at"], ring=chain["state"],
+    return dict(schema=1, profile=chain["profile"], checked_at=chain["checked_at"], ring=chain["state"],
                 slots=[x["slot"] for x in chain["providers"].values()], observations=result,
                 **routes.LIMITS)
 
@@ -65,6 +79,14 @@ def observe(directory):
         subprocess.run(["npm", "ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"],
                        cwd=work, env=env, check=True, timeout=120,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # The npm tag predates the December 22 rotation. Apply the same pinned
+    # offline update as the launchpad only to the current observer.
+    installed = directory / "v2"
+    (installed / "ops").mkdir(mode=0o700)
+    for name in ("spr-v11.json", "spr-v11.mjs"):
+        shutil.copyfile(ROOT / "launchpad/ops" / name, installed / "ops" / name)
+    subprocess.run(["node", "ops/spr-v11.mjs"], cwd=installed, env=env, check=True, timeout=30,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     script = (ROOT / "ops/settlement/hosted.mjs").read_bytes()
     samples = {}
     for wire in SDK:

@@ -1,5 +1,9 @@
 # Ghost AMM settlement review handoff
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **Status on 20 December 2026 — no independent sign-off.** Review the
 [separate supervised mainnet candidate](../ops/settlement/runtime/README.md)
 including the staged source, signing policy, custody boundary, proof relay,

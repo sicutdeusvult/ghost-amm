@@ -46,6 +46,7 @@ import {
   getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
 import { buildDepositTransaction } from '@heliuslabs/spr';
+import { selfDepositRecipient } from './recipient-registry.js';
 import type { DynamicBondingCurveClient } from '@meteora-ag/dynamic-bonding-curve-sdk';
 
 import { COMPUTE_UNITS, TOKEN_2022_PROGRAM_ID, TOKEN_DECIMALS, TOKEN_PROGRAM_ID, WSOL_MINT } from './constants.js';
@@ -401,7 +402,7 @@ async function depositOnly(ctx: RingsContext, mint: Address, amount: bigint, sou
   const transaction = await buildDepositTransaction({
     client: ctx.client,
     feePayer: ctx.owner,
-    recipient: ctx.shielded,
+    recipient: await selfDepositRecipient(ctx),
     asset: mint,
     amount,
     splTokenAccount: sourceTokenAccount,

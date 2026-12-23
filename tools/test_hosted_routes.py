@@ -15,9 +15,10 @@ class Routes(unittest.TestCase):
     def setUp(self):
         observer = routes.monitor.observer
         self.now = 1800000000
-        views = {host: dict(head=observer.MIN_SLOT, slot=observer.MIN_SLOT + 1,
+        views = {host: dict(head=observer.ARCHIVE_MIN_SLOT, slot=observer.ARCHIVE_MIN_SLOT + 1,
                             block_time=self.now - 2) for host in observer.HOSTS}
-        self.chain = observer._report(self.now, views, dict(activated=False, paused=False, authority_rail=False))
+        self.chain = observer._report(self.now, views, dict(activated=False, paused=False, authority_rail=False),
+                                      profile=observer.pool.SNAPSHOT)
         self.key = 'transfer_eddsa_ring_1_2.key'
         self.v1, self.v2 = routes.load(routes.BASELINE)['catalogs']
         health = dict(ok=True, count=4, listed={name: 'yes' for name in routes.KEYS})
@@ -39,6 +40,20 @@ class Routes(unittest.TestCase):
         self.assertIs(result['release_authorized'], False)
         self.assertEqual(result['release'], 'BLOCKED')
         return result
+
+    def test_rotated_keys_cannot_be_substituted(self):
+        observer = routes.monitor.observer
+        self.chain["profile"] = observer.pool.V11
+        with self.assertRaises(ValueError):
+            self.review()
+        for row in self.chain["providers"].values():
+            row.update(head=observer.MIN_SLOT, slot=observer.MIN_SLOT + 1)
+        self.assertEqual({row["artifact"] for row in self.review()["keys"].values()}, {"hash_mismatch"})
+        keys, sizes = routes.pins(observer.pool.V11)
+        self.capture["artifacts"] = {name: dict(sha256=pin, size=sizes[name]) for name, pin in keys.items()}
+        self.review(True)
+        self.capture["artifacts"][self.key]["size"] = routes.KEY_SIZES[self.key]
+        self.assertEqual(self.review()["keys"][self.key]["artifact"], "size_mismatch")
 
     def test_metadata_alone_never_confirms_serving_or_release(self):
         self.assertEqual(self.review(True)['ring'], 'pending')

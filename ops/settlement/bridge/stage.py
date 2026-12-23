@@ -12,8 +12,8 @@ PINS = {
     'shared/src/ghost-engine/doors.ts': '96045f5bb4af469663de4512e9f05add5418809301efa5b5f66299365092c2ad',
     'shared/src/ghost-engine/profile.ts': '4e957c5454c66612c42e3377621a3b012732d7703dee27d748a71f0ce1edf06e',
     'shared/src/ghost-engine/site.ts': '1a8433923802abde1ae68154f989e8fc7ebd2eb5ba46876a4ccc342bf7771aee',
-    'package.json': 'd4ce8fc76c47fd9225a2d68153701178040987a49d2e51786e1bbac51c16eafe',
-    'package-lock.json': '60a47593ca2f69032e67d9c34c71fa6a4e2152b1fdf9290a9a28ad8b3680dde8',
+    'package.json': '6dbef7c5411e620cfc249fea3b9fb6efd2edc1e3c29f2f8a822b7301169ee78b',
+    'package-lock.json': '04815b4ef268a0d768955459f87c85b88bc4f10d9764906f54b2b45db3944963',
     'tsconfig.base.json': '6efb06a279dfa58b1029dcb5afe45777a9262347e51f399e5b01fa23eff4b957',
     'tsconfig.node.json': '6573b3768f6e3eb88b037a21b3fed537d4a6a8b9d7d35042752ed93f8b29dffb',
 }

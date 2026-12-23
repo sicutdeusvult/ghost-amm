@@ -1,5 +1,10 @@
 # Mainnet settlement candidate
 
+**23 December 2026.** The observer recognizes [SPP v1.1](../../../docs/SPP_V11.md).
+This candidate's Rust keys belong to the previous pool. The supervisor rejects
+the new profile, including when a ring is active. The historical procedure
+below cannot authorize current mainnet settlement.
+
 **20 December 2026. Funded intake remains closed.** This is a separate build for
 one new market on a dedicated Linux host. The archived validator, deployed
 program, public router and website remain unchanged. No target here performs

@@ -4,7 +4,7 @@ import { type Address, address, isAddress } from '@solana/kit';
 
 import type { PairRef, StatusResponse } from '../../../shared/src/api.js';
 import { GAS_RESERVE_LAMPORTS } from '../../../shared/src/constants.js';
-import { privateBalance } from '../../../shared/src/privacy.js';
+import { privateBalance, privateReadIncomplete } from '../../../shared/src/privacy.js';
 import { type OutsideToken, RINGS_INTERFACE_RENT_LAMPORTS, ringsAssetOf } from '../../../shared/src/routes.js';
 import { formatUnits, groupDigits, minusBps, parseUnits } from '../../../shared/src/units.js';
 import { publicLamports, publicTokenUnits } from '../chain.js';
@@ -315,12 +315,14 @@ async function refreshBalances(): Promise<void> {
 }
 
 function renderBalances(): void {
+  const incomplete = session && synced && privateReadIncomplete(session.ctx);
+  for (const notice of document.querySelectorAll<HTMLElement>('[data-incomplete-read]')) notice.hidden = !incomplete;
   const unit = counter();
   const reading = !session ? '—' : syncProblem ? 'Not read' : 'Reading…';
   const ticker = lookup ? symbol() : '';
   setText('sw-private-label', 'Private balance');
-  setText('sw-private-counter', session && synced ? `${pairAmount(privateCounter, unit, 4)} ${unit.symbol}` : reading);
-  setText('sw-private-token', !lookup ? 'no token looked up' : !session ? '—' : synced ? `${tokenText(privateToken)} ${ticker}` : `${reading} ${ticker}`.trim());
+  setText('sw-private-counter', incomplete && !privateCounter ? '—' : session && synced ? `${pairAmount(privateCounter, unit, 4)} ${unit.symbol}` : reading);
+  setText('sw-private-token', !lookup ? 'no token looked up' : !session || (incomplete && !privateToken) ? '—' : synced ? `${tokenText(privateToken)} ${ticker}` : `${reading} ${ticker}`.trim());
   setText('sw-public-label', 'Public balance');
   const publicTokenText = !lookup ? '—' : !session ? '—' : publicToken === null ? 'Not read' : `${tokenText(publicToken)} ${ticker}`;
   if (isSol(unit)) {

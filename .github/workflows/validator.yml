@@ -1,8 +1,7 @@
 name: GHOST isolated Agave rehearsal
 on:
   workflow_dispatch:
-  push:
-    branches: ['codex/agave-production-pair']
+  pull_request:
     paths:
       - .github/workflows/validator.yml
       - tools/svm/**
@@ -38,15 +37,19 @@ jobs:
           w="$RUNNER_TEMP/ghost-check"
           python3 -B tools/test_pool_release.py
           "$w/venv/bin/python" -B tools/svm/test_validator.py
-          for rpc in https://api.mainnet-beta.solana.com https://solana-rpc.publicnode.com; do
-            export GHOST_RPC_URL="$rpc"
-            if python3 -B tools/check_pool_release.py --profile mainnet-482586541 --dump "$w/pool.so"; then break; fi
-          done
-          test -s "$w/pool.so"
+          # v1.0.1 is an archived positive control. Pin it independently of the live RPC reads.
+          curl --retry 3 -fsSL --proto '=https' --proto-redir '=https' \
+            https://github.com/helius-labs/privacy-rings/releases/download/shielded-pool-v1.0.1/shielded_pool_program.so \
+            -o "$w/archive.so"
+          echo "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4  $w/archive.so" | sha256sum --check
+          python3 -B tools/check_pool_release.py --profile mainnet-484623741 --dump "$w/pool.so"
+          python3 -B tools/check_spp_v11.py --pool "$w/pool.so"
           python3 -B tools/check_mainnet.py --dump "$w/ghost.so"
           "$w/venv/bin/python" -B tools/svm/rehearse.py --pool-profile mainnet-482586541 \
-            --ghost "$w/ghost.so" --pool "$w/pool.so" --orders tools/svm/fixtures/orders.json --roots tools/svm/fixtures/roots.json
-      - name: Start three fresh ledgers with synthetic accounts in a loopback-only network
+            --ghost "$w/ghost.so" --pool "$w/archive.so" --orders tools/svm/fixtures/orders.json --roots tools/svm/fixtures/roots.json
+          "$w/venv/bin/python" -B tools/svm/rehearse.py --pool-profile mainnet-484623741 \
+            --ghost "$w/ghost.so" --pool "$w/pool.so" --orders tools/svm/fixtures/v11/orders.json --roots tools/svm/fixtures/v11/roots.json
+      - name: Start four fresh ledgers with synthetic accounts in a loopback-only network
         run: |
           set -eu
           w="$RUNNER_TEMP/ghost-check"
@@ -55,7 +58,7 @@ jobs:
             exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
               env -i HOME="$3" TMPDIR="$3" PATH=/usr/bin:/bin LANG=C.UTF-8 \
               "$3/venv/bin/python" -B -u tools/svm/validator.py --validator "$3/solana-test-validator" \
-              --ghost "$3/ghost.so" --pool "$3/pool.so" --report "$3/receipts.json"
+              --ghost "$3/ghost.so" --pool-profile mainnet-484623741 --pool "$3/pool.so" --report "$3/receipts.json"
           ' sh "$(id -u)" "$(id -g)" "$w"
           sha256sum "$w/receipts.json"
       - name: Preserve synthetic transaction receipts only

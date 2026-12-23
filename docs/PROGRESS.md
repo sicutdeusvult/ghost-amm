@@ -1,4 +1,13 @@
-# Ghost AMM · 20 December 2026
+# Ghost AMM · 23 December 2026
+
+## 23 December 2026 · Shielded pool v1.1
+
+The [new pool and client](SPP_V11.md) rotated all four Ghost key digests.
+Four local proofs passed with four negative controls. The attested v2 catalog
+listed the EdDSA key and omitted the three program-authorized keys. The ring
+remains inactive. The historical Rust worker stays disabled.
+
+## 20 December 2026 · Original rehearsal
 
 [Open the terminal](https://privacycash.fun/ghost-amm) · [Run the local checks](LOCAL_SETTLEMENT.md) · [Review the evidence](AUDIT_SCOPE.md)
 

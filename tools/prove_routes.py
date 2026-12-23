@@ -24,6 +24,10 @@ def config(wire):
 
 
 def collect(directory, settings):
+    # This driver only knows the old statement keys. Refuse live dispatch
+    # after rotation, even when the caller provides a complete archived kit.
+    chain = clients.routes.monitor.observer
+    require(chain.pool.read_snapshot()[0] < chain.pool.V11_DEPLOYED)
     # The wrapper supplies an empty private build tree. Never reuse saved replies.
     package = directory / "sdk"
     clients.stage(package, settings["wire"])

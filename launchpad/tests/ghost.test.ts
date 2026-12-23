@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AccountRole, type Address, type Blockhash, type Instruction, getTransactionSize } from '@solana/kit';
 import { SOL_MINT, ShieldedKeypair } from '@heliuslabs/spr';
-import { transactInstruction, type TransactInstructionData } from '@heliuslabs/spr/interface';
+import { ProofAttestation, transactInstruction, type TransactInstructionData } from '@heliuslabs/spr/interface';
 import { AssetRegistry } from '@heliuslabs/spr/transaction';
 
 import {
@@ -70,6 +70,43 @@ describe('leg codec', () => {
     const rebuilt = await instructionFor(decoded, traderAddress);
     expect(Buffer.from(rebuilt.data as Uint8Array)).toEqual(Buffer.from(traderLeg.data as Uint8Array));
     expect(rebuilt.accounts).toEqual(traderLeg.accounts);
+  });
+
+  it('preserves both prover signatures byte for byte and binds them to the inspected message', async () => {
+    // These are wire fixtures, not signatures from a real prover.
+    const signature = Uint8Array.of(...new Uint8Array(64).fill(0x23), 1);
+    const attestation = ProofAttestation.secp256k1(signature as never);
+    const first = buildLeg({
+      from: trader, to: desk, feePayer: deskAddress, asset: SOL_MINT, noteAmount: 5_000_000_000n,
+      sendAmount: 2_000_000_000n, registry, attestation,
+    });
+    const second = { ...deskData, attestation: ProofAttestation.secp256k1(Uint8Array.of(...new Uint8Array(64).fill(0x32), 0) as never) };
+    const roundTrip = (data: TransactInstructionData) => decodeTransactData(encodeTransactData(data));
+    const a = await instructionFor(roundTrip(first), traderAddress);
+    const b = await instructionFor(roundTrip(second), deskAddress);
+    expect(a).toEqual(await instructionFor(first, traderAddress));
+    expect(b).toEqual(await instructionFor(second, deskAddress));
+    expect(a.data?.slice(-66)).toEqual(Uint8Array.of(0, ...signature));
+    const pair = { desk: deskAddress, trader: traderAddress, traderLeg: a, deskLeg: b };
+    const transaction = composeGhostFill(pair, lifetime);
+    expect(getTransactionSize(transaction)).toBeLessThan(TX_V1_MAX_BYTES);
+    const message = messageBytesOf(transaction);
+    expect(() => assertGhostMessage(message, pair)).not.toThrow();
+    expect(() => assertGhostMessage(message, { ...pair, deskLeg })).toThrow(GhostError);
+  });
+
+  it('rejects malformed, unsupported or custom-ring proof attestations', () => {
+    const signature = Uint8Array.of(...new Uint8Array(64).fill(5), 1);
+    const valid = { kind: 'secp256k1', signature };
+    for (const attestation of [
+      null, {}, { ...valid, kind: 'ed25519' }, { ...valid, extra: true }, { kind: valid.kind },
+      { ...valid, signature: signature.slice(1) }, { ...valid, signature: Uint8Array.of(...signature, 0) },
+      { ...valid, signature: new Uint8Array(65).fill(4) },
+    ]) {
+      expect(() => decodeTransactData(encodeTransactData({ ...traderData, attestation } as never))).toThrow(/attestation/);
+    }
+    const circuit = { ...traderData.circuit, kind: 'anonymousRingEddsa' };
+    expect(() => decodeTransactData(encodeTransactData({ ...traderData, circuit, attestation: valid } as never))).toThrow(/attestation/);
   });
 
   it('rejects unknown fields, prototype keys and malformed values', () => {

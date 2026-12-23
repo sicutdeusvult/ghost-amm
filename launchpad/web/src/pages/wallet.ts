@@ -6,12 +6,13 @@ import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 
 import type { StatusResponse, TokenSummary } from '../../../shared/src/api.js';
 import { GAS_RESERVE_LAMPORTS, SOL_DECIMALS, TOKEN_2022_PROGRAM_ID, TOKEN_DECIMALS, TOKEN_PROGRAM_ID } from '../../../shared/src/constants.js';
+import { PrivateRescanBusy } from '../private-sync.js';
 import { nativeWalletDirectory } from '../native-wallet.js';
 import { readNativeAsset } from '../../../shared/src/native-asset.js';
 import { outsideMintProblems, readMintFacts } from '../../../shared/src/mint.js';
 import { PAY_SOL, type PayRequest, cleanAmount, cleanNote, payLink, readPayLink } from '../../../shared/src/paylink.js';
 import { type PayRequestRecord, matchRequests, memoOf } from '../../../shared/src/payrecords.js';
-import { SOL_MINT, historyRowsOf, isRegistered, privateBalance, privateHistory, privateHoldings } from '../../../shared/src/privacy.js';
+import { PRIVATE_READ_WARNING, SOL_MINT, historyRowsOf, isRegistered, privateReadIncomplete, privateBalance, privateHistory, privateHoldings } from '../../../shared/src/privacy.js';
 import { pairSymbol, pairTokenByMint } from '../../../shared/src/quotes.js';
 import { PUBLIC_SEND_VISIBILITY } from '../../../shared/src/transfers.js';
 import { formatUnits, groupDigits, parseUnits } from '../../../shared/src/units.js';
@@ -512,7 +513,17 @@ async function enterWallet(fresh: boolean, animate = false): Promise<void> {
  * offers to try again. Like every read on this page it is for the wallet in
  * use when it began: if that changed meanwhile, it writes nothing.
  */
-async function readPrivateBalance(): Promise<void> {
+byId<HTMLButtonElement>('private-rescan').addEventListener('click', async () => {
+  if (busy || !session) return;
+  busy = true;
+  try {
+    await readPrivateBalance(true);
+  } finally {
+    busy = false;
+  }
+});
+
+async function readPrivateBalance(rescan = false): Promise<void> {
   const current = session;
   if (!current) return;
   synced = false;
@@ -521,14 +532,18 @@ async function readPrivateBalance(): Promise<void> {
   if (session !== current) return;
   let problem: string | null = null;
   try {
-    await current.sync();
+    if (rescan) await current.rescan();
+    else await current.sync();
   } catch (error) {
-    problem = friendlyError(error);
+    problem = error instanceof PrivateRescanBusy ? error.message : friendlyError(error);
   }
   if (session !== current) return;
-  synced = problem === null;
-  syncProblem = problem;
+  // A failed full scan did not replace the wallet. Keep the known notes visible.
+  const retained = rescan && problem !== null && privateReadIncomplete(current.ctx);
+  synced = retained || problem === null;
+  syncProblem = retained ? null : problem;
   await refreshAll();
+  if (session === current && retained) setText('private-read-detail', `${problem} Previous results are shown. Balances and history may be incomplete.`);
 }
 
 /** After a transaction that settled: the balance on screen is trusted only if it was re-read. */
@@ -711,7 +726,18 @@ async function programFor(mint: string): Promise<string> {
 async function refreshAll(): Promise<void> {
   const current = session;
   if (!current) return;
-  setText('w-private-sol', synced ? `${sol(privateBalance(current.ctx, SOL), 4)} SOL` : syncProblem ? 'Not read' : 'Syncing…');
+  const incomplete = privateReadIncomplete(current.ctx);
+  byId('private-read-warning').hidden = !incomplete;
+  const rescan = byId<HTMLButtonElement>('private-rescan');
+  rescan.disabled = !synced && !syncProblem;
+  rescan.textContent = rescan.disabled ? 'Reading history…' : 'Rescan private history';
+  if (incomplete) {
+    setText('private-read-detail', PRIVATE_READ_WARNING);
+    statementBox.reset();
+  }
+  const amount = synced ? privateBalance(current.ctx, SOL) : 0n;
+  const known = incomplete && amount === 0n ? '—' : `${sol(amount, 4)} SOL`;
+  setText('w-private-sol', synced ? known : syncProblem ? 'Not read' : 'Syncing…');
   await learnTokens([...privateHoldings(current.ctx).map((holding) => holding.mint), ...privateHistory(current.ctx).map((entry) => entry.asset as string)]);
   if (session !== current) return;
   // Every token the history names is written with its own decimals, held now or not.
@@ -744,7 +770,9 @@ function renderHoldings(): void {
   }
   const holdings = privateHoldings(session.ctx);
   if (holdings.length === 0) {
-    grid.innerHTML = '<div class="empty-state">NOTHING PRIVATE YET<br><br>Shield some SOL to start, or <a href="/">find a token on the market</a>.</div>';
+    grid.innerHTML = privateReadIncomplete(session.ctx)
+      ? '<div class="empty-state">No verified private holdings in this read.</div>'
+      : '<div class="empty-state">NOTHING PRIVATE YET<br><br>Shield some SOL to start, or <a href="/">find a token on the market</a>.</div>';
     return;
   }
   const swapOn = Boolean(status?.convert?.enabled && status.convert.anyToken);
@@ -857,7 +885,9 @@ function renderHistory(): void {
   }
   const rows = privateHistory(session.ctx).slice(-40).reverse();
   if (rows.length === 0) {
-    body.innerHTML = '<tr><td colspan="6">No private activity yet.</td></tr>';
+    body.innerHTML = privateReadIncomplete(session.ctx)
+      ? '<tr><td colspan="6">No verified entries in this read.</td></tr>'
+      : '<tr><td colspan="6">No private activity yet.</td></tr>';
     return;
   }
   const memos = readMemos(session.address);
@@ -1649,8 +1679,10 @@ byId<HTMLFormElement>('request-form').addEventListener('submit', async (event) =
 
 const statementBox = mountStatement(byId('statement'), {
   address: () => session?.address ?? null,
-  rows: () => (session && synced ? historyRowsOf(session.ctx.wallet) : null),
-  notReady: () => (syncProblem ? 'Your private balance could not be read. Use Try again under Private holdings on the Tokens tab.' : 'Your private history is still being read. Try again in a moment.'),
+  rows: () => (session && synced && !privateReadIncomplete(session.ctx) ? historyRowsOf(session.ctx.wallet) : null),
+  notReady: () => session && privateReadIncomplete(session.ctx)
+    ? 'Rescan private history before exporting a statement. Some entries may be missing.'
+    : (syncProblem ? 'Your private balance could not be read. Use Try again under Private holdings on the Tokens tab.' : 'Your private history is still being read. Try again in a moment.'),
 });
 
 const checkupBox = mountCheckup(byId('checkup'), () => session?.address ?? null);

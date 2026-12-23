@@ -1,0 +1,118 @@
+{
+  "package": "@heliuslabs/spr",
+  "version": "0.10.0-alpha",
+  "source": "https://github.com/helius-labs/privacy-rings/tree/f328bb498463527664f7bc6455f6d4f69dbdbf56/sdk-libs/ts",
+  "license": "Apache-2.0",
+  "installed": "1b0c191eb49cd5ae27387fe6195ccf90ca51ce848bafa1ae91c19382df2bbb62",
+  "target": "dc4e8002b7ed4d5e614ce6edf048d4b582640e56db19c2e66b0b0f84c0157b83",
+  "files": {
+    "client/prover/assembly.js": {
+      "old": "5088ee898ca4532b620f6340e62e5d935fc167c793716d6a10b94fbeeb406d28",
+      "new": "23b21fc3480f21bbeca1212ba28f610336b52dde22d9482bed027d222ee0a973",
+      "edits": [
+        [
+          382,
+          1,
+          "        // A ring instruction has no attestation: its `ring_config` signs it.\n        ...(plan.ring === undefined ? { attestation: ZERO_ATTESTATION } : {}),\n"
+        ],
+        [
+          499,
+          1,
+          "                    // The proof's attestation replaces the placeholder, and so does its\n                    // absence. A ring instruction has none.\n"
+        ],
+        [
+          505,
+          1,
+          "                        ...(plan.ring === undefined\n                            ? attestationProperty(proof.attestation, \"proof.attestation\")\n                            : {}),\n"
+        ]
+      ]
+    },
+    "client/prover/merge.js": {
+      "old": "e49403f29d3f94db9a270f1ea146f75d44ff08dc11656ce26e9ef97f80f5ca90",
+      "new": "71c5f38e8bcadce8e0b325b0757d52253b1d5dee297ae5069338821f1833eb79",
+      "edits": [
+        [
+          338,
+          1,
+          "                // A ring merge has no attestation.\n                ...(prepared.output.ringProgramId === undefined\n                    ? attestationProperty(proof.attestation, \"merge proof attestation\")\n                    : {}),\n"
+        ]
+      ]
+    },
+    "interface/constants.d.ts": {
+      "old": "cc40198aa5edaab603e199bdcc62b9256f3069b025422eab1976fe6b4d2aee98",
+      "new": "74b12157a2fb09df5b2e0fd1322da5aa191031454cf810d894801b0224ec8bdb",
+      "edits": [
+        [
+          15,
+          1,
+          "/**\n * The most inputs a ring merge spends in one 4,096-byte transaction. A ring\n * merge has no attestation, and its `ring_config` signer and\n * `ring_data_hash` leave room for one fewer than the widest proof.\n */\n"
+        ]
+      ]
+    },
+    "interface/constants.js": {
+      "old": "0b53a245f15d83df92107f4927187d76822ff3b711cf42fdc8e86572da59e381",
+      "new": "1b76586e1a5cde9f17d83c30d1f8bc69ad804179e5f5ef8badd285623726a447",
+      "edits": [
+        [
+          15,
+          2,
+          "/**\n * The most inputs a ring merge spends in one 4,096-byte transaction. A ring\n * merge has no attestation, and its `ring_config` signer and\n * `ring_data_hash` leave room for one fewer than the widest proof.\n */\nexport const MAX_RING_MERGE_INPUTS = MAX_MERGE_INPUTS - 1;\n"
+        ]
+      ]
+    },
+    "interface/errors.d.ts": {
+      "old": "009fced008a50a88778321a51ea8bc0e3c9ca5ea727bc124b4bc18bafec72250",
+      "new": "f2ef0076149c007521d5c4e1a5a6ee00f1dbeff1f8cdcd0e7a971b51042d22bb",
+      "edits": [
+        [
+          92,
+          0,
+          "    readonly PublicWithdrawDisabled: 7092;\n    readonly UnexpectedAttestation: 7093;\n"
+        ]
+      ]
+    },
+    "interface/errors.js": {
+      "old": "7738448ab5a4bcabbc727eaa2897a5c64953a4b32dd36989691249c00ae1a8e8",
+      "new": "7e43fe5e7683f355c39bad1ac3b3e38287cf9bf9da11e15ee52036e708e3cfa6",
+      "edits": [
+        [
+          91,
+          0,
+          "    PublicWithdrawDisabled: 7092,\n    UnexpectedAttestation: 7093,\n"
+        ]
+      ]
+    },
+    "interface/proving-keys.js": {
+      "old": "0637bd87800f8006169b74d789249e42b043d1e2b6c8df7db7903f962276b731",
+      "new": "d67c95a6f58cdadd56cf7ab71beb34da315bc39d4cadd5cefa5b81d34e28b2b2",
+      "edits": [
+        [
+          16,
+          3,
+          "    \"merge_ring_24_1.key\": \"b5a78cd55963e4fca5ec43d2906354ef4c41faeb694329d24fe6d32f6e22e43a\",\n    \"merge_ring_52_1.key\": \"fc28d50730080aa20764dff3f161377214ae57a8c91242e1f6a3632bfd940677\",\n    \"merge_ring_8_1.key\": \"496d7d39d16077f30599354c2b0b0dd8ebd3106fd504da62b0301510cd567745\",\n"
+        ],
+        [
+          57,
+          90,
+          "    \"transfer_confidential_eddsa_16_16.key\": \"8a2de229176e3e5dcb7e33c8bad5d87f7e44bb99524cdda5e07d223da8c6d832\",\n    \"transfer_confidential_eddsa_16_8.key\": \"3aae19b896e41e0d86651e99f8e87090800a781ba5f3b69785cc15e89f7d14bd\",\n    \"transfer_confidential_eddsa_24_16.key\": \"f7453669040cb6c609509b29cd299b4d487a58a8940a9f378321239af60d7b43\",\n    \"transfer_confidential_eddsa_24_8.key\": \"b7e7726903a5a8a6f89f9cf4d19e5733a643b7688fefff23a94de585d1af9470\",\n    \"transfer_confidential_eddsa_2_16.key\": \"75ed5d598da41eea54a12c0f8b912f5bc58b97272f70c99df722894c8a360794\",\n    \"transfer_confidential_eddsa_2_8.key\": \"4b2c05db2bebb28bc6fb7659c6ccf8be0b4302ace59a398fa8f81159693ebea7\",\n    \"transfer_confidential_eddsa_48_16.key\": \"bad49e731fae8d9c9205045bb86435a8bb8480f810021abdbb6648a43cac2273\",\n    \"transfer_confidential_eddsa_48_8.key\": \"449c6a773307e2b02c95ca93042527cb41816ac4ec3e3e40582ed9142753663e\",\n    \"transfer_confidential_eddsa_4_16.key\": \"9d80c4b79329fb32f2a91d08f46c1c37a3e24f87e0de9d612897af60df3faa9a\",\n    \"transfer_confidential_eddsa_4_8.key\": \"63bb29f37a459c2c8a48f860bb12233408641c7abddb1ee01ac5afda1f791bce\",\n    \"transfer_confidential_eddsa_8_16.key\": \"097e8c0e8aa9451ebee052abefd96863a577684912644fe824501ca6a8b013f3\",\n    \"transfer_confidential_eddsa_8_8.key\": \"cb771f592791fdab046287e7ceb147b3ad41a2ca987df122fb294bcee48618ee\",\n    \"transfer_eddsa_ring_12_2.key\": \"d4fed1c16d580e48e693dd0a37d1c4b15ea37353119cb6ce646cceddc4790b20\",\n    \"transfer_eddsa_ring_12_4.key\": \"cefbc8f9719c7b43f9a4056b85771cb1c66d1cbd3089414c240d4193dc30b4b9\",\n    \"transfer_eddsa_ring_12_8.key\": \"73742b4d7ea2c8ef5d5ca701998ca3d49f295799ac98f86bb939e2802a62c40e\",\n    \"transfer_eddsa_ring_16_2.key\": \"b44abdf8bd86c7c23dcd5bde89a59aafc4b6c35ab0bc978376ab39c9b68f1dd4\",\n    \"transfer_eddsa_ring_16_4.key\": \"2b03521e592f86f1faf46489cd7781bb8bcf6c7d7cd8acc4eeb7e6aa2e4c6814\",\n    \"transfer_eddsa_ring_16_8.key\": \"3b540b42a7bcc981bf2328e6cc379745999ba1de50868bc12fd66ca63bf35a95\",\n    \"transfer_eddsa_ring_1_16.key\": \"a0a9d150a232f413c79d2e4b8818529bb5c29b1f2d15285b81142946685b6775\",\n    \"transfer_eddsa_ring_1_2.key\": \"7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe\",\n    \"transfer_eddsa_ring_1_4.key\": \"36d04b56398fc310a66864942e4c4e35e761fdb62b42869883f176dc55871186\",\n    \"transfer_eddsa_ring_1_8.key\": \"7ed7d35fb4da37dca392c2b513353190a7ea806468eac3b8e56ebf8d5c7dc8aa\",\n    \"transfer_eddsa_ring_24_2.key\": \"d001bbd6adbd5f851276b9f5798deef08e47ff24e4df46e2ae71a230b6c74d93\",\n    \"transfer_eddsa_ring_24_4.key\": \"835e09675de5c52fd558ae50f8ecfaf04a3e6070e6575e32ba52083c68b576a6\",\n    \"transfer_eddsa_ring_2_16.key\": \"226ea7ab1db481c4a4d87d75a3f98c8e100076c2d92660dd16f3aa11155dbd78\",\n    \"transfer_eddsa_ring_2_2.key\": \"ff4561d38da49ebc4115e73b0599452158872bd1c369c79b84fd8c2fda194a7f\",\n    \"transfer_eddsa_ring_2_4.key\": \"fecbd77a799b2c761d9e254cb366c8722a91a8a2d786b75a41039d0a467ad816\",\n    \"transfer_eddsa_ring_2_8.key\": \"400ca7eacf4cda0976921a79f52779fe61d46b7bf0bbb68725f195d72c41b887\",\n    \"transfer_eddsa_ring_32_2.key\": \"ae13824fa7429e7441770b66239281c39568665d87a9f30dedcfe06d7973bd63\",\n    \"transfer_eddsa_ring_3_2.key\": \"2fe13c223ff95365d5a48069e0f4c2aa961a1a5a1a39155e073b29c04eb60381\",\n    \"transfer_eddsa_ring_3_4.key\": \"25bbf71a4624aab641e71a31a5e1ba2b4a0e4b4d8cca65d1e00fb870bb6031c9\",\n    \"transfer_eddsa_ring_3_8.key\": \"da8de224a135481035e8581a9a72f75d3764fdbc0a9b7d77c7600c030d16800c\",\n    \"transfer_eddsa_ring_40_2.key\": \"ff05cc4be22d788b7d4a4de8114be3510162ed2f8374ed4b50f8326d6b542823\",\n    \"transfer_eddsa_ring_48_2.key\": \"4b4b2aa3cbf2848547b78b647b709643ffd91f2f8ccca2acab7a3bc23ee7f35f\",\n    \"transfer_eddsa_ring_49_2.key\": \"d6313ad879d42dd14d83eae3b63a8b926633762f40a6507d688612360453267b\",\n    \"transfer_eddsa_ring_4_16.key\": \"4dadf4fcc970accbdb3e158ea276c703881b252c5737406679eea221a7467a24\",\n    \"transfer_eddsa_ring_4_2.key\": \"8e6e3942c94e4fc793d0c55dc2e8183c3d1d06967bf5cde600b0b7abd387df16\",\n    \"transfer_eddsa_ring_4_4.key\": \"9410f09981b6d7bdf07c04864afdc08795dd64dd361d32371803b2b10f2fe5f3\",\n    \"transfer_eddsa_ring_4_8.key\": \"94d2bd4ce4e314b7b86fba67c110ef54ea4cab6bc85270493b219c732ed965ea\",\n    \"transfer_eddsa_ring_5_16.key\": \"9d97975c89237334c13a0c324c58d5b86770f7e5e9c48875232c13978c6a8dd7\",\n    \"transfer_eddsa_ring_5_2.key\": \"c9e1be53afa7f2832f9da5c2e4147206b3b0d86f108ecaa2a1e36c60e2719b40\",\n    \"transfer_eddsa_ring_5_4.key\": \"715df6298f002316b448ba39e27de27b792bdf809678fa5f7a60fc3351f0d822\",\n    \"transfer_eddsa_ring_5_8.key\": \"19f7359f7fb069271e587cc628d49ea7daffe9c944ffbc24195857229cae7554\",\n    \"transfer_eddsa_ring_6_2.key\": \"3b35242244984266c5ed9a32a5085d88c9177e92ed9cf08e49fcda2e4b871464\",\n    \"transfer_eddsa_ring_6_4.key\": \"f136c143bb9bbb0136099781d650873e147d3cb6e83c3951eb54e65bbbe3a7ec\",\n    \"transfer_eddsa_ring_6_8.key\": \"ae42431b44e47433661af8ff4b6fd1a65e84cfbee2c297a9e772f4fac282bfe4\",\n    \"transfer_eddsa_ring_8_16.key\": \"3b8b5a92a44ad4810ee6e1e35cc4a1f494eb89e73411c11a5bbcb08b365cc56d\",\n    \"transfer_eddsa_ring_8_2.key\": \"54ea0bc7aa25e6bfde2029ddc6a8f0319481193c3242ce0a96c7cadd81f51daa\",\n    \"transfer_eddsa_ring_8_4.key\": \"5b7f2b9c2466e1a15e86ca3811695ac371ae805fbc8167eaaf35e05b7a7c2c59\",\n    \"transfer_eddsa_ring_8_8.key\": \"63f2aa91cdf916f0cf072d867c49f22a39f3d540cf592cd585bdb45e90fcd5c6\",\n    \"transfer_ring_12_2.key\": \"becb28977f6cbebb7aad2593ce63ba520b70474a49137d7da17b82aae0a728f4\",\n    \"transfer_ring_12_4.key\": \"05e199dfbe05c22c947ddfa3b55cdb24c7c8fdaac9c40a99d14195790c87d64f\",\n    \"transfer_ring_12_8.key\": \"278219fbd6ebc0fbe93c8fbfce84304fb8b6e444ac35acef73433fbd6f9a4e6e\",\n    \"transfer_ring_16_2.key\": \"521103bebf280bb5269ce7532bbd3e9b5006a8d2c0f481c640055645368a73c1\",\n    \"transfer_ring_16_4.key\": \"e057659edbb44cbc938dfe173018f02b1d8f2ed45c224601f05316767e59022b\",\n    \"transfer_ring_16_8.key\": \"70ceb3f23cb761855a2315cc9b8fabf55f2f1532f0611fa5f5563b06a3e366e1\",\n    \"transfer_ring_1_16.key\": \"d3801512a80d6f733c473ea46d6ff3c046e2fea36b98ef5f88749e85fce67246\",\n    \"transfer_ring_1_2.key\": \"4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858\",\n    \"transfer_ring_1_4.key\": \"fd875dbdf940162ca54eaff0cbe244a380fc779e66d45b89b4991005c3a13504\",\n    \"transfer_ring_1_8.key\": \"e68c9f570b01d6817cbc946a8b27994551ef06dc843992e05cff696a32b19462\",\n    \"transfer_ring_24_2.key\": \"2b423422625356e95514dd1e577a4fdceeac8f6222721b84b7cebe5bea223f79\",\n    \"transfer_ring_24_4.key\": \"2aa8fa491d649a9a5d7e145240f09fab2fbbd029350abfda2fdc86a2c42428b1\",\n    \"transfer_ring_2_16.key\": \"2e9cb62c17a2322912ddbaab10904c626f19dd00a59c062d7477556ad904c2f1\",\n    \"transfer_ring_2_2.key\": \"d7b516e2e7dad49c4923b732b66e9af7ccb742c7cfbd29e0f36cef4aa456d826\",\n    \"transfer_ring_2_4.key\": \"dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce\",\n    \"transfer_ring_2_8.key\": \"b529b1be53d9485af411dd6d15f1c5743b2876d8aa64d28d7cc6aacd4c834c90\",\n    \"transfer_ring_32_2.key\": \"ab4b81b3e190054834daad94e80e48050779d2bc7bdda2f30c2b0fd7745e6d51\",\n    \"transfer_ring_3_2.key\": \"67fda2fa96f33b761127d10db7e016c496454862888e325d056bbb5c4d78fc8c\",\n    \"transfer_ring_3_4.key\": \"173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7\",\n    \"transfer_ring_3_8.key\": \"a3b813e1eb9bdb8b658cf6ff08371ee9d4ff99f4cc9c495b7e96e226f6bb406e\",\n    \"transfer_ring_40_2.key\": \"09a20b4479d25e40d37c262a0279d8a3aac0fbb736ae1de4fe9d79e37406e95c\",\n    \"transfer_ring_48_2.key\": \"d706bed981cccbfbcba0a2832bbe7d295d8c69bfd0ae1cb6b862f9a03d922f26\",\n    \"transfer_ring_49_2.key\": \"0be4556825a430a7e980280edea5a4494230cc4b2fdd3ae97b4da19b6d617a64\",\n    \"transfer_ring_4_16.key\": \"42210c50206e702dbacd3804ce3541da8e38864c7aa44436216fb9945e53adad\",\n    \"transfer_ring_4_2.key\": \"fedf030ed6336a9b5b620e0ca7cc02cc29ea58868f58e62545a8e41412c05514\",\n    \"transfer_ring_4_4.key\": \"7a715303ab616d895ee49c8178889235c90db540a3956aa080f6f1e2b77c6bd3\",\n    \"transfer_ring_4_8.key\": \"2b483ce368a4ea0916c83edb9b6915bbfb703f691a61916d7f786d1b94b82ad2\",\n    \"transfer_ring_5_16.key\": \"4fe0895717bccc09754998c87e74bc85690c6f1a0bf57930c8b0241c621011b4\",\n    \"transfer_ring_5_2.key\": \"bf1f5736514a20447afefe1ff8c73343f766c6ad719fdb473ef36b9a09c34f92\",\n    \"transfer_ring_5_4.key\": \"3e42befc10df4c14294504cce9cc3fcefd6a9ac54e3b303e1a2c19de8889c9f1\",\n    \"transfer_ring_5_8.key\": \"cfcdeacb56f767e35cd505eb793edc3df053ce5e3152d8bd2223c3caf7cbde2d\",\n    \"transfer_ring_6_2.key\": \"4655f8845ae2a37c694f84134ee4c31cd51c2ce0682c6bee6547e9123b42ffab\",\n    \"transfer_ring_6_4.key\": \"6670bd41d9aefcb9347104b2c4bbc368555f3750e2033785fafaa2808b8bcb81\",\n    \"transfer_ring_6_8.key\": \"8a760dc47268def3f5be6d9de4e17b8b221937e3a91a389a087f37a4139758ee\",\n    \"transfer_ring_8_16.key\": \"3fbc9aab95a208d90717b235914c30550e1bf739cf5ae1b9ecf61d3d298df137\",\n    \"transfer_ring_8_2.key\": \"6f5d03270ff35bfaa08df3a984d421628252e812f4cfa5810e11f223ae55f782\",\n    \"transfer_ring_8_4.key\": \"01ba0ea7e460bc02c1f05a73f60ff5c8c1d812b5ac006030e8bd622daea950d4\",\n    \"transfer_ring_8_8.key\": \"c90a7044e5ba12008f991456e460294f7ab7ab92e0abef63b6f366d682aa1630\",\n    \"transfer_ring_authority_2_2.key\": \"a041e1763fa1d95ed5c3a88e6535b13a7dc09264b99baea66ca055009e63872e\",\n    \"transfer_ring_authority_4_4.key\": \"1506a20ec146042d931b52b9e5c216a2678c86a5684b9ac70ad58efc80531fb5\",\n"
+        ]
+      ]
+    },
+    "interface/types.d.ts": {
+      "old": "6a973bb5d41e93278d2498d7d74f0c9e89aef5c3132e5ddcf49f2906da605be2",
+      "new": "6df9bf1f985310aa82b0130daa24ee899c9387437ea9de5e12b4deb8eaafce07",
+      "edits": [
+        [
+          267,
+          1,
+          "     * a wire `v1` enclave: the data then ends before it. Absent in a ring\n     * instruction, which the ring's `ring_config` signs.\n"
+        ],
+        [
+          381,
+          1,
+          "     * a wire `v1` enclave: the data then ends before it. Absent in a ring\n     * instruction, which the ring's `ring_config` signs.\n"
+        ]
+      ]
+    }
+  }
+}

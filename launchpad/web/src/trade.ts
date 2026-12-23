@@ -567,6 +567,7 @@ export async function ghostFill(
   const legData = await buildGhostLeg(ctx, {
     asset: payAsset,
     amount: BigInt(shown.payAmount),
+    recipientOwner: desk,
     recipient: resolved.address,
     feePayer: desk,
   });

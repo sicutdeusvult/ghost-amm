@@ -1,0 +1,370 @@
+{
+  "schema": "ghost-spr-0.10.0-wire-v1",
+  "coreSha256": "b6aefb4f261b0aced8b7db214c7d779c17b0373587f389356ddcd1cc92dc91aa",
+  "lockSha256": "eab76246f505ac16c066d88249376bb12bfd47c3cb7e43849c4b265177c7581a",
+  "maker": "5WcE8o73vmsSZXeeWTLm3ty3fAJKCnBWRF6VuKUme5nu",
+  "market": "3sS9BfS5HxpZDTn5fYGRG39LoKfU58Pdn7MPPevk5pMT",
+  "publicOrder": {
+    "instruction": {
+      "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+      "accounts": [
+        {
+          "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+          "writable": true,
+          "signer": false
+        },
+        {
+          "address": "5WcE8o73vmsSZXeeWTLm3ty3fAJKCnBWRF6VuKUme5nu",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "address": "11111111111111111111111111111111",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "address": "CiNmas621VuyofiDSrEPfTXHKrdZuB6jMKECyNiMpLXE",
+          "writable": true,
+          "signer": false
+        }
+      ],
+      "bytes": "021201000100000000000000000000000000000000000000000000000000000000000000000a18b231fd9cbb55e46b1a99e21df389d098277dc456b598755453c28c3e9631040084d717000000002d569de9d855c835757d27d68c31ba3a59dadc53798cc23e02f496b04a87f2080421dca719e1dde2f0651f86486cc139dee60d240799385219c63c98dee0122f7a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a9c004a90a4d78e711108be375ba37de9abbce4243d43cf636338cfcb27c88dbfd26c4aadf419c552251a8890f5881b265879a18587d6438dfeb120aa0e91bcad9c2784eeb8b02a40106845b1ce0863909db9c997aa57e18253e540ebaedbbfa95082a86dac42faf6d30efb6082d1c442a217ac395cd73f6c73b0e7eea2a371b0bbc126a792cf72964e09c917f59695d7555fdec2c343bb26bf77acafa7f9"
+    },
+    "commitment": "2d569de9d855c835757d27d68c31ba3a59dadc53798cc23e02f496b04a87f208",
+    "leaf": "05eaf8a97f9485807845850353cafcda9e6d4bbda783d726b7541a85517e1ced",
+    "terms": "01c00e160200000000282300000000000067452301efbeedfe"
+  },
+  "spends": [
+    {
+      "kind": "buy",
+      "whole": false,
+      "id": 1,
+      "leaf": "28400d8a53c21f358a1a1ec38cc046072c12278d9c310a53034c7f8b973550d8",
+      "nullifier": "1af4ee24b14a0f4558a6957a017de057427641180b50cbfc3e5fc04fcd0e2bda",
+      "privateHash": "260d70a864c48b5bf1ec433f1a9578faa97fe367c1d14f8110dc0770fd10370f",
+      "messageHash": "e2064a31004eb7b1d30d9679ba6257201be50d2284f70cfed6b945c4d8d52291",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "Fk9WettZcz2PK2RQh4detFxm5TKVR3KJFNG6ezQ16XCU",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f710000000004a471c0d51ff1e9db339576570974a86d348dfe060054939c2f853f90f604b405010101010101010101010101010101010000000212dbac79ab5410535a86863b92266683f1c52da30bddd80fbf254c80250d330800000000000000000000000000000000000000000000000000000000000000012e01950001900000000404a471c0d51ff1e9db339576570974a86d348dfe060054939c2f853f90f604b40559ac4e7365d34fdce751733819a59011c57c9ea8293640e0c3794f470d4d3e41fe34540c3dd4dcb9a500663b15f2095661ab7ac9d3b0e293367dba72ab3fccbd64c1bfb69551222c980d3df5bab5f7b73ae98de1d028dbf02ca0349b249487e1837dbb2de93a7ae29edd2b51f6e2053a89c20ec6c6b19a04627f583db82d1076767e6a2be9fb9aef13f45fdfd0a600000000000000000000000000000000000000000000000000000000000000012f01790001740000000404a471c0d51ff1e9db339576570974a86d348dfe060054939c2f853f90f604b405922f33396b14feaa2771e79b742858c6264951f31ae12af9edbe5ce3f85df5ddd2dfc7b41c94cb0c7a7755d4394fcfeeea09c29016c5b19c42ebd806e919e671699d0746ef03c24e323970eda8a80a91ff3e00260d70a864c48b5bf1ec433f1a9578faa97fe367c1d14f8110dc0770fd10370f0300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3011af4ee24b14a0f4558a6957a017de057427641180b50cbfc3e5fc04fcd0e2bda000103000000"
+      }
+    },
+    {
+      "kind": "buy",
+      "whole": true,
+      "id": 2,
+      "leaf": "0fe52913c3030ddbc25fd7ad49fc3a0d8432f1d8d83adc08edd1419ee8524f57",
+      "nullifier": "17da8f07f7dec1695c37809cb19b6287ffa803e4653d5c7172f22d4e986b3413",
+      "privateHash": "1280a2d05220351cb5e55787f3453191ffd2d028d1d3b19997bf1a5e64d71d4e",
+      "messageHash": "c6c01918426a0f95968c8c53ac43cbe6e6a4c232c5bd4ed873c4c5535c808ce6",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "2h5bM3xR49HaSNNrx7MbJhRveg2p9jzxDxKfUh9ecXwh",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f710000000004b59cf0654194d087f53f74d39a2dcb75367ff86999768e8a0a413921a6b13a2b02020202020202020202020202020202000000010cd3ce69f390c82cbb2d7d643f7c675aa3626e86b3abf03c39e75934c86316e600000000000000000000000000000000000000000000000000000000000000013001950001900000000404b59cf0654194d087f53f74d39a2dcb75367ff86999768e8a0a413921a6b13a2b744761dd3b55e4e5f04c7266b0aad2e26392f3c989403ce007eb344513e189deac47c1a14e1672b6035a7fa35e0892f24db89307492306544c7110f6f65912e652fa8e4524a35d47233d5f56c4402c24ff3eb3b74c4b710c3d6627c1c5700f3a7468181a668a22f8bd65e846af5e001280a2d05220351cb5e55787f3453191ffd2d028d1d3b19997bf1a5e64d71d4e0300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c30117da8f07f7dec1695c37809cb19b6287ffa803e4653d5c7172f22d4e986b3413000103000000"
+      }
+    },
+    {
+      "kind": "sell",
+      "whole": false,
+      "id": 3,
+      "leaf": "2634e6251c47386ba457a6ad1488079388c20701515f567360a1a58e51941d39",
+      "nullifier": "3051265d62a573e545bf33e510c6240ec1d0faa83d819275bedb5694751b549f",
+      "privateHash": "0e4b1d98b84291a4026f3510e306e72bb27dac87874d3d6a14ceec5143a70dc5",
+      "messageHash": "4c9bd1109b51e4a18e228bf840430ee2e73c45786175b097934c9c288de2525b",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "5DwbuBzpeVUB9TGLLRUTQ5bGqzpCLWWMyrQEQZqaDnuD",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f7100000000042174209ee7f0b140948d73fab66062f694c581041ad2a74b844959a8b8831a7503030303030303030303030303030303000000022d1641f2e8b8e63b4e0ea8a83c7789ff3b2a95006346dd6ae2a6a01971b2c555000000000000000000000000000000000000000000000000000000000000000132019500019000000004042174209ee7f0b140948d73fab66062f694c581041ad2a74b844959a8b8831a75551dcebc9469c8126889e9d5ce922acb3f84549d02c80de01bebce931afede577b3a30ed39f37392a47443439bec288c361ee32ee7c96c784af01802ffabfaa6ff41da9a5f24aa62ddc662899019c931888770d337bb0ec1d0a491572baeac7d2f700151958d5ec10ad47d20a33b2fc1dfb054eab58e251158b5576416c7b211c551c5b19ac2b8f2022b550c7c1e000000000000000000000000000000000000000000000000000000000000000133017900017400000004042174209ee7f0b140948d73fab66062f694c581041ad2a74b844959a8b8831a7577b68816b7e4f780f78af2d94806070d61e287a7b2f50b2a1c315fae78c9c8dee1dd869d9cfdd088b09cb85da66605c3b5965def583c5514d2c38161f684e2f4a2486271a7007e6cda9c0359fa2925d1461b000e4b1d98b84291a4026f3510e306e72bb27dac87874d3d6a14ceec5143a70dc50300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3013051265d62a573e545bf33e510c6240ec1d0faa83d819275bedb5694751b549f000103000000"
+      }
+    },
+    {
+      "kind": "sell",
+      "whole": true,
+      "id": 4,
+      "leaf": "0d3295e3278c42fcc95db26436397a55537b2beb7624860566545a2eea6f531d",
+      "nullifier": "130a0238b41afb9ec2a48d76ecb54f9f75fa0bbf93388239c3ed7fa8dcf850ca",
+      "privateHash": "12abf2aaca463e7c6909ccf5a4e3beda5b7f266129d36a84c9892b808ba3210a",
+      "messageHash": "89d16c7b3459eed65854fa2020cef30fcaf40a624d247a14a3413d52a6aef223",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "7V3kg7BDEDbWW5TQkHc66JNexAuR2QV8xswikPSDp5VJ",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f710000000004f938b74b5c53390ab31d87123dd77cc51954d4ec027517567ece13b58d6f9a4004040404040404040404040404040404000000012f6ffe63451e031c68626742836311bc189fe76946139107b4ea44cb226c2a3b00000000000000000000000000000000000000000000000000000000000000013401950001900000000404f938b74b5c53390ab31d87123dd77cc51954d4ec027517567ece13b58d6f9a408f6dadedc9dee331a7b62214341ce3fb18e91e58d8f49adbe63529da57224f9ac379975039f25da9ca3fa66b12451ec5d45759410f5b8bea7d88d4c14a2907a74a7d02cd675486e9b74666787be2585815183239cd3ea013d1d165f207837d6b56fcb0130f640510cdefb77b09b00012abf2aaca463e7c6909ccf5a4e3beda5b7f266129d36a84c9892b808ba3210a0300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c301130a0238b41afb9ec2a48d76ecb54f9f75fa0bbf93388239c3ed7fa8dcf850ca000103000000"
+      }
+    },
+    {
+      "kind": "exit",
+      "whole": false,
+      "id": 5,
+      "leaf": "0ba9c9051e5a9f76de6f9ddfe742c4c4e84451aecd141b2eea18ab25705bb782",
+      "nullifier": "0d9136848b49974d2efa40166b34283fbc372452b3352606200672f7cbe7a028",
+      "privateHash": "2ffbe01299d26d535f73e752fad69849ff439b61a4afe167846c1ecba217287f",
+      "messageHash": "6115d28e2ad80875914bb73b92a2ad25f3341cb3eb38eed994854bf5bd135461",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "87p9zjuKU7Dk4NmyDcGAZ7nXbkSn16Nx9ttPqfe3EMoX",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "CiNmas621VuyofiDSrEPfTXHKrdZuB6jMKECyNiMpLXE",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "7VDNjuhymdWkPh1isgKCw36ESFCKf6uieAyzbVJWiyxs",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f7100000000044d8400bcebd3c51d849fbd76ff3cff115271656471c3b5c3e66746474b84b1350505050505050505050505050505050501010084d71700000000000001065ffba8770564e72dc2e7bf6d82d72086adfda577a5d302a05dceae39f3128a000000000000000000000000000000000000000000000000000000000000000136017900017400000004044d8400bcebd3c51d849fbd76ff3cff115271656471c3b5c3e66746474b84b1357de74f85ab2933c551ea11ca65f1405d6dbdc2d0c57a5527b435df81c5717f749fa25efd4fe220e589f11ede37662a76ad1a7404d3be4add8bb541afce819d5b05fcd2fe7209541ea9a088d264e70b91a696002ffbe01299d26d535f73e752fad69849ff439b61a4afe167846c1ecba217287f0300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3010d9136848b49974d2efa40166b34283fbc372452b3352606200672f7cbe7a028000103000000"
+      }
+    },
+    {
+      "kind": "exit",
+      "whole": true,
+      "id": 6,
+      "leaf": "2abd1287dc34f7945c34b26099221e391a7c238a16c0ec0d2febe2b301c2a5a2",
+      "nullifier": "298c0dadf3633882063e5878379906a2a6bad1a9d756d03272d4f2ab7953b223",
+      "privateHash": "11ee3c0b34eebaeacce89d86540aff6130ba68d3acb1b43e17704eead6a01ff8",
+      "messageHash": "91e28e45793983d8407eb1156c5e1cb33df39b435bc64c86dea61ac4ef988830",
+      "instruction": {
+        "program": "6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P",
+        "accounts": [
+          {
+            "address": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "6vzAHSwy7MTaCkKv4RAGVcvcCdp8JnirdbSThND5JEGy",
+            "writable": false,
+            "signer": false
+          },
+          {
+            "address": "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "3hsHdH1fBJDi3hoFdxQQaj21G4D8orgThfMgfhFrY1er",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "CiNmas621VuyofiDSrEPfTXHKrdZuB6jMKECyNiMpLXE",
+            "writable": true,
+            "signer": false
+          },
+          {
+            "address": "7VDNjuhymdWkPh1isgKCw36ESFCKf6uieAyzbVJWiyxs",
+            "writable": true,
+            "signer": false
+          }
+        ],
+        "bytes": "031300b33f710000000004bbf2985cf57628b2dda05d46618e3aae6ed6a4c98e2b199ce28f709688264b3706060606060606060606060606060606010100ca9a3b000000000000000011ee3c0b34eebaeacce89d86540aff6130ba68d3acb1b43e17704eead6a01ff80300010203d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c301298c0dadf3633882063e5878379906a2a6bad1a9d756d03272d4f2ab7953b223000103000000"
+      }
+    }
+  ]
+}

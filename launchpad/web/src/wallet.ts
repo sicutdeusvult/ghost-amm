@@ -45,9 +45,9 @@ import {
   SigningKey,
   type Wallet,
   loadPersistedWallet,
-  syncPersistedWallet,
   walletSnapshotCipher,
 } from '@heliuslabs/spr';
+import { savePersistedWallet } from '@heliuslabs/spr/wallet';
 import { ed25519DerivationMessage } from '@heliuslabs/spr/keypair';
 
 import {
@@ -73,7 +73,8 @@ import {
   withoutContact,
   withoutWallet,
 } from '../../shared/src/keyring.js';
-import { type RingsContext, newWalletState, syncRings } from '../../shared/src/privacy.js';
+import { type RingsContext, newWalletState } from '../../shared/src/privacy.js';
+import { privateSync } from './private-sync.js';
 import { addSignature, withSignature } from '../../shared/src/signing.js';
 import { messageBytesOf } from '../../shared/src/tx.js';
 import { derivationSeedOf } from '../../shared/src/viewkeys.js';
@@ -120,6 +121,8 @@ export interface Session {
   readonly ctx: RingsContext;
   /** Syncs private notes and saves the encrypted snapshot. */
   sync(requireSlot?: bigint): Promise<void>;
+  /** Rebuilds the private read from chain without using saved checkpoints. */
+  rescan(): Promise<void>;
 }
 
 const b64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
@@ -819,7 +822,7 @@ export async function sessionFromKeypair(keypair: ShieldedKeypair, label: string
     wallet = (await loadPersistedWallet({ store, cipher })) ?? newWalletState(shielded);
   } catch {
     // A snapshot that fails its integrity check is discarded; chain is the source of truth.
-    local?.removeItem(stateKey);
+    if (keep) local?.removeItem(stateKey);
     wallet = newWalletState(shielded);
   }
   const ctx: RingsContext = {
@@ -836,14 +839,9 @@ export async function sessionFromKeypair(keypair: ShieldedKeypair, label: string
     kind: 'ghost',
     address: signer.address,
     label,
-    ctx,
-    async sync(requireSlot) {
-      try {
-        await syncPersistedWallet({ client, wallet, keys, store, cipher, ...(requireSlot === undefined ? {} : { config: { requireSlot } }) });
-      } catch {
-        await syncRings(ctx, requireSlot);
-      }
-    },
+    ...privateSync(ctx, keep ? async (wallet) => {
+      await savePersistedWallet({ wallet, store, cipher });
+    } : undefined),
   };
 }
 
@@ -920,7 +918,6 @@ async function buildSession(keep = true): Promise<Session | null> {
     kind: 'external',
     address: owner,
     label: external.name,
-    ctx,
-    sync: (requireSlot) => syncRings(ctx, requireSlot),
+    ...privateSync(ctx),
   };
 }

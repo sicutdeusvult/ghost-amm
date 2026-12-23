@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import type { Address } from '@solana/kit';
 import { ShieldedKeypair, initializePoseidon } from '@heliuslabs/spr';
 import { getTreeAddress } from '@heliuslabs/spr/addresses';
-import { DEFAULT_TREE_ID, type TransactInstructionData } from '@heliuslabs/spr/interface';
+import { DEFAULT_TREE_ID, type ProofAttestation, type TransactInstructionData } from '@heliuslabs/spr/interface';
 import { prepareTransfer } from '@heliuslabs/spr/internal';
 import { AssetRegistry, ConfidentialTransfer, ProofInputUtxo, Utxo } from '@heliuslabs/spr/transaction';
 
@@ -46,6 +46,7 @@ export interface LegInput {
   readonly note?: Utxo;
   readonly sendAmount: bigint;
   readonly registry?: AssetRegistry;
+  readonly attestation?: ProofAttestation;
 }
 
 /** One confidential transfer leg, as `client.proveTransact` would return it. */
@@ -70,5 +71,6 @@ export function buildLeg(input: LegInput): TransactInstructionData {
       nullifierRootIndex: 4,
     },
   ]);
-  return { ...assembled.instructionData, proof: PLACEHOLDER_PROOF as never };
+  // The SDK's sizing data has a dummy attestation. Finalize the proof as a real client would.
+  return assembled.withProof({ ...PLACEHOLDER_PROOF, attestation: input.attestation } as never);
 }

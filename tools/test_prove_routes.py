@@ -77,5 +77,13 @@ class Delivery(unittest.TestCase):
         collect.assert_not_called()
 
 
+    def test_retired_driver_blocks_before_staging_or_dispatch(self):
+        pool = probe.clients.routes.monitor.observer.pool
+        with patch.object(pool, "read_snapshot", return_value=(pool.V11_DEPLOYED, {}, b"")), \
+                patch.object(probe.clients, "stage") as stage, self.assertRaises(ValueError):
+            probe.collect(Path("."), self.settings)
+        stage.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

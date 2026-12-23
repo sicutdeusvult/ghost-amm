@@ -297,7 +297,7 @@ All of these, not most:
 - [ ] The partner wallet is one you control long-term, and you have a way to sign with it.
 - [ ] Someone other than the author has reviewed `shared/src/routes.ts`,
       `shared/src/meteora.ts` and `shared/src/privacy.ts`. This code has not been audited.
-- [ ] You have checked the `@heliuslabs/spr` changelog for a release newer than `0.9.0-alpha`.
+- [ ] You have checked the `@heliuslabs/spr` changelog for a release newer than `0.10.0-alpha` and completed the [SDK release checks](sdk-upgrade.md).
       If you upgrade, re-run the tests and Part B.
 - [ ] Legal: confidential transfers and token launches are regulated differently by
       jurisdiction. Get advice for yours. Decide whether to geo-restrict.

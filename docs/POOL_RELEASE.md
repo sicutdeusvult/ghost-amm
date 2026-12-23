@@ -1,9 +1,14 @@
 # Which shielded pool did we test?
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 On 18 December 2026 two providers reported the same [pool program](https://explorer.solana.com/address/ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW) at finalized slots 483,058,018 and 483,058,041. The deployed bytes differ from the historical test artifact. The GHOST ring was inactive at both slots.
 
 | Offline profile | Source | Bytes | Full SHA-256 |
 | --- | --- | ---: | --- |
+| `mainnet-484623741` | [SPP v1.1.0](SPP_V11.md), two finalized RPC views | 592,264 | `a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b` |
 | `spr-0.10` (default) | [Historical gate](SETTLEMENT_INPUTS.md), shielded-pool-v1.0.0 | 634,120 | `dc68dd2793403f3aa23102cfbaba580eb612def73c05685a7ef99787d08030a2` |
 | `mainnet-482586541` | [ProgramData](https://explorer.solana.com/address/CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr), deployed at slot 482,586,541 | 590,720 | `1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4` |
 

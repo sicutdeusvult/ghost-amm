@@ -31,13 +31,17 @@ def encode(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
 
 
-def validate(report, now):
+def validate(report, now, *, profile=observer.pool.V11):
     """Check all allowed fields before anything from disk can reach stdout."""
+    require(profile in (observer.pool.SNAPSHOT, observer.pool.V11) and report["profile"] == profile)
+    # Historical observations may only be replayed explicitly, in their own slot range.
+    low, high = ((observer.ARCHIVE_MIN_SLOT, observer.MIN_SLOT) if profile == observer.pool.SNAPSHOT
+                 else (observer.MIN_SLOT, 2**64))
     stamp = report["checked_at"]
     require(type(stamp) is int and 0 <= now - stamp <= MAX_AGE)
     if report["healthy"] is False:
         require(report["error"] in ERRORS)
-        expected = observer._report(stamp, {}, error=report["error"])
+        expected = observer._report(stamp, {}, error=report["error"], profile=profile)
     else:
         views = report["providers"]
         require(set(views) == set(observer.HOSTS))
@@ -45,7 +49,7 @@ def validate(report, now):
         for view in (a, b):
             require(set(view) == {"head", "slot", "block_time"}
                     and all(type(v) is int for v in view.values())
-                    and observer.MIN_SLOT <= view["head"] <= view["slot"] < 2**64
+                    and low <= view["head"] <= view["slot"] < high
                     and view["slot"] - view["head"] <= observer.MAX_ADVANCE
                     and -observer.MAX_FUTURE <= stamp - view["block_time"] <= observer.MAX_AGE)
         require(abs(a["head"] - b["head"]) <= observer.MAX_SPREAD
@@ -53,7 +57,7 @@ def validate(report, now):
                 and abs(a["block_time"] - b["block_time"]) <= 45)
         flags = {name: report[name] for name in ("activated", "paused", "authority_rail")}
         require(all(type(v) is bool for v in flags.values()))
-        expected = observer._report(stamp, views, flags)
+        expected = observer._report(stamp, views, flags, profile=profile)
     # Exact canonical comparison catches extra fields, invalid release decisions,
     # non-boolean equivalents and inconsistent state labels.
     require(encode(report) == encode(expected))

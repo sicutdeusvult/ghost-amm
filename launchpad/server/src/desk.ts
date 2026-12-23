@@ -525,6 +525,7 @@ export class Desk {
     const deskData = await buildGhostLeg(ctx, {
       asset: receiveAsset,
       amount: BigInt(row.receive_amount),
+      recipientOwner: trader,
       recipient: resolved.address as ShieldedAddress,
       feePayer: ctx.owner,
     });

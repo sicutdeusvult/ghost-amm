@@ -1,0 +1,56 @@
+{
+  "alternate_statements_rejected": 4,
+  "build": {
+    "cgo": false,
+    "fixture_binary_sha256": "0a99627c544994eaaf33e7f5a6e11f91ceb425fb88d1ee986d6d75379f36843a",
+    "fixture_source_sha256": "36e29b5b87fe746321f82590bbbcf139f7316c4515410380cf0c4309a34ac4d9",
+    "gnark": "v0.16.4",
+    "gnark_crypto": "v0.22.0",
+    "go": "go1.27.5",
+    "platform": "linux/amd64",
+    "prover_sha256": "526975d30d18bd06bddb89712f857e3edbcf5edfceb54f92ea48cfabc1927ef8",
+    "verifier_sha256": "b0fb9eec2dd0541836da3a054b1bc76ef46604c28cf645aeae4d71ab40e3cb27",
+    "verifier_source_sha256": "e684e05759891fa8d499ec46fa3e8a73fa93971864c36c577c535b50f4c06f28",
+    "verifier_template_sha256": "286314031e5d284b4aa3d85a163b9b0b5fb42db2b472f6281b1d2e25d22c9003"
+  },
+  "canonical_proof_sha256": {
+    "transfer_eddsa_ring_1_2.key": "21caa1f5f88bc3cc56b34a9ad68f867dccf77741f8b620e785c19010b38ff5ab",
+    "transfer_ring_1_2.key": "09698a08b46ba98ea84a2c47e04fdd64b0cad3093f4228534bde778754ba49c9",
+    "transfer_ring_2_4.key": "1280d0ac88eb2370b141ea550144f2eeaf96609de7debf9ce0f86339c0616b80",
+    "transfer_ring_3_4.key": "7946f18c812f962e28c81a9cded21449a727f4b46e23e9fb7cf2ef48cb46bd13"
+  },
+  "date": "2026-12-23",
+  "evidence": "local_control",
+  "four_keys_preloaded": true,
+  "gnark_version_warnings": 0,
+  "hosted_compatibility_verified": false,
+  "hosted_proof_requests": 0,
+  "key_bytes": {
+    "transfer_eddsa_ring_1_2.key": 90975788,
+    "transfer_ring_1_2.key": 9278456,
+    "transfer_ring_2_4.key": 17437749,
+    "transfer_ring_3_4.key": 25460471
+  },
+  "key_sha256": {
+    "transfer_eddsa_ring_1_2.key": "7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe",
+    "transfer_ring_1_2.key": "4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858",
+    "transfer_ring_2_4.key": "dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce",
+    "transfer_ring_3_4.key": "173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7"
+  },
+  "loopback_proof_requests": 4,
+  "proofs_verified": 4,
+  "proving_keys_lock_sha256": "fbb354d491b594700bf9a78fd743b7b7077159d06f068d6bdbecaf86b424f103",
+  "public_statement_sha256": {
+    "transfer_eddsa_ring_1_2.key": "4a48c0be92a8c258ffaa2585428b0d029c55917a4b55cf7e1a39ab0bedd5f7d7",
+    "transfer_ring_1_2.key": "641415c34e2438ee60e89e979792eb64bb692cde1249b48b1b2e8e6bff62e7c3",
+    "transfer_ring_2_4.key": "4b25bd3ceb5edb7abed5f6639695ac2a1f8427f6e9a33c90289c8488ae95a181",
+    "transfer_ring_3_4.key": "b1394c0435683bbd695af41ac368b8f0a0e0573432c902762f910d15c338609f"
+  },
+  "release": "BLOCKED",
+  "release_authorized": false,
+  "schema": 1,
+  "synthetic": true,
+  "upstream_commit": "f328bb498463527664f7bc6455f6d4f69dbdbf56",
+  "upstream_prover_tree": "4a4b2a1a76df4c6967bef437554601c0c99eef0a",
+  "validator_executed": false
+}

@@ -34,6 +34,11 @@
 
 <!-- Unlocked -->
 <div id="view-wallet" hidden>
+<div class="notice" id="private-read-warning" role="status" hidden>
+  <strong>Private history may be incomplete</strong>
+  <p id="private-read-detail"></p>
+  <button type="button" class="btn flat" id="private-rescan">Rescan private history</button>
+</div>
 <div id="backup-panel" class="notice" hidden><strong>Back up the secret key now.</strong> It is the only way to recover this wallet. Anyone who has it controls the funds.<div class="secret-box" id="backup-secret" title="Click to reveal" style="margin-top:12px">—</div><div class="row-wrap" style="margin-top:12px"><button class="btn flat" type="button" data-copy data-copy-target="#backup-secret">Copy secret key</button><button class="btn" type="button" id="backup-done">I saved it</button></div></div>
 
 <div class="wallet-app">

@@ -297,7 +297,12 @@ export async function noteExitInstruction(program: Address, payer: Address, asse
 }
 
 async function carried(program: Address, payer: Address, assembled: Assembled, proof: ProvedTransactProof, to?: Address): Promise<Instruction> {
-  const data = assembled.withProof(proof);
+  // The published 0.10 SDK copies a prover attestation onto every proof.
+  // Match upstream's ring-only fix. The pool rejects that trailer on a
+  // ringTransact because the ring config already authenticates the CPI.
+  const proved = assembled.withProof(proof);
+  if (proved.circuit.kind !== 'anonymousRingEddsa') throw new Error('Expected a GHOST ring spend.');
+  const { attestation: _ringAttestation, ...data } = proved;
   const tree = getTreeAddress(POOL_TREE);
   const listed = await ringTransactAccounts({
     payer: { address: payer } as never,

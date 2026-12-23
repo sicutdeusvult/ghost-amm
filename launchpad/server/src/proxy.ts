@@ -333,13 +333,17 @@ export function proxyRouter(env: AppEnv, limiter: RateLimiter, mainnet?: () => P
     });
   });
 
-  // The signed prover attestation policy. The SDK verifies its signatures against pinned keys.
-  router.get('/tee-policy/tee-policy/:file', async (request, response) => {
-    const file = request.params.file;
-    // Mainnet's policy and no other: a prover attested for a test network is never accepted.
-    if (file !== 'mainnet.json') return sendError(response, 404, 'NOT_FOUND', 'Unknown policy.');
+  // The SDK verifies the signed policy and chooses the wire version. Preserve
+  // the upstream status so it can distinguish an unpublished v2 file from an outage.
+  const mainnetPolicies = new Map([
+    ['/tee-policy/tee-policy/mainnet.json', '/tee-policy/mainnet.json'],
+    ['/tee-policy/tee-policy/v2/mainnet.json', '/tee-policy/v2/mainnet.json'],
+  ]);
+  router.get([...mainnetPolicies.keys()], async (request, response) => {
+    const path = mainnetPolicies.get(request.path);
+    if (!path) return sendError(response, 404, 'NOT_FOUND', 'Unknown policy.');
     if (!limiter.take(`tee:${clientIp(request)}`, 60, 60_000)) return sendError(response, 429, 'RATE_LIMITED', 'Too many requests.');
-    await relay(`https://${TEE_POLICY_HOST}/tee-policy/${file}`, request, response, undefined);
+    await relay(`https://${TEE_POLICY_HOST}${path}`, request, response, undefined);
   });
 
   return router;

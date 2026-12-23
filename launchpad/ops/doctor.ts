@@ -92,7 +92,9 @@ async function main(): Promise<void> {
     }
     console.log(`    protocol authority: ${facts.protocolAuthority}`);
     if (facts.treeFeeFieldLamports !== null) {
-      console.log(`    tree fee field (as SDK 0.9.0-alpha decodes it): ${facts.treeFeeFieldLamports} lamports`);
+      console.log(`    default tree fee: ${facts.treeFeeFieldLamports} lamports per write transaction`);
+    } else {
+      warn('the default tree fee schedule could not be read');
     }
   } catch (error) {
     bad(`could not read the Rings protocol config: ${error instanceof Error ? error.message : String(error)}`);
@@ -104,13 +106,8 @@ async function main(): Promise<void> {
     bad(`Rings client could not reach the RPC: ${error instanceof Error ? error.message : String(error)}`);
   }
   try {
-    const probe = client as unknown as { attestProver?: () => Promise<unknown> };
-    if (typeof probe.attestProver === 'function') {
-      await probe.attestProver();
-      ok('the prover attests against the signed policy for mainnet');
-    } else {
-      warn('this SDK build has no attestProver(); the first proof request will attest instead');
-    }
+    await client.attestProver();
+    ok('the prover attests against the signed policy for mainnet');
   } catch (error) {
     bad(`prover attestation failed: ${error instanceof Error ? error.message : String(error)}`);
   }

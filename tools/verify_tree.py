@@ -7,7 +7,7 @@ against them:
 
   engine/     against gates/engine/ghost-atomic-cpi-v68a-ledger-by-names.sh
   launchpad/  against gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh, for the files of the GHOST engine
-              that gate adds to the launchpad or writes anew (its patch). For the nine superseded files,
+              that gate adds to the launchpad or writes anew (its patch). For superseded files,
               check the originals inside V70 and the active files separately against docs/review.sha256.
 
 It prints one line a file and ends with status 0 only if every file that a gate pins is the file the gate pins.
@@ -66,6 +66,14 @@ if sha(raw_gate) != '47ef3c9fc03ab748bca2f8684c373f9c46153280ea0c600c55a51546ede
 # The gate itself stores each original, including the final newline. Never
 # fall back to those bytes when a current client file is missing or changed.
 originals = {
+    'docs/GHOST_ENGINE.md': 'V70_FILE_11',
+    'shared/src/ghost-engine/notes.ts': 'V70_FILE_30',
+    'tests/ghost-engine-notes.test.ts': 'V70_FILE_31',
+    'shared/src/ghost-engine/spend.ts': 'V70_FILE_32',
+    'tests/ghost-engine-spend.test.ts': 'V70_FILE_34',
+    'web/rings.html': 'V70_ANEW_00',
+    'web/token.html': 'V70_ANEW_04',
+    'web/src/pages/token.ts': 'V70_ANEW_05',
     'shared/src/ghost-engine/instructions.ts': 'V70_FILE_03',
     'web/src/pages/ghost-engine.ts': 'V70_FILE_10',
     'tests/ghost-engine-instructions.test.ts': 'V70_FILE_18',

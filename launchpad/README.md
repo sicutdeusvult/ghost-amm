@@ -392,7 +392,7 @@ What has been checked, and what has not:
   copies. What has not: one converted trade landing. It is off until `JUPITER_API_KEY` is set;
   `npm run doctor` then asks Jupiter for every conversion the site could be asked for and
   reads each answer the way the pages do. See [Pair tokens](#pair-tokens).
-- `@heliuslabs/spr` is pinned at `0.9.0-alpha`. It is pre-release software.
+- `@heliuslabs/spr` is pinned at [`0.10.0-alpha`](docs/sdk-upgrade.md). It is pre-release software.
 - This code has not been audited.
 
 ## Quick start

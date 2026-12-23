@@ -20,13 +20,13 @@
  */
 import { AccountRole, type AccountMeta, type Address, type Instruction, type Transaction, getAddressDecoder, getAddressEncoder } from '@solana/kit';
 import { getAssociatedTokenAddress, getTreeAddress } from '@heliuslabs/spr/addresses';
-import { InstructionTag, SHIELDED_POOL_PROGRAM_ID, nullifierPdaAccounts } from '@heliuslabs/spr/interface';
+import { SHIELDED_POOL_PROGRAM_ID, nullifierPdaAccounts } from '@heliuslabs/spr/interface';
 import { DepositAsset } from '@heliuslabs/spr/instructions';
 import { depositAccounts, depositLayout, ringAuthAddress } from '@heliuslabs/spr/internal';
 import { type ShieldedAddress, bytes32 } from '@heliuslabs/spr/keypair';
 import { ownerUtxoHash } from '@heliuslabs/spr/transaction';
 import { type Lifetime, composeV1, priorityFeeFor } from '../tx.js';
-import { readTransact } from './notes.js';
+import { readOpeningPool } from './notes.js';
 import type { DoorInstruction } from './doors.js';
 import {
   type BuiltPublicOrder, type CreationNote, type DepositKeys, type MarketAddress, type MarketCreation, type PublicOrder,
@@ -225,7 +225,7 @@ export async function doorInstruction(handed: DoorInstruction, { program, market
   // The host emits exactly two inline ciphertexts, no public transfers,
   // optional hashes or messages. An empty address table excludes indirect tags.
   const tx = data.subarray(SPR_START);
-  const parsed = readTransact(Uint8Array.of(InstructionTag.ringTransact, ...tx), []);
+  const parsed = readOpeningPool(tx);
   // The fixed tail is a five-byte circuit id, a 192-byte proof, two
   // nullifiers with their tree indexes, and one four-byte root context.
   const tailBytes = 5 + 192 + 1 + 2 * 33 + 1 + 4;

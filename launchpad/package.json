@@ -8,6 +8,10 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "prepare": "node ops/spr-v11.mjs",
+    "prebuild": "node ops/spr-v11.mjs",
+    "pretest": "node ops/spr-v11.mjs",
+    "pretypecheck": "node ops/spr-v11.mjs",
     "dev:web": "vite --config web/vite.config.ts",
     "dev:server": "tsx watch --env-file-if-exists=.env server/src/index.ts",
     "build": "npm run typecheck && npm run build:web && npm run build:server",
@@ -76,7 +80,7 @@
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",
-    "@heliuslabs/spr": "0.9.0-alpha",
+    "@heliuslabs/spr": "0.10.0-alpha",
     "@meteora-ag/cp-amm-sdk": "1.5.1",
     "@meteora-ag/dynamic-bonding-curve-sdk": "2.0.0",
     "@solana/kit": "^8.3.0",

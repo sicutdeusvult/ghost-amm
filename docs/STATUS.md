@@ -1,5 +1,9 @@
 # Where GHOST stands
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **18 December 2026** · [Latest progress](PROGRESS.md) · [Settlement checks](LOCAL_SETTLEMENT.md) · [Review packet](AUDIT_SCOPE.md)
 
 The [mainnet build](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50300834999) passed.

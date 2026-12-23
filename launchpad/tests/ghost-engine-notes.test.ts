@@ -16,7 +16,7 @@
  *     a fill or a refund, and nowhere where nothing spent it.
  */
 import { createHash } from 'node:crypto';
-import { decodeSplAssetRegistry, encodeTransactInstructionData, InstructionTag } from '@heliuslabs/spr/interface';
+import { ProofAttestation, decodeSplAssetRegistry, encodeTransactInstructionData, InstructionTag } from '@heliuslabs/spr/interface';
 import { ShieldedKeypair, SigningKey, X25519PublicKey, bytes16, bytes32, bytes33, initializePoseidon } from '@heliuslabs/spr/keypair';
 import { AssetRegistry, type IndexedShieldedTransaction, LocalShieldedKeys, SOL_MINT, Wallet, decryptTransactions } from '@heliuslabs/spr/transaction';
 import { type Address, getAddressDecoder, getBase58Decoder, getBase58Encoder } from '@solana/kit';
@@ -80,6 +80,22 @@ describe('a transact of the pool, read from its bytes', () => {
     ]);
     expect(read?.nullifiers.map(hex)).toEqual(['81'.repeat(32)]);
     expect(read?.messages).toEqual([]);
+  });
+
+  it('accepts one exact secp256k1 trailer only for default-ring transactions', () => {
+    const value = madeUp({ kind: 'confidentialSigner', ...SHAPE });
+    const attestation = ProofAttestation.secp256k1(Uint8Array.of(...filled(64, 0x11), 1) as never);
+    const signed = written(InstructionTag.transact, { ...value, attestation });
+    const plain = written(InstructionTag.transact, value);
+    expect(readTransact(signed, [])).toEqual(readTransact(plain, []));
+    expect(readTransact(signed, [])?.outputs).toHaveLength(2);
+    for (const tag of [InstructionTag.ringTransact, InstructionTag.ringAuthorityTransact]) {
+      expect(readTransact(written(tag, { ...value, attestation }), [])).toBeNull();
+    }
+    expect(readTransact(signed.slice(0, -1), [])).toBeNull();
+    expect(readTransact(Uint8Array.of(...signed, 0), [])).toBeNull();
+    expect(readTransact(Uint8Array.of(...plain, 1, ...attestation.signature), [])).toBeNull();
+    expect(readTransact(Uint8Array.of(...signed.slice(0, -1), 4), [])).toBeNull();
   });
 
   it('reads the three instructions that spend notes with a proof, and no other instruction of the pool', () => {

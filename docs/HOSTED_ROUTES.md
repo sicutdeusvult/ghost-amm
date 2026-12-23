@@ -1,5 +1,9 @@
 # Helius hosted proof delivery
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **20 December 2026. All four Ghost routes worked on v1. The v2 prover explicitly
 declined all four.** The [operator report](evidence/2026-12-20-helius.json)
 records one encrypted request per route on each wire through the existing
