@@ -55,6 +55,23 @@ class Inventory(unittest.TestCase):
             build_prover.build(self.root, self.root)
         fetch.assert_not_called()
 
+    def test_native_runtime_path_and_wrong_compiler(self):
+        work = self.root
+        go = work / 'go/bin/go'
+        go.parent.mkdir(parents=True)
+        go.write_bytes(b'fake')
+        go.chmod(0o500)
+        with patch.dict(os.environ, PATH='/usr/bin'), patch.object(prepare, 'run') as invoke:
+            with self.assertRaises(ValueError):
+                build_prover.toolchain(work)
+            invoke.assert_not_called()
+            with patch.object(build_prover, 'GO_SHA256', prepare.digest(go)):
+                invoke.return_value = prepare.GO
+                build_prover.toolchain(work)
+            env = invoke.call_args.args[-1]
+            self.assertEqual(env['PATH'].split(':')[0], str(go.parent))
+            self.assertEqual(env['GOMODCACHE'], str(work / 'modules/pkg/mod'))
+
     def test_archived_proof_is_rejected(self):
         report = json.loads(prepare.pinned(prepare.REPORT, prepare.REPORT_HASH))
         with tempfile.TemporaryDirectory() as work, patch.object(smoke, 'request', return_value=b'test'), \
