@@ -10,6 +10,7 @@ on:
       - engine/host/**
       - tools/local-spp/**
       - tools/replay_spp_v11.py
+      - tools/trim_gnark_asm.py
       - tools/spp-v11.json
       - contrib/helius/**
 permissions:

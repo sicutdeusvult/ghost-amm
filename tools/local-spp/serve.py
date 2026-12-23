@@ -20,8 +20,8 @@ import threading
 import time
 
 # Cross-checked by prepare.py against the independently pinned source,
-# proving-keys.lock and local replay report before installing any files.
-PROVER = (48_237_898, '526975d30d18bd06bddb89712f857e3edbcf5edfceb54f92ea48cfabc1927ef8')
+# proving-keys.lock and reproducible build pins before installing any files.
+PROVER = (48_237_146, 'a7c63e3d9b107600387db6bcdf2860de206de82bfed427b6b4772f2b2e7e3b25')
 KEYS = {
     'transfer_eddsa_ring_1_2.key': (90_975_788, '7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe'),
     'transfer_ring_1_2.key': (9_278_456, '4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858'),

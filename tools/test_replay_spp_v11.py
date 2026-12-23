@@ -1,6 +1,8 @@
 """Offline negative controls for pinned public SPP v1.1 replay. No Go or network."""
 import json
+import os
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,25 @@ import replay_spp_v11 as replay
 
 
 class ReplayTests(unittest.TestCase):
+    def test_only_shared_assembly_paths_are_rewritten(self):
+        helper = str(Path(replay.__file__).with_name('trim_gnark_asm.py'))
+        prefix = 'github.com/consensys/gnark-crypto'
+        module = prefix + '@v0.22.0'
+        for tool, package, rewrite in [('asm', prefix + '/ecc/bn254/fr', True),
+                                       ('asm', 'another/pkg', False),
+                                       ('compile', prefix + '/ecc/bn254/fr', False)]:
+            argv = [helper, '/tool/' + tool, '-trimpath', 'keep', 'a.s']
+            with patch.object(sys, 'argv', argv), patch('os.execv') as forward, \
+                    patch.dict(os.environ, GOMODCACHE='/cache', TOOLEXEC_IMPORTPATH=package):
+                runpy.run_path(helper)
+            expected = 'keep' + (f';/cache/{module}=>{module}' if rewrite else '')
+            forward.assert_called_once_with(argv[1], [argv[1], '-trimpath', expected, 'a.s'])
+
+    def test_unsafe_assembly_path_mapping(self):
+        for path in (b'/a;/b', b'/a=>b', b'relative'):
+            with patch.object(replay, 'run', return_value=path), self.assertRaises(ValueError):
+                replay.build_flags(Path('/go'), {})
+
     def test_public_responses(self):
         report = json.loads(replay.pinned(replay.REPORT, replay.REPORT_HASH))
         ref = replay.reference()

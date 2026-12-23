@@ -25,7 +25,7 @@ class Pins(unittest.TestCase):
     def test_inventory_matches_release_and_local_report(self):
         ref = prepare.reference()
         report = json.loads(prepare.pinned(REPORT, REPORT_HASH))
-        self.assertEqual(report['build']['prover_sha256'], serve.PROVER[1])
+        self.assertEqual(prepare.REBUILD['prover_sha256'], serve.PROVER[1])
         self.assertEqual(report['upstream_commit'], ref['upstream']['commit'])
         self.assertEqual(serve.KEYS.keys(), ref['keys'].keys())
         self.assertEqual(serve.KEYS.keys(), smoke.REQUESTS.keys())

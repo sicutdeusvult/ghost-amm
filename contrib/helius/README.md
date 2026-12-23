@@ -33,7 +33,8 @@ The [staging tests](test_stage.py) also cover truncated, replaced, and
 misnamed artifacts, partial additions, symlinks, redirects and overwrites.
 
 The final step uses the provider's feature-gated test server and test attester.
-The HTTP client checks the encrypted responses for each of the four routes,
+The HTTP client polls the encrypted key catalog until all four keys have
+loaded, then checks the encrypted responses for each of the four routes,
 verifies each proof with the matching Rust SDK key, and requires rejection
 of a modified public input. It also checks that the unrelated
 `transfer_ring_2_2` key remains unavailable. All requests use synthetic

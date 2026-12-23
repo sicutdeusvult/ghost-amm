@@ -24,8 +24,13 @@ bundle="$(mktemp -d)/spr"
 
 [prepare.py](prepare.py) verifies the full source snapshot, compiler
 version, unchanged Go dependency files, compiled binary, proving key
-lock, and exact file sizes and hashes against the [reference](../spp-v11.json)
+lock, and key sizes and hashes against the [reference](../spp-v11.json)
 and [local report](../../docs/evidence/2026-12-23-spp-v11-local.json).
+The first build recorded absolute Go cache paths in shared assembly
+metadata. The [assembler wrapper](../trim_gnark_asm.py) extends Go's
+`-trimpath` to those includes. The [rebuild pins](../replay_spp_v11.py)
+cover the resulting prover, fixture and verifier binaries. The original
+report and proof bytes remain unchanged.
 The complete directory contains `prover` and four files under `keys/`.
 The final check is offline and executes no prover.
 

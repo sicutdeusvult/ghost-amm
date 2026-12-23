@@ -77,12 +77,13 @@ def controls(root, upstream, keys):
     replay.stage_controls(root, ref, report, keys)
     env = prepare.build_environment(root)
     require(prepare.run(['go', 'version'], server, env).strip() == prepare.GO)
-    prepare.run(['go', 'test', '-c', *prepare.FLAGS, '-o', '../../fixture.test',
+    flags = replay.build_flags(server, env)
+    prepare.run(['go', 'test', '-c', *flags, '-o', '../../fixture.test',
                  './circuits/spp_transaction/shared'], server, env)
-    prepare.run(['go', 'build', *prepare.FLAGS, '-o', '../../new-check', '../../main.go'], server, env)
+    prepare.run(['go', 'build', *flags, '-o', '../../new-check', '../../main.go'], server, env)
     prepare.run(['go', 'mod', 'verify'], server, env)
     for name, field in [('fixture.test', 'fixture_binary_sha256'), ('new-check', 'verifier_sha256')]:
-        require(prepare.digest(root / name) == report['build'][field])
+        require(prepare.digest(root / name) == replay.REBUILD[field])
     (root / 'inputs').mkdir()
     prepare.run(['./fixture.test', '-test.run', '^TestGhostSyntheticInputs$', '-test.timeout', '2m'],
                 root, dict(GHOST_LOOPBACK='1', GOMAXPROCS='4', TMPDIR=str(root),

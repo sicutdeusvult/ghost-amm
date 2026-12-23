@@ -38,10 +38,10 @@ index eba63fb71d9b98d16b032f2f8b02e57f3754ae88..ddff0533151eba652d6480216a081be9
 +mod runtime_transfers;
 diff --git a/prover/prover-server/tests/routes/runtime_transfers.rs b/prover/prover-server/tests/routes/runtime_transfers.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d3a70616c0717dc3d3cdb04dda03e2012dbf70a
+index 0000000000000000000000000000000000000000..f1052f734191f0e11af513ab4d4f084cff699486
 --- /dev/null
 +++ b/prover/prover-server/tests/routes/runtime_transfers.rs
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,137 @@
 +//! Test proposed runtime-authorized keys without advertising unpublished
 +//! artifacts or changing the set of keys the production server embeds.
 +
@@ -123,6 +123,23 @@ index 0000000000000000000000000000000000000000..4d3a70616c0717dc3d3cdb04dda03e20
 +        encrypted(&server, Method::POST, "/prove/transfer_ring_2_2", b"{}").await;
 +    assert_eq!(status, 404);
 +    assert_eq!(absent["code"], "proving_key_not_served");
++
++    // KeyStore loads one key at a time. Wait for the encrypted catalog to
++    // show all four before sending witnesses. Never retry a proof request.
++    tokio::time::timeout(std::time::Duration::from_secs(240), async {
++        loop {
++            let (status, catalog) = encrypted(&server, Method::GET, "/proving-keys", b"").await;
++            assert_eq!(status, 200);
++            let rows = catalog["keys"].as_array().expect("served keys");
++            assert_eq!(rows.len(), 4);
++            if rows.iter().all(|row| row["loaded"] == true) {
++                break;
++            }
++            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
++        }
++    })
++    .await
++    .expect("all four candidate keys must load");
 +
 +    for name in NAMES {
 +        let route = format!("/prove/{name}");

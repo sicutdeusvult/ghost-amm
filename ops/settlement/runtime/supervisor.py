@@ -56,7 +56,7 @@ def local_profile():
     """Only these public digests can be bound into the two-party signed v2 plan."""
     files = [LOCAL / 'serve.py', *(LOCAL / 'units' / name for name in LOCAL_UNITS)]
     return dict(backend='local-spp-v11', pool=observer.pool.V11, pool_sha256=observer.pool.V11_SHA,
-                prover_sha256='526975d30d18bd06bddb89712f857e3edbcf5edfceb54f92ea48cfabc1927ef8',
+                prover_sha256='a7c63e3d9b107600387db6bcdf2860de206de82bfed427b6b4772f2b2e7e3b25',
                 keys=dict(observer.pool.V11_KEYS),
                 services={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
 

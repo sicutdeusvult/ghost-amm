@@ -57,7 +57,9 @@ containing the four files from the [upstream lock](https://github.com/helius-lab
 The [reference](../tools/spp-v11.json) records the source hashes. The local
 proof replay needs Go 1.27.5 on Linux amd64 with the locked modules cached.
 It checks every key and proof, rebuilds both test binaries and regenerates
-the synthetic inputs offline.
+the synthetic inputs offline. The [reproducible build](../tools/local-spp/README.md)
+normalizes shared assembly paths so that the binary checks work in a new
+Go module cache.
 
 ```bash
 python3 -IB tools/test_spp_v11.py

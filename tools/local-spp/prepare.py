@@ -14,12 +14,11 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import serve
 from check_spp_v11 import LOCKS, ROOT, pinned, reference
-from replay_spp_v11 import REPORT, REPORT_HASH, run, stage_source
+from replay_spp_v11 import REBUILD, REPORT, REPORT_HASH, build_flags, run, stage_source
 from restore_spr import download
 from settlement_inputs import digest, require
 
 GO = b'go version go1.27.5 linux/amd64'
-FLAGS = ['-buildvcs=false', '-trimpath', '-mod=readonly']
 CDN = 'https://d3gbdb0egjwcw9.cloudfront.net/'
 
 
@@ -41,7 +40,7 @@ def sources(upstream, tmp):
     ref = reference()
     report = json.loads(pinned(REPORT, REPORT_HASH))
     require(report['upstream_commit'] == ref['upstream']['commit'])
-    require(report['build']['prover_sha256'] == serve.PROVER[1])
+    require(REBUILD['prover_sha256'] == serve.PROVER[1])
     require(report['key_sha256'] == ref['keys'] and ref['keys'].keys() == serve.KEYS.keys())
     server = tmp / 'prover/server'
     stage_source(upstream / 'prover/server', server)
@@ -60,7 +59,8 @@ def build(server, target):
     require(run(['go', 'version'], server, env).strip() == GO)
     lockfiles = [server / n for n in ('go.mod', 'go.sum')]
     before = [digest(p) for p in lockfiles]
-    run(['go', 'build', *FLAGS, '-o', str(target), '.'], server, env)
+    run(['go', 'build', *build_flags(server, env), '-o', str(target), '.'], server, env)
+    print('Public prover build:', target.stat().st_size, 'bytes, SHA-256', digest(target), flush=True)
     run(['go', 'mod', 'verify'], server, env)
     require(before == [digest(p) for p in lockfiles])
     target.chmod(0o500)
