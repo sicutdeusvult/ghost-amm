@@ -145,6 +145,17 @@ export interface PoolTransact {
  * tag as one of them.
  */
 export function readTransact(data: Uint8Array, accounts: readonly Address[]): PoolTransact | null {
+  return parseTransact(data, accounts, false);
+}
+
+/** The market opening carries a bare pool payload. It has exactly two real
+ * reserve outputs on the 2-in, 4-out circuit. Compact padding stays off wire.
+ * The history reader remains permissive about other transaction shapes. */
+export function readOpeningPool(payload: Uint8Array): PoolTransact | null {
+  return parseTransact(Uint8Array.of(InstructionTag.ringTransact, ...payload), [], true);
+}
+
+function parseTransact(data: Uint8Array, accounts: readonly Address[], opening: boolean): PoolTransact | null {
   try {
     const r = new Reader(data);
     const kind = r.u8();
@@ -153,7 +164,7 @@ export function readTransact(data: Uint8Array, accounts: readonly Address[]): Po
     const viewingKey = r.take(33).slice();
     const salt = r.take(16).slice();
     const legs = r.u8();
-    if (legs > MAX_LEGS) return null;
+    if (legs > MAX_LEGS || (opening && legs !== 0)) return null;
     for (let i = 0; i < legs; i++) {
       // What moves in or out in the clear: SOL in, SOL out, a token in, a token out. A token's leg names one byte more.
       const leg = r.u8();
@@ -161,10 +172,13 @@ export function readTransact(data: Uint8Array, accounts: readonly Address[]): Po
       r.u64();
       if (leg >= 2) r.u8();
     }
-    if (r.flag()) r.take(32);
-    if (r.flag()) r.take(32);
+    for (let i = 0; i < 2; i++) {
+      if (!r.flag()) continue;
+      if (opening) return null; // No data hash or ring data hash on a market transition.
+      r.take(32);
+    }
     const count = r.u8();
-    if (count > MAX_OUTPUTS) return null;
+    if (count > MAX_OUTPUTS || (opening && count !== 2)) return null;
     const outputs: PublishedOutput[] = [];
     for (let i = 0; i < count; i++) {
       const hash = r.take(32).slice();
@@ -176,25 +190,42 @@ export function readTransact(data: Uint8Array, accounts: readonly Address[]): Po
         if (named === undefined) return null;
         tag = new Uint8Array(encodeAddress.encode(named));
       } else return null;
-      outputs.push({ hash, tag, data: r.flag() ? r.take(r.u16()).slice() : null });
+      const body = r.flag() ? r.take(r.u16()).slice() : null;
+      if (opening && (!body || body.length <= KEY_AT + KEY_BYTES || body[0] !== 1 || body[5] !== 4
+          || new DataView(body.buffer, body.byteOffset).getUint32(1, true) !== body.length - 5
+          || !viewingKey.every((b, j) => b === body[KEY_AT + j]))) return null;
+      outputs.push({ hash, tag, data: body });
     }
     const messages: { tag: Uint8Array; data: Uint8Array }[] = [];
     const published = r.u8();
+    if (opening && published !== 0) return null;
     for (let i = 0; i < published; i++) messages.push({ tag: r.take(32).slice(), data: r.take(r.u16()).slice() });
     r.take(32); // the hash of the private part
-    const circuit = CIRCUIT_BYTES[r.u16()];
+    const id = r.u16();
+    const circuit = CIRCUIT_BYTES[id];
     if (circuit === undefined) return null;
-    r.take(3 + circuit);
+    const shape = r.take(3 + circuit);
+    // Rust signable() accepts ConfidentialRingEddsa with three public slots.
+    if (opening && (id !== 1 || shape[0] !== 2 || shape[1] !== 4 || shape[2] !== 3)) return null;
     r.take(PROOF_BYTES);
     const inputs = r.u8();
+    if (opening && inputs !== 2) return null;
     const nullifiers: Uint8Array[] = [];
     for (let i = 0; i < inputs; i++) {
       nullifiers.push(r.take(32).slice());
-      if (r.u8() >= MAX_TREES) return null;
+      const tree = r.u8();
+      if (tree >= MAX_TREES || (opening && tree !== 0)) return null;
     }
     const trees = r.u8();
-    if (trees > MAX_TREES) return null;
+    if (trees > MAX_TREES || (opening && trees !== 1)) return null;
     r.take(4 * trees);
+    // SDK 0.10 can append one secp256k1 proof attestation to a default
+    // transfer. Ring instructions are authenticated by the ring instead.
+    if (!r.done()) {
+      if (kind !== InstructionTag.transact || r.u8() !== 0) return null;
+      r.take(64);
+      if (r.u8() > 3) return null;
+    }
     return r.done() ? { kind, viewingKey, salt, outputs, messages, nullifiers } : null;
   } catch (error) {
     if (error instanceof RangeError) return null;

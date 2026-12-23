@@ -1,7 +1,7 @@
 /** Lazy-loaded wallet overview. No signing or transaction construction happens here. */
 import { PublicKey } from '@solana/web3.js';
 import { SOL_DECIMALS, TOKEN_DECIMALS, TOKEN_PROGRAM_ID } from '../../shared/src/constants.js';
-import { SOL_MINT, privateBalance, privateHistory, privateHoldings } from '../../shared/src/privacy.js';
+import { SOL_MINT, privateBalance, privateHistory, privateHoldings, privateReadIncomplete } from '../../shared/src/privacy.js';
 import { pairSymbol, pairTokenByMint } from '../../shared/src/quotes.js';
 import { formatUnits, groupDigits } from '../../shared/src/units.js';
 import { api } from './api.js';
@@ -12,7 +12,7 @@ import type { TokenSummary } from '../../shared/src/api.js';
 
 export interface PeekAsset { mint: string; symbol: string; name: string; image: string; amount: string; source: 'private' | 'public' }
 export interface PeekActivity { kind: string; direction: string; symbol: string; amount: string }
-export interface PeekData { privateSol: string | null; publicSol: string | null; privateOk: boolean; publicOk: boolean; assets: PeekAsset[]; activity: PeekActivity[] }
+export interface PeekData { privateSol: string | null; publicSol: string | null; privateOk: boolean; incomplete?: boolean; publicOk: boolean; assets: PeekAsset[]; activity: PeekActivity[] }
 const number = (amount: bigint, decimals: number) => groupDigits(formatUnits(amount, decimals, decimals));
 
 export async function loadPeek(owner: string, catalog: readonly TokenSummary[]): Promise<PeekData> {
@@ -33,7 +33,7 @@ export async function loadPeek(owner: string, catalog: readonly TokenSummary[]):
     const session = await getSession();
     if (!session || session.address !== owner) throw new Error('Wallet is not unlocked.');
     await session.sync();
-    return { sol: privateBalance(session.ctx, SOL_MINT as typeof session.address), holdings: privateHoldings(session.ctx), history: privateHistory(session.ctx).slice(-15).reverse() };
+    return { incomplete: privateReadIncomplete(session.ctx), sol: privateBalance(session.ctx, SOL_MINT as typeof session.address), holdings: privateHoldings(session.ctx), history: privateHistory(session.ctx).slice(-15).reverse() };
   };
   const [solResult, publicResult, privateResult] = await Promise.allSettled([publicLamports(owner), publicRead(), privateRead()]);
   const pub = publicResult.status === 'fulfilled' ? publicResult.value : new Map<string, { amount: bigint; decimals: number }>();
@@ -64,7 +64,8 @@ export async function loadPeek(owner: string, catalog: readonly TokenSummary[]):
   for (const [mint, value] of pub) assets.push({ mint, ...metadata(mint), amount: formatted(mint, value.amount), source: 'public' });
   return {
     publicSol: solResult.status === 'fulfilled' ? number(solResult.value, SOL_DECIMALS) : null,
-    privateSol: priv ? number(priv.sol, SOL_DECIMALS) : null,
+    privateSol: priv && (!priv.incomplete || priv.sol > 0n) ? number(priv.sol, SOL_DECIMALS) : null,
+    incomplete: priv?.incomplete ?? false,
     privateOk: priv !== null,
     publicOk: solResult.status === 'fulfilled' && publicResult.status === 'fulfilled',
     assets,

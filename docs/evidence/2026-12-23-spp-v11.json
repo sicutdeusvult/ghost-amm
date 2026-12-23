@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "chain": {
+    "schema": 1,
+    "checked_at": 1798018696,
+    "profile": "mainnet-484623741",
+    "healthy": true,
+    "providers": {
+      "api.mainnet-beta.solana.com": {
+        "head": 484951524,
+        "slot": 484951538,
+        "block_time": 1798018693
+      },
+      "solana-rpc.publicnode.com": {
+        "head": 484951523,
+        "slot": 484951538,
+        "block_time": 1798018693
+      }
+    },
+    "error": null,
+    "state": "pending",
+    "authority_rail": false,
+    "paused": false,
+    "activated": false,
+    "release": "BLOCKED",
+    "release_authorized": false
+  },
+  "pool": {
+    "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+    "finalizedSlot": 484951538,
+    "ghostProgram": "DKNhicW6jXV2o5goNqFrKqNTii7ZSP8guZPM2chqYqQp",
+    "ghostSha256": "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee",
+    "registration": "FpgJWBu2xjZSFKgTU3hSE6Wjt3HFjNuLbULo6KV3f8AJ",
+    "ring": {
+      "activated": false,
+      "paused": false,
+      "authority_rail": false
+    },
+    "poolProgram": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+    "poolProgramData": "CMV9fRyA66cwi1ce4bynyXR9zDU7f99gXZWCUNesp8xr",
+    "poolUpgradeAuthority": "CuZ42BsoBcLaNTUboJpGhekGmrYMZ7sRhwVki4frz1FB",
+    "poolDeploymentSlot": 484623741,
+    "poolBytes": 592264,
+    "poolSha256": "a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b",
+    "poolSolanaVerifySha256": "a30296538971847d478f574a09f7ba02a679af19e88526be3b8123ce57993394",
+    "embeddedProvingKeyDigests": {
+      "transfer_eddsa_ring_1_2.key": "7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe",
+      "transfer_ring_1_2.key": "4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858",
+      "transfer_ring_2_4.key": "dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce",
+      "transfer_ring_3_4.key": "173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7"
+    },
+    "proverServiceChecked": false,
+    "matchesHistoricalGate": false,
+    "profile": "mainnet-484623741",
+    "expectedPoolSha256": "a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b",
+    "localMatchesMainnet": true,
+    "matchesTarget": true,
+    "releaseAuthorized": false,
+    "finalizedSlots": {
+      "api.mainnet-beta.solana.com": 484951538,
+      "solana-rpc.publicnode.com": 484951538
+    }
+  },
+  "observations": [
+    {
+      "schema": 1,
+      "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+      "started": 1798018678,
+      "requests": [
+        {
+          "label": "policy",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "attestation",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        },
+        {
+          "label": "catalog",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "runtime",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        }
+      ],
+      "attested": true,
+      "proof_requested": false,
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.9.0-alpha",
+      "wire": "v1",
+      "pcr0": "5d5b9e4c051c99c21c2553419850c36ea2c1889cc406fe5d92f264a2a89b3b65f9cc57df82c47db8d143db74df0cff98",
+      "before": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "entries": 136,
+      "artifacts": {
+        "transfer_eddsa_ring_1_2.key": {
+          "sha256": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+          "size": 89967710
+        },
+        "transfer_ring_1_2.key": {
+          "sha256": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+          "size": 9278456
+        },
+        "transfer_ring_2_4.key": {
+          "sha256": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+          "size": 17437749
+        },
+        "transfer_ring_3_4.key": {
+          "sha256": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd",
+          "size": 25460471
+        }
+      },
+      "runtime": "default_key_loaded",
+      "after": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "finished": 1798018684
+    },
+    {
+      "schema": 1,
+      "endpoint": "https://privacycash.fun/api/helius/v1/spr",
+      "started": 1798018678,
+      "requests": [
+        {
+          "label": "policy",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "attestation",
+          "status": 200,
+          "wire_header_matches": false
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        },
+        {
+          "label": "catalog",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "runtime",
+          "status": 200,
+          "wire_header_matches": true
+        },
+        {
+          "label": "health",
+          "status": 404,
+          "wire_header_matches": false
+        }
+      ],
+      "attested": true,
+      "proof_requested": false,
+      "serving_verified": false,
+      "release": "BLOCKED",
+      "sdk": "0.10.0-alpha",
+      "wire": "v2",
+      "pcr0": "cc8cb6820597ad505242580f0b3df6cf94001800ce4a1a4181ec88fd67cc7c9b1bb119d7187c707383b7556bc078f2c1",
+      "before": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "entries": 91,
+      "artifacts": {
+        "transfer_eddsa_ring_1_2.key": {
+          "sha256": "7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe",
+          "size": 90975788
+        },
+        "transfer_ring_1_2.key": null,
+        "transfer_ring_2_4.key": null,
+        "transfer_ring_3_4.key": null
+      },
+      "runtime": "runtime_missing",
+      "after": {
+        "ok": false,
+        "count": null,
+        "listed": {
+          "transfer_eddsa_ring_1_2.key": "unknown",
+          "transfer_ring_1_2.key": "unknown",
+          "transfer_ring_2_4.key": "unknown",
+          "transfer_ring_3_4.key": "unknown"
+        }
+      },
+      "finished": 1798018683
+    }
+  ],
+  "summary": {
+    "schema": 1,
+    "checked_at": 1798018696,
+    "ring": "pending",
+    "slots": [
+      484951538,
+      484951538
+    ],
+    "observations": {
+      "v1": {
+        "sdk": "0.9.0-alpha",
+        "entries": 136,
+        "exact_keys": 0,
+        "health_http": [
+          404,
+          404
+        ],
+        "runtime": "default_key_loaded",
+        "metadata_match": false,
+        "checks": {
+          "fresh": true,
+          "same_image_as_baseline": true,
+          "default_runtime_loaded": true,
+          "health_ok": false,
+          "stable_health": true,
+          "four_circuits_listed": false,
+          "four_exact_artifacts": false
+        }
+      },
+      "v2": {
+        "sdk": "0.10.0-alpha",
+        "entries": 91,
+        "exact_keys": 1,
+        "health_http": [
+          404,
+          404
+        ],
+        "runtime": "runtime_missing",
+        "metadata_match": false,
+        "checks": {
+          "fresh": true,
+          "same_image_as_baseline": false,
+          "default_runtime_loaded": false,
+          "health_ok": false,
+          "stable_health": true,
+          "four_circuits_listed": false,
+          "four_exact_artifacts": false
+        }
+      }
+    },
+    "serving_verified": false,
+    "proofs_tested": false,
+    "release": "BLOCKED",
+    "release_authorized": false,
+    "profile": "mainnet-484623741"
+  },
+  "sdkSource": "f328bb498463527664f7bc6455f6d4f69dbdbf56"
+}

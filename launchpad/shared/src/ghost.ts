@@ -119,6 +119,7 @@ const TOP_LEVEL_KEYS = new Set([
   'privateTxHash',
   'circuit',
   'proof',
+  'attestation',
   'inputs',
   'treeContexts',
 ]);
@@ -174,6 +175,22 @@ export function decodeTransactData(json: string): TransactInstructionData {
   smallInt(circuit.inputs, 64, 'circuit.inputs');
   smallInt(circuit.outputs, 64, 'circuit.outputs');
   smallInt(circuit.publicAssetSlots, 8, 'circuit.publicAssetSlots');
+  // Preserve the exact signed bytes of a default-ring transfer. Signature
+  // verification belongs to the pool. A custom ring cannot carry this field.
+  if (data.attestation !== undefined) {
+    const attestation = data.attestation as Record<string, unknown> | null;
+    if (
+      circuit.kind !== 'confidentialSigner' ||
+      typeof attestation !== 'object' ||
+      attestation === null ||
+      attestation.kind !== 'secp256k1' ||
+      Object.keys(attestation).some((key) => key !== 'kind' && key !== 'signature')
+    ) {
+      throw new GhostError('BAD_SHAPE', 'Invalid default-ring proof attestation.');
+    }
+    const signature = bytesOf(attestation.signature, 65, 'attestation.signature');
+    smallInt(signature[64], 3, 'attestation recovery id');
+  }
   const proof = data.proof as Record<string, unknown> | undefined;
   if (
     typeof proof !== 'object' ||

@@ -32,7 +32,8 @@ def release():
 
 def report():
     return s.observer._report(100, {h:dict(slot=100+i) for i,h in enumerate(s.observer.HOSTS)},
-                              dict(activated=True, paused=False, authority_rail=False))
+                              dict(activated=True, paused=False, authority_rail=False),
+                              profile=s.observer.pool.SNAPSHOT)
 
 
 class Supervisor(unittest.TestCase):
@@ -84,6 +85,15 @@ class Supervisor(unittest.TestCase):
                     dict(providers={}), dict(providers={h:dict(slot=240) for h in s.observer.HOSTS})]:
             with self.assertRaises(s.guard.Hold):
                 s.active({**report(), **bad}, self.policy)
+
+    def test_active_v11_or_unidentified_pool_cannot_open_legacy_worker(self):
+        for profile in (s.observer.pool.V11, "other", None):
+            candidate = report()
+            candidate.pop("profile")
+            if profile:
+                candidate["profile"] = profile
+            with self.assertRaisesRegex(s.guard.Hold, 'unsupported_worker_profile'):
+                s.active(candidate, self.policy)
 
     def test_fee_payer_two_banks(self):
         def read(amount):

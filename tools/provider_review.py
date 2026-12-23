@@ -32,21 +32,35 @@ def load(path):
     return doc
 
 
+def pins(profile):
+    if profile == pool.V11:
+        return pool.V11_KEYS, {**KEY_SIZES, "transfer_eddsa_ring_1_2.key": 90_975_788}
+    require(profile == pool.SNAPSHOT)
+    return KEYS, KEY_SIZES
+
+
 def profile_matches(report):
+    profile = report.get("profile")
+    if profile not in (pool.V11, pool.SNAPSHOT):
+        return False
+    current = profile == pool.V11
+    deployed, size, sha = ((pool.V11_DEPLOYED, pool.V11_SIZE, pool.V11_SHA) if current
+                           else (pool.DEPLOYED, pool.SIZE, pool.SHA))
+    low, high = (deployed, 2**64) if current else (483056840, pool.V11_DEPLOYED)
     expected = dict(genesis=chain.GENESIS, ghostProgram=chain.PROGRAM,
                     ghostSha256=chain.FILE_HASH, registration=chain.RING,
                     poolProgram=chain.POOL, poolProgramData=pool.DATA,
-                    poolUpgradeAuthority=pool.AUTHORITY, poolDeploymentSlot=pool.DEPLOYED,
-                    poolBytes=pool.SIZE, poolSha256=pool.SHA, expectedPoolSha256=pool.SHA,
-                    profile=pool.SNAPSHOT, matchesTarget=True, releaseAuthorized=False,
-                    embeddedProvingKeyDigests=KEYS)
+                    poolUpgradeAuthority=pool.AUTHORITY, poolDeploymentSlot=deployed,
+                    poolBytes=size, poolSha256=sha, expectedPoolSha256=sha,
+                    profile=profile, matchesTarget=True, releaseAuthorized=False,
+                    embeddedProvingKeyDigests=pins(profile)[0])
     slot = report.get("finalizedSlot")
-    return (type(slot) is int and slot >= 483056840
+    return (type(slot) is int and low <= slot < high
             and (report.get("localMatchesMainnet") is None or report["localMatchesMainnet"] is True)
             and all(type(report.get(k)) is type(v) and report[k] == v for k, v in expected.items()))
 
 
-def artifact_status(name, row):
+def artifact_status(name, row, keys, sizes):
     if row is None:
         return "missing"
     artifacts = row.get("artifacts")
@@ -56,15 +70,18 @@ def artifact_status(name, row):
     if len(candidates) != 1:
         return "missing_or_ambiguous_gnark"
     item = candidates[0]
-    if item.get("sha256") != KEYS[name]:
+    if item.get("sha256") != keys[name]:
         return "hash_mismatch"
-    if type(item.get("size")) is not int or item["size"] != KEY_SIZES[name]:
+    if type(item.get("size")) is not int or item["size"] != sizes[name]:
         return "size_mismatch"
     return "match"
 
 
 def compare(report, health, catalog):
-    require(set(KEYS) == set(KEY_SIZES) and len(KEYS) == 4)
+    profile = report.get("profile")
+    recognized = profile in (pool.V11, pool.SNAPSHOT)
+    keys, sizes = pins(profile) if recognized else ({}, {})
+    require(not recognized or (set(keys) == set(sizes) == set(KEYS) and len(keys) == 4))
     names = health.get("keys", [])
     require(isinstance(names, list) and all(isinstance(n, str) and n for n in names))
     served = set(names)
@@ -86,17 +103,17 @@ def compare(report, health, catalog):
         "runtime_abi": runtime.get("abi") == "spr-confidential-v1",
     }
     per_key = {}
-    for name in KEYS:
+    for name in keys:
         route = name.removesuffix(".key")
         item = verifiers.get(name)
         runtime_pin = "unlisted"
         if route in verifiers or route in indexed or name in served:
             runtime_pin = "ambiguous_name"
         elif name in verifiers:
-            matches = isinstance(item, dict) and item.get("provingKeySha256") == KEYS[name]
+            matches = isinstance(item, dict) and item.get("provingKeySha256") == keys[name]
             runtime_pin = "match" if matches else "conflict"
         per_key[name] = dict(served=route in served if "keys" in health else None,
-                             artifact=artifact_status(name, indexed.get(name)),
+                             artifact=artifact_status(name, indexed.get(name), keys, sizes),
                              runtime_pin=runtime_pin)
     ok = all(checks.values()) and all(
         row["served"] and row["artifact"] == "match" and row["runtime_pin"] in ("match", "unlisted")

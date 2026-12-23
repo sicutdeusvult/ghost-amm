@@ -54,6 +54,22 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(self.review()["keys"][self.name]["artifact"], "missing")
         self.assertFalse(self.review()["metadata_match"])
 
+    def test_pool_upgrade_requires_new_key_manifest(self):
+        self.report["finalizedSlot"] = p.pool.V11_DEPLOYED
+        self.assertFalse(self.review()["checks"]["pool_profile"])
+        keys, sizes = p.pins(p.pool.V11)
+        self.report.update(profile=p.pool.V11, poolDeploymentSlot=p.pool.V11_DEPLOYED,
+                           poolBytes=p.pool.V11_SIZE, poolSha256=p.pool.V11_SHA,
+                           expectedPoolSha256=p.pool.V11_SHA, embeddedProvingKeyDigests=keys.copy())
+        self.assertTrue(self.review()["checks"]["pool_profile"])
+        self.assertFalse(self.review()["metadata_match"])
+        for row in self.rows:
+            name = row["name"]
+            row["artifacts"][0].update(sha256=keys[name], size=sizes[name])
+        self.assertTrue(self.review()["metadata_match"])
+        self.report["finalizedSlot"] -= 1
+        self.assertFalse(self.review()["metadata_match"])
+
     def test_rotated_eddsa(self):
         item = next(r for r in self.rows if r["name"] == "transfer_eddsa_ring_1_2.key")
         item["artifacts"][0]["sha256"] = "6cd9fece05b23e9d1d7d43b552b1e4c26b1c9d48e14cac7629fd32eff39f9712"

@@ -23,7 +23,12 @@ from fresh import checked, need, plain, read_exact
 
 OPENING = '2e838f04ec70155a5a9f52626e21fde1235592aa8556ce68d763c4d5efc556df'
 STATEMENT = '822117e327fda5005472365a22b894dff6aec9bf8aff25264a3db67267a29b03'
+# Keep the historical proofs and their verifier together. Only the startup
+# check can consume a v1.1 image here. Order tests live in tools/svm.
+ARCHIVED = 'mainnet-482586541'
+ROTATED = 'mainnet-484623741'
 POOL = '1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4'
+POOLS = {ARCHIVED: POOL, ROTATED: 'a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b'}
 GHOST = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
 SIZES = dict(host_data=1431, host_accounts=340, transfer=741, nullifiers=64, postroot=32, preroot=32)
 MAX_HARNESS = 96 * 1024 * 1024
@@ -147,14 +152,14 @@ def verify_wheel_tree(lib, sizes):
     print('All 57 validator dependency files verified.', file=sys.stderr, flush=True)
 
 
-def ledger_files(root, target, assets, binary, ghost):
+def ledger_files(root, target, assets, binary, ghost, *, profile=ARCHIVED):
     """Use only the public program images, Python modules, fixture and validator."""
     target.mkdir(mode=0o700)
     gate = runpy.run_path(str(root / 'tools/v68a_local.py'))
     shutil.copyfile(plain(binary), target / 'validator')
     need(gate['digest'](target / 'validator') == gate['AGAVE'], 'Wrong Agave image.')
     (target / 'validator').chmod(0o500)
-    checked(assets / 'pool.so', POOL, target / 'pool.so')
+    checked(assets / 'pool.so', POOLS[profile], target / 'pool.so')
     checked(ghost, GHOST, target / 'ghost.so')
     for name in ('echo.py', 'fresh.py'):
         shutil.copyfile(HERE / name, target / name)
@@ -289,15 +294,16 @@ def verdict(report, control):
                 refund_accepted=not control, release='BLOCKED')
 
 
-def validate(control, startup_only=False):
+def validate(control, startup_only=False, profile=ARCHIVED):
     sys.path[:0] = ['/runtime/lib', '/runtime/tools/svm']
     import validator as v
     v.check_isolation()
     runtime = Path('/runtime')
     binary, ghost, pool = (runtime / name for name in ('validator', 'ghost.so', 'pool.so'))
     v.vm.load(binary, 256_000_000, v.VALIDATOR)
+    need(profile == ARCHIVED or startup_only, 'Archived ECHO proofs require their original verifier.')
     images = [(v.vm.GHOST, v.vm.load(ghost, 94840, v.vm.GHOST_SHA)),
-              (v.vm.POOL, v.vm.load(pool, *v.vm.POOL_PROFILES[v.PROFILE]))]
+              (v.vm.POOL, v.vm.load(pool, *v.vm.POOL_PROFILES[profile]))]
     work = Path('/work')
     need(work.is_dir() and not any(work.iterdir()) and not Path('/mnt/c').exists(),
          'Expected an empty private ledger directory.')
@@ -331,13 +337,19 @@ def startup(control):
     validate(control, startup_only=True)
 
 
-def ledger_step(runtime, control, handoff=None):
+def startup_rotated(control):
+    validate(control, startup_only=True, profile=ROTATED)
+
+
+def ledger_step(runtime, control, handoff=None, *, profile=ARCHIVED):
     # Only Agave's throwaway files need a Linux filesystem. Prover scratch stays on tmpfs.
     with tempfile.TemporaryDirectory(dir=runtime.parent, prefix='ledger-') as work:
         mounts = ['--ro-bind', runtime, '/runtime', '--bind', work, '/work']
         if handoff is not None:
             mounts += ['--ro-bind', handoff, '/handoff']
-        isolated(mounts, '/runtime/echo.py', 'startup' if handoff is None else 'validate', control)
+        need(profile == ARCHIVED or handoff is None, 'A proof handoff needs the archived pool.')
+        step = 'startup_rotated' if profile == ROTATED else 'startup'
+        isolated(mounts, '/runtime/echo.py', step if handoff is None else 'validate', control)
 
 
 def execute(stage, runtime, control, expected=None):
@@ -351,6 +363,7 @@ def execute(stage, runtime, control, expected=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pool-profile', choices=POOLS, default=ARCHIVED)
     parser.add_argument('--startup-only', action='store_true', help='Check Agave and both images without proving')
     parser.add_argument('--harness-zip', type=Path, help='Original ECHO Linux x86-64 artifact ZIP from reviewed CI')
     parser.add_argument('--harness-sha256', help='Pinned SHA-256 of fresh from that job, independent of the ZIP')
@@ -358,6 +371,8 @@ def main():
     for name in ('assets', 'v70', 'v62a', 'search'):
         parser.add_argument('--' + name, type=Path, required=name in ('assets', 'v62a'))
     args = parser.parse_args()
+    if args.pool_profile == ROTATED and not args.startup_only:
+        parser.error('SPP v1.1 requires --startup-only. Historical ECHO proofs use the archived profile.')
     if (args.harness_zip is None) != (args.harness_sha256 is None):
         parser.error('Supply --harness-zip and --harness-sha256 together')
     if args.startup_only and (args.harness_zip is not None or args.statements_sha256 is not None):
@@ -373,8 +388,9 @@ def main():
         stage, runtime = session / 'stage', session / 'runtime'
         print('Checking Agave and both public program images before proving.', flush=True)
         gate = runpy.run_path(str(root / 'tools/v68a_local.py'))
-        ledger_files(root, runtime, assets, gate['validator_path'](source, None), assets / 'ghost.so')
-        ledger_step(runtime, False)
+        ledger_files(root, runtime, assets, gate['validator_path'](source, None), assets / 'ghost.so',
+                     profile=args.pool_profile)
+        ledger_step(runtime, False, profile=args.pool_profile)
         if args.startup_only:
             return
         bundle, search = plain(args.v70, True), plain(args.search, True)

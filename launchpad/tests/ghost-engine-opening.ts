@@ -1,6 +1,6 @@
 /** Synthetic unopened market and correctly framed instruction. No real proofs, keys or network. */
 import { getTreeAddress } from '@heliuslabs/spr/addresses';
-import { encodeTransactInstructionData, ringTransactAccounts } from '@heliuslabs/spr/interface';
+import { encodeTransactInstructionData, ringTransactAccounts, type TransactInstructionData } from '@heliuslabs/spr/interface';
 import { ringAuthAddress } from '@heliuslabs/spr/internal';
 import { bytes16, bytes32, bytes33 } from '@heliuslabs/spr/keypair';
 import { AccountRole, type Address, getAddressEncoder, getProgramDerivedAddress } from '@solana/kit';
@@ -10,7 +10,7 @@ const key = (address: Address) => new Uint8Array(getAddressEncoder().encode(addr
 const hex = (address: Address) => Buffer.from(key(address)).toString('hex');
 const bytes = (n: number) => bytes32(new Uint8Array(32).fill(n));
 
-export async function openingFixture(program: Address, mint: Address, creator: Address) {
+export async function openingFixture(program: Address, mint: Address, creator: Address, changes: Partial<TransactInstructionData> = {}) {
   const [market, bump] = await getProgramDerivedAddress({ programAddress: program, seeds: [new TextEncoder().encode('ghost-v49-market'), key(mint)] });
   const raw = new Uint8Array(1008);
   raw.set(new TextEncoder().encode('GHOSTMK5'));
@@ -30,15 +30,18 @@ export async function openingFixture(program: Address, mint: Address, creator: A
   const treeContexts = [{ utxoTreeRootIndex: 1, nullifierTreeRootIndex: 0 }];
   const tree = getTreeAddress(0);
   const metas = await ringTransactAccounts({
-    payer: { address: creator } as never,
+    payer: creator, ownerSigners: [market],
     inputTrees: [tree], outputTree: tree, ringAuth: await ringAuthAddress(program), inputs, treeContexts,
   });
+  const txViewingPk = bytes33(Uint8Array.of(4, ...bytes(1)));
+  const body = Uint8Array.of(1, 98, 0, 0, 0, 4, ...txViewingPk, ...new Uint8Array(64).fill(5));
   const payload = encodeTransactInstructionData({
-    expiryUnixTs: 1_900_000_000n, txViewingPk: bytes33(Uint8Array.of(4, ...bytes(1))), salt: bytes16(new Uint8Array(16)),
+    expiryUnixTs: 1_900_000_000n, txViewingPk, salt: bytes16(new Uint8Array(16)),
     interfaceTransfers: [], messages: [], privateTxHash: bytes(2), inputs, treeContexts,
     circuit: { kind: 'confidentialRingEddsa', inputs: 2, outputs: 4, publicAssetSlots: 3 },
-    outputs: [3, 4].map((n) => ({ utxoHash: bytes(n), ownerTag: { kind: 'inline', value: bytes(n + 2) }, data: new Uint8Array(121).fill(n) })),
-    proof: { a: bytes(9), b: new Uint8Array(128).fill(10), c: bytes(11) } as never,
+    outputs: [3, 4].map((n) => ({ utxoHash: bytes(n), ownerTag: { kind: 'inline', value: bytes(n + 2) }, data: body })),
+    proof: { a: bytes(9), b: new Uint8Array(128).fill(10) as never, c: bytes(11) },
+    ...changes,
   });
   const data = Buffer.alloc(434 + 256 + payload.length);
   data[0] = 24;
@@ -50,8 +53,12 @@ export async function openingFixture(program: Address, mint: Address, creator: A
     program: hex(program), data: data.toString('hex'),
     accounts: [
       { key: hex(market), signer: false, writable: true },
-      ...metas.map((m) => ({ key: hex(m.address), signer: m.role === AccountRole.WRITABLE_SIGNER, writable: m.role !== AccountRole.READONLY })),
-      { key: hex(market), signer: false, writable: false },
+      // The market signs inside CPI. Its outer owner entry is read-only.
+      ...metas.map((m) => ({
+        key: hex(m.address),
+        signer: m.address !== market && m.role === AccountRole.WRITABLE_SIGNER,
+        writable: m.role === AccountRole.WRITABLE || m.role === AccountRole.WRITABLE_SIGNER,
+      })),
     ],
   };
   return { handed, raw, market, creator, mint, program };

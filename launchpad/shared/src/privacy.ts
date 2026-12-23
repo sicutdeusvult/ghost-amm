@@ -49,6 +49,8 @@ import { fetchUserRecord, isWalletRegistered } from '@heliuslabs/spr/wallet';
 import { COMPUTE_UNITS, NETWORK, TEE_POLICY_HOST } from './constants.js';
 import { type Outcome, type StatusSeen, outcomeOf } from './desk-rules.js';
 import { GHOST_LIMITS } from './ghost.js';
+import { mergeHistory } from './merge-history.js';
+import { RecipientRegistryError, registeredRecipient, selfDepositRecipient } from './recipient-registry.js';
 import type { HistoryRow } from './payrecords.js';
 import { type Lifetime, instructionsOf, priorityFeeFor, wireBase64 } from './tx.js';
 
@@ -85,16 +87,6 @@ export interface RingsClientOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/** True for loopback endpoints, where the local stack runs an unattested prover. */
-function isLoopback(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-  } catch {
-    return false;
-  }
-}
-
 export async function createRingsClient(options: RingsClientOptions): Promise<SprClient> {
   const baseFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   const relay = options.teePolicyRelay;
@@ -114,14 +106,14 @@ export async function createRingsClient(options: RingsClientOptions): Promise<Sp
   };
   // The prover must be attested: the SDK encrypts every proof request to an
   // enclave whose measurement matches mainnet's signed policy, and to no other.
-  // (A prover on this machine itself, which only the offline tests use, has no enclave.)
-  const attested = !isLoopback(options.sprUrl);
+  // Even a localhost URL can be a relay to a remote prover. Only isolated
+  // test harnesses construct an unattested local prover, outside this client.
   const sdkPriority = priorityFeeFor(options.priorityMicroLamports ?? 0, COMPUTE_UNITS.single);
   return createSprClient({
     solanaRpcUrl: options.rpcUrl,
     indexerUrl: options.sprUrl,
     proverUrl: options.sprUrl,
-    ...(attested ? { proverTee: SignedTeePolicy.forNetwork(NETWORK) } : {}),
+    proverTee: SignedTeePolicy.forNetwork(NETWORK),
     ...(sdkPriority > 0n ? { priorityFeeLamports: sdkPriority } : {}),
     fetch: routedFetch,
   });
@@ -157,13 +149,34 @@ export function newWalletState(shielded: ShieldedAddress): Wallet {
   return new Wallet({ identity: shielded });
 }
 
-export async function syncRings(ctx: RingsContext, requireSlot?: bigint): Promise<void> {
-  await syncWallet({
-    client: ctx.client,
-    wallet: ctx.wallet,
+// The SDK advances checkpoints even when an asset is unresolved. A clean
+// incremental page cannot establish whether an earlier omission was fixed.
+const incompleteReads = new WeakSet<Wallet>();
+
+export const PRIVATE_READ_WARNING = 'Some entries could not be parsed, matched to a known asset or reconciled after a merge. They may belong to other wallets. Balances and history show only the notes we could verify. Rescan private history to check again.';
+
+export function privateReadIncomplete(ctx: Pick<RingsContext, 'wallet'>): boolean {
+  return incompleteReads.has(ctx.wallet);
+}
+
+export async function syncRings(
+  ctx: Pick<Parameters<typeof syncWallet>[0], 'client' | 'keys' | 'wallet'>,
+  requireSlot?: bigint,
+): Promise<void> {
+  const wallet = ctx.wallet;
+  const history = mergeHistory(ctx.client);
+  const report = await syncWallet({
+    client: history.reader,
+    wallet,
     keys: ctx.keys,
     ...(requireSlot === undefined ? {} : { config: { requireSlot } }),
   });
+  // An unmatched ciphertext alone is normal. Its recipient may be another
+  // wallet. Never infer ownership, assets or amounts from skipped candidates.
+  if (report.unknownAssetIds.length || report.unknownAssetFields.length || report.unparsedTransactions > 0 ||
+      !(await history.reconcile(wallet, ctx.keys))) {
+    incompleteReads.add(wallet);
+  }
 }
 
 /**
@@ -638,11 +651,11 @@ export interface DepositParams {
 }
 
 /** public -> private. Asset, amount and wallet are public. No proof is needed. */
-export function depositTransaction(ctx: RingsContext, params: DepositParams): Promise<Transaction> {
+export async function depositTransaction(ctx: RingsContext, params: DepositParams): Promise<Transaction> {
   return buildDepositTransaction({
     client: ctx.client,
     feePayer: ctx.owner,
-    recipient: ctx.shielded,
+    recipient: await selfDepositRecipient(ctx),
     amount: params.amount,
     ...(params.asset === SOL_MINT
       ? {}
@@ -675,16 +688,19 @@ export function withdrawTransaction(ctx: RingsContext, params: WithdrawParams): 
 }
 
 /** private -> private, to a Solana address. The two wallets are public; asset and amount are encrypted. */
-export function transferTransaction(
+export async function transferTransaction(
   ctx: RingsContext,
   params: Readonly<{ asset: Address; amount: bigint; recipient: Address }>,
 ): Promise<Transaction> {
+  // Keep the SDK on its registered-owner path even for untyped callers.
+  const recipient = params.recipient;
+  if (typeof recipient !== 'string') throw new RecipientRegistryError('RECIPIENT_OWNER_MISMATCH');
   return buildTransferTransaction({
     client: ctx.client,
     wallet: ctx.wallet,
     keys: ctx.keys,
     feePayer: ctx.owner,
-    recipient: params.recipient,
+    recipient,
     amount: params.amount,
     ...(params.asset === SOL_MINT ? {} : { asset: params.asset }),
   });
@@ -722,12 +738,7 @@ export interface ProtocolFacts {
   readonly treeCreationIsPermissionless: boolean;
   readonly ringActivationIsPermissionless: boolean;
   readonly protocolAuthority: Address;
-  /**
-   * The tree's fee field as SDK 0.9.0-alpha decodes it. That SDK predates the
-   * deployed 1.0 program's per-tree fee layout, so treat this as indicative
-   * only; the program charges whatever its own schedule says, capped on chain
-   * at 1,000,000 lamports per tree written.
-   */
+  /** Lamports charged once per transaction writing this tree. Null if unavailable. */
   readonly treeFeeFieldLamports: bigint | null;
 }
 
@@ -738,7 +749,7 @@ export async function readProtocolFacts(client: SprClient): Promise<ProtocolFact
   let treeFeeFieldLamports: bigint | null = null;
   try {
     const tree = await client.getAccount(client.tree);
-    if (tree) treeFeeFieldLamports = decodeTreeFees(tree.data).fees.feePerNullifier;
+    if (tree) treeFeeFieldLamports = decodeTreeFees(tree.data).fees.feePerTree;
   } catch {
     treeFeeFieldLamports = null;
   }
@@ -771,6 +782,8 @@ export function createInterfaceInstruction(authority: Address, mint: Address, to
 export interface GhostLegParams {
   readonly asset: Address;
   readonly amount: bigint;
+  /** The owner named by the quote, independent of the supplied keys. */
+  readonly recipientOwner: Address;
   /** The counterparty's registered shielded address. */
   readonly recipient: ShieldedAddress;
   /** Who pays the transaction fee. In a Ghost fill this is the desk. */
@@ -796,6 +809,7 @@ export async function buildGhostLeg(ctx: RingsContext, params: GhostLegParams): 
     throw new RingsError('GHOST_WALLET_REQUIRED', 'Ghost fill needs the built-in ghost wallet. Use the Shielded route with an external wallet.');
   }
   if (params.amount <= 0n) throw new RingsError('BAD_AMOUNT', 'The amount must be greater than zero.');
+  const recipient = await registeredRecipient(ctx.client, params.recipientOwner, params.recipient);
   const balance = ctx.wallet.balance(params.asset);
   if (balance.amount < params.amount) {
     throw new RingsError('INSUFFICIENT_PRIVATE_BALANCE', 'Your private balance does not cover this trade.');
@@ -823,7 +837,7 @@ export async function buildGhostLeg(ctx: RingsContext, params: GhostLegParams): 
     selected.map((note) => ProofInputUtxo.fromKeypair(note, keypair)),
     params.feePayer,
   );
-  transfer.send(params.recipient, params.asset, params.amount);
+  transfer.send(recipient, params.asset, params.amount);
   const proofInputs = transfer.sign(keypair, ctx.wallet.registry);
   return ctx.client.proveTransact(proofInputs, ctx.keys);
 }

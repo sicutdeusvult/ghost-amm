@@ -401,9 +401,9 @@ Where it is told a file, it has the browser take one picture of the engine's pag
 when the page has found what the market paid. Nothing looks at that picture: it is there for somebody to look
 at. No wallet extension has signed anything of this yet, and no other browser has opened the page.
 
-The run was made with the pool's Rust SDK, version 0.10.0. What is built here is built with the JavaScript SDK
-this repository pins, `@heliuslabs/spr` 0.9.0-alpha. That the two agree on every one of those bytes is what
-these tests show. Eight things come from the SDK's `internal` module, which may change without notice: the codec
+The original byte comparison used Rust SDK 0.10.0 and JavaScript SDK `@heliuslabs/spr` 0.9.0-alpha.
+Repeat the comparison with the [0.10.0-alpha JavaScript client](sdk-upgrade.md) and a matching engine
+run before release. Eight things come from the SDK's `internal` module, which may change without notice: the codec
 of a deposit into a ring, the hash of bytes as the pool's circuits take it, the nullifier key that is nobody's,
 for the accounts of a deposit into a ring `depositAccounts`, `depositLayout` and `ringAuthAddress`, and for a
 transaction a wallet makes of its own note `assemble` and `authorizeHiddenOwner`. The SDK is pinned to one exact

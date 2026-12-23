@@ -1,5 +1,9 @@
 # Checking Ghost AMM prover compatibility
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **20 December 2026.** The [hosted check](HOSTED_ROUTES.md) confirmed
 delivery and verification for all four synthetic statements on the current
 v1 relay. The attested v2 service returned `proving_key_not_served` on all
@@ -143,8 +147,9 @@ python3 -I -B tools/observe_routes.py
 ```
 
 The check installs the two locked dependency sets in temporary directories
-with lifecycle scripts disabled. The public npm delta reconstructs the
-0.10.0-alpha lock byte for byte. Each client verifies its own signed policy.
+with lifecycle scripts disabled. The launchpad lock supplies v2. A pinned delta
+reconstructs the older v1 lock byte for byte. The observer applies the
+[offline SDK update](../launchpad/docs/sdk-upgrade.md) to v2. Each client verifies its own signed policy.
 Only the aggregate observations leave the temporary directory. Exit 0 means
 fresh observations were collected. A missing list, an HTTP failure on the
 optional health read or a catalog match cannot establish proof delivery.

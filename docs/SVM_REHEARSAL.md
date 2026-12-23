@@ -1,5 +1,9 @@
 # GHOST and Privacy Rings in LiteSVM
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 [The rehearsal](../tools/svm/rehearse.py) runs the deployed GHOST program bytes and the pinned Helius shielded pool in a fresh, in-memory Solana VM. It exercises signed transactions with public test identities. No wallet, RPC connection or background prover is used during execution.
 
 **Scope** — The VM reaches order-note creation and a SOL withdrawal. The synthetic market stays unopened at version zero. The test does not execute an AMM fill, verify a GHOST transition proof or refund an expired order. Canceling a payload stage returns storage rent only. Mainnet activation, independent review and the [historical validator requirements](SETTLEMENT_INPUTS.md) remain separate.

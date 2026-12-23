@@ -55,6 +55,23 @@ class Monitor(unittest.TestCase):
         self.assertEqual(self.command("status"), (0, self.good))
         self.observe.assert_called_once_with()
 
+    def test_archived_observations_require_explicit_replay_and_original_slots(self):
+        old = m.observer.pool.SNAPSHOT
+        prior = dict(self.good, profile=old)
+        with self.assertRaises(ValueError):
+            m.validate(prior, self.now, profile=old)
+        prior["providers"] = {h: dict(view, head=m.observer.MIN_SLOT - 2, slot=m.observer.MIN_SLOT - 1)
+                              for h, view in self.good["providers"].items()}
+        self.assertEqual(m.validate(prior, self.now, profile=old), prior)
+        with self.assertRaises(ValueError):
+            m.validate(prior, self.now)
+        with self.assertRaises(ValueError):
+            m.validate(dict(prior, profile=m.observer.pool.V11), self.now)
+        for view in prior["providers"].values():
+            view["slot"] = m.observer.MIN_SLOT
+        with self.assertRaises(ValueError):
+            m.validate(prior, self.now, profile=old)
+
     def test_missing_data_and_extra_arguments(self):
         for args in (["status"], [], ["sample", "sensitive-placeholder"], ["activate"]):
             self.assertEqual(self.command(*args)[0], 2)
@@ -69,8 +86,9 @@ class Monitor(unittest.TestCase):
     def test_malformed_torn_or_modified_body(self):
         m.sample()
         valid = self.result.read_bytes()
+        head = self.good["providers"][m.observer.HOSTS[0]]["head"]
         for raw in (b"", valid[:-4], b"x" * (m.LIMIT + 1), valid + b"\n",
-                    valid.replace(b'"head":483371213', b'"head":483371214'),
+                    valid.replace(f'"head":{head}'.encode(), f'"head":{head + 1}'.encode()),
                     valid.replace(b'"report":', b'"report":{},"report":')):
             self.assertNotEqual(raw, valid)
             self.result.write_bytes(raw)

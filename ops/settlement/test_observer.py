@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -40,16 +41,16 @@ class Observation(unittest.TestCase):
             b"=======BEGIN GROTH16 VK SETUP V1=======\0name\0VERIFYINGKEY\0"
             b"insecure_test_setup\0false\0proving_key_sha256\0" + digest.encode() +
             b"\0=======END GROTH16 VK SETUP V1=======\0" + bytes.fromhex(digest)
-            for digest in pool.KEYS.values())
+            for digest in pool.V11_KEYS.values())
         self.replace(patch.multiple(pool, DATA=chain.b58(bytes([11]) * 32),
-                                    AUTHORITY=chain.b58(bytes([12]) * 32), SIZE=len(elf),
-                                    SHA=hashlib.sha256(elf).hexdigest()))
+                                    AUTHORITY=chain.b58(bytes([12]) * 32), V11_SIZE=len(elf),
+                                    V11_SHA=hashlib.sha256(elf).hexdigest()))
         self.data = [
             bytes([2, 0, 0, 0]) + bytes([7]) * 32,
             bytes([3, 0, 0, 0]) + (477906333).to_bytes(8, "little") + b"\x01" + bytes([9]) * 32 + ghost,
             b"\x04" + bytes(32) + bytes([8]) * 32 + bytes([0, 0, 0, 253]),
             bytes([2, 0, 0, 0]) + bytes([11]) * 32,
-            bytes([3, 0, 0, 0]) + pool.DEPLOYED.to_bytes(8, "little") + b"\x01" + bytes([12]) * 32 + elf,
+            bytes([3, 0, 0, 0]) + pool.V11_DEPLOYED.to_bytes(8, "little") + b"\x01" + bytes([12]) * 32 + elf,
             b"\x03" + bytes(96) + bytes([10]) * 32 + bytes(32) + bytes([0, 0, 1, 0, 0]),
         ]
         self.host = o.HOSTS[1]
@@ -92,6 +93,7 @@ class Observation(unittest.TestCase):
         with patch.dict("os.environ", {"GHOST_RPC_URL": "https://ignored.invalid/"}):
             result = o.observe()
         self.assertTrue(result["healthy"])
+        self.assertEqual(result["profile"], "mainnet-484623741")
         self.assertEqual(result["state"], "pending")
         self.assertEqual(result["checked_at"], self.now)
         self.assertFalse(result["release_authorized"])
@@ -103,6 +105,36 @@ class Observation(unittest.TestCase):
                     [o.chain.PROGRAM, o.chain.DATA, o.chain.RING, o.chain.POOL, o.pool.DATA, o.CONFIG],
                     dict(encoding="base64", commitment="finalized", minContextSlot=self.start)]),
                 ("getBlockTime", [self.start + 2])])
+
+    def test_v11_cli_agreement_requires_both_images_and_local_bytes(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(o.chain, "rpc") as single:
+            local = Path(work).resolve() / "local.so"
+            out = local.with_name("copy.so")
+            local.write_bytes(self.data[4][45:])
+            result = o.pool.compare(o.pool.V11, local=local)
+            self.assertTrue(result["matchesTarget"])
+            self.assertFalse(result["releaseAuthorized"] or result["proverServiceChecked"])
+            self.assertEqual(result["poolDeploymentSlot"], 484623741)
+            self.assertEqual(result["embeddedProvingKeyDigests"], o.pool.V11_KEYS)
+            self.assertEqual(result["finalizedSlots"], {h: self.start + 2 for h in o.HOSTS})
+            self.assertEqual(result["observed"]["state"], "pending")
+            local.write_bytes(local.read_bytes()[:-1] + b"!")
+            self.assertFalse(o.pool.compare(o.pool.V11, local=local, dump=out)["matchesTarget"])
+            self.change(4, 45)
+            with self.assertRaises(ValueError):
+                o.pool.compare(o.pool.V11, dump=out)
+            self.assertFalse(out.exists())
+            single.assert_not_called()
+
+    def test_legacy_pool_slot_or_old_setup_digest_invalidates_v11(self):
+        image = self.data[4]
+        old = o.pool.DEPLOYED.to_bytes(8, "little")
+        key = next(iter(o.pool.KEYS))
+        for changed in (image[:4] + old + image[12:],
+                        image.replace(o.pool.V11_KEYS[key].encode(), o.pool.KEYS[key].encode())):
+            row = self.records[self.host]["getMultipleAccounts"]["value"][4]
+            row["data"][0] = base64.b64encode(changed).decode("ascii")
+            self.expect_hold("provider_check_failed")
 
     def test_no_flag_authorizes_a_release(self):
         for offset, state in ((67, "active"), (66, "paused"), (65, "unexpected_authority_rail")):

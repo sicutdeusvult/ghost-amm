@@ -15,7 +15,7 @@ import { PublicKey } from '@solana/web3.js';
 import type { TokenSummary } from '../../shared/src/api.js';
 import { SOL_DECIMALS, TOKEN_2022_PROGRAM_ID, TOKEN_DECIMALS, TOKEN_PROGRAM_ID } from '../../shared/src/constants.js';
 import type { HistoryRow } from '../../shared/src/payrecords.js';
-import { SOL_MINT, historyRowsOf, privateBalance, privateHistory, privateHoldings } from '../../shared/src/privacy.js';
+import { SOL_MINT, historyRowsOf, privateBalance, privateHistory, privateHoldings, privateReadIncomplete } from '../../shared/src/privacy.js';
 import { pairSymbol, pairTokenByMint } from '../../shared/src/quotes.js';
 import { formatUnits, groupDigits } from '../../shared/src/units.js';
 import { api } from './api.js';
@@ -55,6 +55,7 @@ export interface PopPublic {
 }
 
 export interface PopPrivate {
+  readonly incomplete: boolean;
   readonly sol: string;
   readonly assets: readonly PopAsset[];
   readonly events: readonly PopEvent[];
@@ -196,7 +197,9 @@ async function readNow(address: string, keep: boolean): Promise<PopPrivate> {
       open: entry.kind === 'deposit' || entry.kind === 'publicWithdrawal',
     });
   }
-  return { sol: amountText(privateBalance(session.ctx, SOL_MINT), SOL_DECIMALS), assets, events };
+  const incomplete = privateReadIncomplete(session.ctx);
+  const sol = privateBalance(session.ctx, SOL_MINT);
+  return { incomplete, sol: incomplete && sol === 0n ? '—' : amountText(sol, SOL_DECIMALS), assets, events };
 }
 
 /**

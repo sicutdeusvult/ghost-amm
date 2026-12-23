@@ -17,7 +17,7 @@
  */
 import { getTreeAddress } from '@heliuslabs/spr/addresses';
 import { compressProof } from '@heliuslabs/spr/client';
-import { decodeSplAssetRegistry, decodeTreeHeadRoots } from '@heliuslabs/spr/interface';
+import { ProofAttestation, decodeSplAssetRegistry, decodeTreeHeadRoots } from '@heliuslabs/spr/interface';
 import { ProverClient } from '@heliuslabs/spr/internal';
 import { ShieldedKeypair, SigningKey, X25519PublicKey, initializePoseidon } from '@heliuslabs/spr/keypair';
 import { AssetRegistry, Mint, ProofInputUtxo, SOL_MINT, type SppProofInputs, Utxo } from '@heliuslabs/spr/transaction';
@@ -79,6 +79,14 @@ function endOf(data: Uint8Array): { readonly privateTxHash: Uint8Array; readonly
   return { privateTxHash, kind, proofAt, rootIndex: two() };
 }
 
+// A synthetic prover response with the optional default-ring signature.
+const mockProof = () => ({
+  a: filled(32, 0xa1), b: filled(128, 0xb2), c: filled(32, 0xc3), commitment: filled(32, 0xd4), commitmentPok: filled(32, 0xe5),
+});
+const signedMockProof = () => ({
+  ...mockProof(), attestation: ProofAttestation.secp256k1(Uint8Array.of(...filled(64, 0x11), 1) as never),
+});
+
 describe('an order made of a note', () => {
   const maker = keypair(filled(32, 31));
   const service = keypair(filled(32, 90));
@@ -95,6 +103,20 @@ describe('an order made of a note', () => {
     market = await marketAddress(GHOST, mint, service.pair.shieldedAddress().viewingPublicKey.toBytes());
     const registry = new AssetRegistry([[5n, mint]]);
     spent = ProofInputUtxo.fromKeypair(new Utxo({ owner: maker.pair.shieldedAddress().signingPublicKey, asset: mint, mint: Mint.fromRegistry(registry, mint), amount: 1_000_000n, blinding: Uint8Array.of(0, ...filled(31, 9)) as never, ringProgramId: GHOST }), maker.pair);
+  });
+
+  it('never forwards a default-ring attestation into a custom-ring order', async () => {
+    const one = order(400_000n);
+    const outputs = noteOrderOutputs(one);
+    const inputs = noteOrderInputs(one, outputs, seal(maker.pair.transactionViewingKey(spent.nullifier()), outputs.made));
+    const where = spendProof(getTreeAddress(0), [spent.hash()], { hash: spent.hash(), nullifier: spent.nullifier(), leaf: 0n }, 3, emptyNullifierRoot());
+    const assembled = await assembleNoteOrder(inputs, GHOST, {
+      signingPublicKey: maker.pair.signingPublicKey(), sign: async (bytes) => maker.key.sign(bytes),
+    }, where);
+    const plain = await noteOrderInstruction(GHOST, one.payer, assembled, mockProof() as never);
+    const signed = await noteOrderInstruction(GHOST, one.payer, assembled, signedMockProof() as never);
+    expect(signed).toEqual(plain);
+    expect(readTransact(Uint8Array.from(signed.data ?? []).slice(1), [])?.outputs).toHaveLength(2);
   });
 
   it('makes the market an order note of the note\'s own token with the terms on it, gives the rest back to its maker, and leaves empty what the proof has more', () => {
@@ -218,11 +240,14 @@ describe('lamports that leave the pool', () => {
   it('is carried by the engine\'s instruction for a wallet\'s own notes, with the pool\'s account of lamports and the address after the accounts of an order', async () => {
     const tree = getTreeAddress(0);
     const sign = async (message: Uint8Array): Promise<Uint8Array> => owner.key.sign(message);
-    const proof = { a: filled(32, 0xa1), b: filled(128, 0xb2), c: filled(32, 0xc3), commitment: filled(32, 0xd4), commitmentPok: filled(32, 0xe5) } as never;
     const built = async (one: NoteExit): Promise<Awaited<ReturnType<typeof noteExitInstruction>>> => {
       const inputs = stated(one);
       const where = spendProof(tree, [one.spent.hash()], { hash: one.spent.hash(), nullifier: one.spent.nullifier(), leaf: 0n }, 3, emptyNullifierRoot());
-      return noteExitInstruction(GHOST, payer, await assembleNoteOrder(inputs, GHOST, { signingPublicKey: owner.pair.signingPublicKey(), sign }, where), proof, one.to);
+      const assembled = await assembleNoteOrder(inputs, GHOST, { signingPublicKey: owner.pair.signingPublicKey(), sign }, where);
+      const plain = await noteExitInstruction(GHOST, payer, assembled, mockProof() as never, one.to);
+      const signed = await noteExitInstruction(GHOST, payer, assembled, signedMockProof() as never, one.to);
+      expect(signed).toEqual(plain);
+      return plain;
     };
     const part = await built(exit(400_000_000n));
     const accounts = (part.accounts ?? []).map((account) => account.address);

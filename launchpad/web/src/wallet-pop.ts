@@ -107,6 +107,7 @@ function openHtml(): string {
   <section class="wp-balance"><span><span class="ghost-mark" aria-hidden="true"></span>Private balance</span><b class="is-waiting" data-wp-private>Reading…</b><small>Public <span data-wp-public>—</span></small><button class="icon-btn wp-refresh" type="button" data-wp-refresh aria-label="Read again" title="Read again">${icon('refresh')}</button></section>
   <nav class="wallet-actions" aria-label="Wallet actions">${actionLink('#shield', 'shield', 'Shield')}${actionLink('#unshield', 'unshield', 'Unshield')}${actionLink('#send', 'send', 'Send')}<button class="wact" type="button" data-wp-receive aria-expanded="false"><i>${icon('receive')}</i>Receive</button></nav>
   <div class="wp-receive" data-wp-receive-box hidden></div>
+  <p class="wp-note" data-wp-incomplete hidden>Private history may be incomplete. <a class="tx-link" href="${walletHref('#private-read-warning')}">Rescan in Wallet</a></p>
   <div class="wtabs" role="tablist" aria-label="What this wallet holds"><button type="button" role="tab" data-wp-tab="tokens" aria-selected="${tab === 'tokens'}">Tokens</button><button type="button" role="tab" data-wp-tab="activity" aria-selected="${tab === 'activity'}">Activity</button></div>
   <div class="wp-list" data-wp-pane="tokens" ${tab === 'tokens' ? '' : 'hidden'}></div>
   <div class="wp-list" data-wp-pane="activity" ${tab === 'activity' ? '' : 'hidden'}></div>
@@ -139,6 +140,8 @@ function paintData(): void {
   const activity = panel.querySelector<HTMLElement>('[data-wp-pane="activity"]');
   if (!balance || !open || !tokens || !activity) return;
   const data = kept && kept.address === activeAddress() ? kept : null;
+  const warning = panel.querySelector<HTMLElement>('[data-wp-incomplete]');
+  if (warning) warning.hidden = !data?.hidden?.incomplete;
   if (data?.hidden) {
     balance.classList.remove('is-waiting');
     balance.innerHTML = `${escapeHtml(data.hidden.sol)} <i>SOL</i>`;
@@ -164,7 +167,7 @@ function paintData(): void {
   activity.innerHTML = data?.hidden
     ? data.hidden.events.length > 0
       ? `${data.hidden.events.map(eventRow).join('')}<p class="wp-note"><a class="tx-link" href="${walletHref('#activity')}">All private history</a></p>`
-      : `<p class="wp-note"><b>No private activity yet.</b>Shield some SOL and it shows here, decrypted in this browser.</p>`
+      : data.hidden.incomplete ? '' : `<p class="wp-note"><b>No private activity yet.</b>Shield some SOL and it shows here, decrypted in this browser.</p>`
     : problem || '<p class="wp-note">Reading encrypted notes…</p>';
 }
 

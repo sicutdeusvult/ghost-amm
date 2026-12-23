@@ -13,9 +13,9 @@ PROGRAM = '6gBq2J7rg3x2ic1de6QBSXq5WLfuaLfswGz7tvmKkz6P'
 CREATION = '7fc3d933b2519365436020997baf0bd9cdf24b569826df581455ffb7cdbdcf24'
 CONSTANTS = 'c96fa0531263c05dc3284ed70ea0764288270efe4d81c63287ba7cf4a858b15f'
 MODULES = {
-    'rehearse.py': '7c84bb69daca6cf2e4350510c4479056627f74d5f1a7354508a5d51926f4602f',
+    'rehearse.py': 'e2ed84e0005098a0d9d5a9c349714bf5f37e14ec98f871c043a9e0a8185f38e7',
     'launch.py': 'ad04fb7843ad980ae7ebfbc38b1b845d1816fde626ae58996ad7cda92da21cf8',
-    'validator.py': 'a32b50a7c2ab74557433bfaaf5368745464763ee021620f70331b65538a2fc98',
+    'validator.py': '9ab8dc565f884dd5ab079b55fda3f7430e17b26e2a1760e6c2c6251ab2313127',
 }
 TEST_VK = {
     'market': '7b44099f722dcd4e147cd5210f962026d2bf5be4f687ea1afb063ac87eb3c9e4',

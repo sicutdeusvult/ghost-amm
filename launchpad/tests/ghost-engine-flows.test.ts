@@ -7,6 +7,8 @@
  * service, in `ghost-engine-launch.test.ts`.
  */
 import { getTreeAddress } from '@heliuslabs/spr/addresses';
+import type { TransactInstructionData } from '@heliuslabs/spr/interface';
+import type { DoorInstruction } from '../shared/src/ghost-engine/doors.js';
 import { ShieldedKeypair, SigningKey, X25519PublicKey, bytes32, ed25519DerivationMessage, initializePoseidon } from '@heliuslabs/spr/keypair';
 import { AssetRegistry, LocalShieldedKeys, Mint, ProofInputUtxo, SOL_MINT, Utxo } from '@heliuslabs/spr/transaction';
 import { type Address, type Blockhash, type Transaction, createKeyPairSignerFromPrivateKeyBytes, getAddressDecoder, getAddressEncoder, getSignatureFromTransaction, signBytes } from '@solana/kit';
@@ -482,6 +484,49 @@ describe('the opening of a market', () => {
     const away = siteThat({ openings: [new EngineUnavailable('ENGINE_UNAVAILABLE', 'The GHOST engine did not answer.')] });
     await expect(openMarket(wallet, at.ledger, away, mint, quick)).rejects.toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
     expect([away.asked.length, at.sent.length]).toEqual([1, 1]);
+  });
+
+  it('refuses substituted programs, markets, account roles and malformed openings before signing', async () => {
+    const wallet = await walletOf(25);
+    const mint = decode.decode(new Uint8Array(32).fill(72));
+    const at = ledgerThat();
+    const { handed: good, market, raw } = await openingFixture(PROGRAM, mint, wallet.address);
+    createdMarkets.set(market, raw);
+    const bad = async (ix: DoorInstruction) => {
+      const site = siteThat({ openings: [{ ready: true, instructions: [ix] }] });
+      await expect(openMarket(wallet, at.ledger, site, mint, { ...quick, openingWaitsMs: [] })).rejects.toThrow();
+      expect([wallet.signed(), at.sent.length]).toEqual([0, 0]);
+    };
+    await bad({ ...good, program: '77'.repeat(32) });
+    await bad((await openingFixture(PROGRAM, decode.decode(new Uint8Array(32).fill(73)), wallet.address)).handed);
+    await bad({ ...good, accounts: [...good.accounts, good.accounts[0]!] });
+    for (const [i] of good.accounts.entries()) {
+      for (const field of ['signer', 'writable', 'key'] as const) {
+        const accounts = good.accounts.map((a, j) => i !== j ? a :
+          { ...a, [field]: field === 'key' ? 'aa'.repeat(32) : !a[field] });
+        await bad({ ...good, accounts });
+      }
+    }
+    for (const [index, value] of [[0, 8], [33, 1], [306, 1], [690+57, 1]] as const) {
+      const bytes = Buffer.from(good.data, 'hex');
+      bytes[index] = value;
+      await bad({ ...good, data: hex(bytes) });
+    }
+    for (const [first, last] of [[4990n, 4999n], [5001n, 5020n], [5000n, 5033n], [5000n, 4999n]] as const) {
+      const bytes = Buffer.from(good.data, 'hex');
+      bytes.writeBigUInt64LE(first, 34);
+      bytes.writeBigUInt64LE(last, 42);
+      await bad({ ...good, data: hex(bytes) });
+    }
+    for (const data of ['18c0ffee', good.data.slice(0, -2), good.data+'00', '18'+'00'.repeat(2500)]) await bad({ ...good, data });
+    for (const changes of [
+      { circuit: { kind: 'ringAuthority', inputs: 2, outputs: 4, publicAssetSlots: 3 } },
+      { circuit: { kind: 'confidentialRingEddsa', inputs: 3, outputs: 4, publicAssetSlots: 3 } },
+      { interfaceTransfers: [{ kind: 'solWithdrawal', amount: 1n }] },
+      { outputs: [] }, { inputs: [] }, { treeContexts: [] },
+      { dataHash: bytes32(new Uint8Array(32)) }, { ringDataHash: bytes32(new Uint8Array(32)) },
+      { messages: [{ viewTag: bytes32(new Uint8Array(32)), data: Uint8Array.of(1) }] },
+    ] satisfies Partial<TransactInstructionData>[]) await bad((await openingFixture(PROGRAM, mint, wallet.address, changes)).handed);
   });
 
   it('signs nothing the service hands out that asks for another signature, nothing in more than one instruction, and nothing for a market that is open', async () => {

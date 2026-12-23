@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "https://github.com/helius-labs/privacy-rings",
+    "commit": "f328bb498463527664f7bc6455f6d4f69dbdbf56",
+    "tag": "shielded-pool-v1.1.0",
+    "tag_commit": "aa1db3f6537923514f16c142016e360396bc3f6e",
+    "links": {
+      "release": "https://github.com/helius-labs/privacy-rings/releases/tag/shielded-pool-v1.1.0",
+      "rotation": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/docs/eddsa-rings-ceremony.md",
+      "spec": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/docs/spec.md#authority-governance",
+      "prover": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/docs/prover-server.md",
+      "proving_keys": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/prover/server/prover/provingkeys/proving-keys.lock",
+      "zopro": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/prover/server/prover/provingkeys/zopro-keys.lock",
+      "typescript": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/sdk-libs/ts/src/interface/proving-keys.ts",
+      "typescript_tag": "https://github.com/helius-labs/privacy-rings/blob/275ead1d9898ae66665b0d39cb919d477a11241c/sdk-libs/ts/src/interface/proving-keys.ts",
+      "rust": "https://github.com/helius-labs/privacy-rings/blob/f328bb498463527664f7bc6455f6d4f69dbdbf56/Cargo.toml"
+    }
+  },
+  "typescript": "0.10.0-alpha",
+  "typescript_tag_commit": "275ead1d9898ae66665b0d39cb919d477a11241c",
+  "rust": "0.11.0",
+  "source_sha256": {
+    "Cargo.toml": "eb846beb07594c09a483563f208f58075fdf40924e427675d1788f5c38c0c19f",
+    "prover/server/prover/provingkeys/proving-keys.lock": "fbb354d491b594700bf9a78fd743b7b7077159d06f068d6bdbecaf86b424f103",
+    "prover/server/prover/provingkeys/zopro-keys.lock": "25c7c74bc70b9ffc93445fe52c0a27bab25c4ed1962dda184498e39a35168ae8",
+    "sdk-libs/ts/package.json": "a655005c9936a351bc2d7a435e3e36e2f41c351bf69b6976e88041028ca5db2d",
+    "sdk-libs/ts/src/interface/proving-keys.ts": "41fd5cfb21839374807f71835d9536c352b714c8a130817002425a9524b94ac2"
+  },
+  "previous_pool": {
+    "slot": 482586541,
+    "bytes": 590720,
+    "sha256": "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4"
+  },
+  "pool": {
+    "slot": 484623741,
+    "bytes": 592264,
+    "sha256": "a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b"
+  },
+  "previous_keys": {
+    "transfer_eddsa_ring_1_2.key": "be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016",
+    "transfer_ring_1_2.key": "22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe",
+    "transfer_ring_2_4.key": "4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21",
+    "transfer_ring_3_4.key": "f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd"
+  },
+  "keys": {
+    "transfer_eddsa_ring_1_2.key": "7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe",
+    "transfer_ring_1_2.key": "4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858",
+    "transfer_ring_2_4.key": "dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce",
+    "transfer_ring_3_4.key": "173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7"
+  },
+  "catalog_prefix": "proving-keys/db72024bf9791588",
+  "catalog_counts": {
+    "proving_keys": 136,
+    "zopro": 91
+  },
+  "zopro_keys": {
+    "transfer_eddsa_ring_1_2.key": {
+      "file": "transfer_eddsa_ring_1_2.zopro",
+      "size": 26379349,
+      "sha256": "6d80344a123ccc92288565c6c7b843b0a97c4e9d745719be91986d4ddf4b6602",
+      "key_sha256": "7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe"
+    }
+  },
+  "hosted_evidence": {
+    "path": "docs/evidence/2026-12-20-helius.json",
+    "sha256": "e2487f77c8b604fc56bfcd8be0a9f525c1a6f78af0857289c012f1b7f06a9a35"
+  },
+  "release": "BLOCKED",
+  "release_authorized": false
+}

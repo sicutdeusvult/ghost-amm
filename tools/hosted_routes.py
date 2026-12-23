@@ -10,7 +10,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "ops/settlement/monitor")]
 import monitor
-from provider_review import KEYS, KEY_SIZES, load, require
+from provider_review import KEYS, KEY_SIZES, load, pins, require
 
 ENDPOINT = "https://privacycash.fun/api/helius/v1/spr"
 SEQUENCE = ["policy", "attestation", "health", "catalog", "runtime", "health"]
@@ -33,20 +33,21 @@ def health(row, event):
     return routes
 
 
-def artifact(name, entry):
+def artifact(name, entry, digests, sizes):
     if entry is None:
         return "missing"
     require(set(entry) == {"size", "sha256"} and type(entry["size"]) is int and entry["size"] >= 0)
     require(re.fullmatch(r"[a-f0-9]{64}", entry["sha256"]))
-    if entry["sha256"] != KEYS[name]:
+    if entry["sha256"] != digests[name]:
         return "hash_mismatch"
-    return "match" if entry["size"] == KEY_SIZES[name] else "size_mismatch"
+    return "match" if entry["size"] == sizes[name] else "size_mismatch"
 
 
 def compare(chain, sample, now):
     # The monitor validates both independent finalized heads, slot spread,
     # timestamps, ring flags and snapshot label, including contradictory flags.
-    report = monitor.validate(chain, now)
+    digests, sizes = pins(chain["profile"])
+    report = monitor.validate(chain, now, profile=chain["profile"])
     require(report["healthy"] is True)
     require(set(sample) == {"schema", "endpoint", "started", "requests", "attested",
                             "proof_requested", "serving_verified", "release", "sdk",
@@ -76,7 +77,7 @@ def compare(chain, sample, now):
     require(type(entries) is dict and entries.keys() == KEYS.keys() == KEY_SIZES.keys())
     require(type(sample["entries"]) is int and sample["entries"] >= sum(x is not None for x in entries.values()))
     require(sample["runtime"] in ("default_key_loaded", "runtime_missing", "runtime_refused"))
-    keys = {k: dict(artifact=artifact(k, entries[k]),
+    keys = {k: dict(artifact=artifact(k, entries[k], digests, sizes),
                     health=before[k] if before[k] == after[k] else "changed") for k in KEYS}
     checks = {
         "fresh": finished <= now and now - started <= MAX_AGE

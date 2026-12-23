@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       const legs: Instruction[] = [];
       try {
         for (const pick of picks) {
-          const data = await buildGhostLeg(ctx, { asset: pick.mint, amount: 1n, recipient: ctx.shielded, feePayer: ctx.owner, notes: [pick.note] });
+          const data = await buildGhostLeg(ctx, { asset: pick.mint, amount: 1n, recipientOwner: ctx.owner, recipient: ctx.shielded, feePayer: ctx.owner, notes: [pick.note] });
           legs.push(await transactInstruction({ payer: ctx.owner, ownerSigners: [ctx.owner], inputTree: client.tree, outputTree: client.tree, data }));
         }
       } catch (error) {

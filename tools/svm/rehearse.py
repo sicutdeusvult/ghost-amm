@@ -26,11 +26,15 @@ SYSTEM = Pubkey.default()
 GHOST_SHA = "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee"
 POOL_SHA = "dc68dd2793403f3aa23102cfbaba580eb612def73c05685a7ef99787d08030a2"
 # Explicit selection only. A change to either image requires a new review.
+ROTATED = "mainnet-484623741"
 POOL_PROFILES = {
     "spr-0.10": (634120, POOL_SHA),
     "mainnet-482586541": (590720, "1d9e89c90eace62ab44137ba93e0d672c57495403b86353eaf25818be950bcb4"),
+    ROTATED: (592264, "a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b"),
 }
 FIXTURE_SHA = "94cbe5a96452b414d87327db332d7c09539a7318896ba75bece6ab346090925b"
+ROTATED_FIXTURE_SHA = "69a85f4db129846f23efd273ea9c56a4ab8287ba98feba2f854066149c9cf4e7"
+ROTATED_PROOF_SHA = "13608777849977aefbaa2ccab0ac1e520621c18516d9fbc844419d2a3d9aa03c"
 SUPPLY = 10**15
 SOL_DEPOSIT, SOL_EXIT, SPL_DEPOSIT = 1_000_000_000, 200_000_000, 5_000_000_000_000
 POOL_CALL = f"Program {POOL} invoke [2]"
@@ -90,12 +94,12 @@ def load(path, maximum, digest):
     return data
 
 
-def inputs(orders, roots, custom):
+def inputs(orders, roots, custom, expected_digest=FIXTURE_SHA):
     """Allow only the five public, unsigned GHOST instructions for this test."""
     wire = load(orders, 64_000, None)
     root_bytes = load(roots, 1_024, None)
     if not custom:
-        check(sha256(wire + root_bytes).hexdigest() == FIXTURE_SHA, "Unexpected reference fixture hash")
+        check(sha256(wire + root_bytes).hexdigest() == expected_digest, "Unexpected reference fixture hash")
     rows, expected = json.loads(wire), json.loads(root_bytes)
     check(isinstance(rows, list) and len(rows) == 5, "Expected five instructions")
     check(isinstance(expected, list) and len(expected) == 5 and
@@ -309,6 +313,20 @@ class Trial:
         self.verify_tree(1, 3, roots[1])
         check(self.vm.get_balance(CUSTODY) == baseline + SOL_DEPOSIT, "Atomic SOL custody mismatch")
 
+    def rotation(self, orders, roots):
+        """Only on a fresh v1.1 ledger. The original deposit is valid but its old spend must fail."""
+        deposit, order = orders[:2]
+        self.unchanged_on_failure("Deposit before activation", BUDGET, deposit, reject=7059)
+        self.ring_is(False)
+        self.activate()
+        baseline = self.vm.get_balance(CUSTODY)
+        self.unchanged_on_failure("Old proof atomic rollback", deposit, order, reject=7008, v1=True)
+        self.send("Original SOL deposit", BUDGET, deposit, evidence=(POOL_CALL,))
+        # Check the matching old root without the extra deadline test in Run.verify_tree.
+        Trial.verify_tree(self, 1, 1, roots[0])
+        self.unchanged_on_failure("Old proof rejected after rotation", BUDGET, order, reject=7008)
+        check(self.vm.get_balance(CUSTODY) == baseline + SOL_DEPOSIT, "Rotation custody mismatch")
+
     def stages(self):
         vm = self.vm
         payload = bytes(range(256)) * 4
@@ -365,10 +383,14 @@ def main():
     args = parser.parse_args()
     if bool(args.orders) != bool(args.roots) or (args.custom_fixture and not args.orders):
         parser.error("--orders and --roots must be supplied together")
+    rotated = args.pool_profile == ROTATED
+    if rotated and args.custom_fixture:
+        parser.error("Use the pinned v1.1 fixture for the rotated profile")
     try:
         expected = POOL_PROFILES[args.pool_profile]
         programs = [(GHOST, load(args.ghost, 94840, GHOST_SHA)), (POOL, load(args.pool, *expected))]
-        fixture = inputs(args.orders, args.roots, args.custom_fixture) if args.orders else None
+        pin = ROTATED_FIXTURE_SHA if rotated else FIXTURE_SHA
+        fixture = inputs(args.orders, args.roots, args.custom_fixture, pin) if args.orders else None
         print("Offline LiteSVM rehearsal using synthetic signers")
         print(f"Pool profile {args.pool_profile}  SHA-256 {expected[1]}")
         trial = Trial(programs)
@@ -387,6 +409,17 @@ def main():
             other = Trial(programs)
             other.initialize()
             other.atomic(*fixture)
+        if rotated:
+            print("Fresh VM for pre-rotation negative controls")
+            saved = Path(__file__).resolve().parent / "fixtures"
+            previous = Trial(programs)
+            previous.initialize()
+            previous.rotation(*inputs(saved / "orders.json", saved / "roots.json", False))
+            print("Fresh VM for ECHO creation and funding")
+            from launch import launch
+            creation = Trial(programs)
+            creation.initialize()
+            launch(creation)
         print("PASS local only. No market opening, fill, proof-based refund or mainnet transaction.")
     except CheckFailed as exc:
         parser.exit(1, f"Stopped. {exc}\n")

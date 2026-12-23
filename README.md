@@ -4,7 +4,11 @@
 The service reads encrypted orders, computes fills and prepares proofs. The on-chain program checks
 whether each proposed movement of shielded notes follows the market rules.
 
-**20 December 2026 · Pre-release · Independent audit pending**
+**23 December 2026 · Pre-release · Independent audit pending**
+
+[Shielded pool v1.1](docs/SPP_V11.md) rotated all four Ghost proving keys.
+The [updated launchpad](launchpad/docs/sdk-upgrade.md) uses the 22 December Helius source.
+Four proofs passed locally. The v2 service listed one current key. Three settlement and refund routes are missing.
 
 The program is deployed and its ring is registered. [Governance activation](docs/GOVERNANCE.md) is pending. The website
 keeps funded launches and private orders closed. You can try the **ECHO** market in your browser
@@ -19,22 +23,22 @@ without a wallet. The 36 fills and queued limit order below are simulated.
 | [Solana program](deployments/mainnet/README.md) | Rebuilt and matched all 94,840 deployed bytes. [Build run](https://github.com/sicutdeusvult/ghost-amm/actions/runs/50300834999) |
 | [Rust service](docs/HOST_TESTS.md) | All seven HTTP routes exercised locally. Registration survived restart and a torn record was repaired on a scripted empty ledger. |
 | [Trading and refunds](docs/LOCAL_SETTLEMENT.md) | Native market transitions tested at 2%, 3% and 4%. Expired buy and sell tests recover the original asset. |
-| [Shielded pool](docs/SPR_RESTORE.md) | Eight synthetic pool proofs verified across four SPR circuits, with 16 negative checks. |
-| [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
-| [Agave 4.3.2](docs/AGAVE_REHEARSAL.md) | [58 finalized transactions](docs/evidence/agave-50332272511.json) across three isolated ledgers using both deployed binaries. These public ledgers covered creation and funding. |
-| [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | The [20 December operator replay](docs/evidence/2026-12-20-v70-replay.json) passed all nine original input checks. Worker `0944461` finalized 25 synthetic transactions with three expected rejections, six settlement proofs and a 0.1 test SOL refund. All 23 results matched the earlier run. Independent replay is pending. |
+| [Shielded pool v1.1](docs/SPP_V11.md) | [All four synthetic proofs](docs/evidence/2026-12-23-spp-v11-local.json) verified against the rotated keys. All four altered statements were rejected. |
+| [Joint proof test](docs/PROOF_CHECKS.md#run-both-proof-systems-together) | Previous pool. Eight pool proofs and six GHOST proofs verified together. All 22 tamper checks passed. GHOST used deliberately insecure test keys. |
+| [Agave 4.3.2](docs/AGAVE_REHEARSAL.md) | Previous pool. [58 finalized transactions](docs/evidence/agave-50332272511.json) across three isolated ledgers using both deployed binaries. These public ledgers covered creation and funding. |
+| [V70 worker rehearsal](docs/WORKER_REHEARSAL.md) | Previous pool. The [20 December operator replay](docs/evidence/2026-12-20-v70-replay.json) passed all nine original input checks. Worker `0944461` finalized 25 synthetic transactions with three expected rejections, six settlement proofs and a 0.1 test SOL refund. All 23 results matched the earlier run. Independent replay is pending. |
 | [Lost confirmation](docs/INTERRUPTION.md) | The worker recovered the original sell after confirmation was interrupted. The operator reported two restarts and zero new submissions during recovery. |
 | [Isolated worker candidate](ops/settlement/CANDIDATE.md) | Authenticated local controls, durable pending sends, byte-for-byte finality checks and a restart hold. [Public validator results](docs/evidence/worker-0944461.json) cover deposits. Pilot limits are offline only. |
 | [gnark serialization](docs/GNARK.md#cross-version-serialization-results-19-december-2026) | All 21 component round trips matched. [Seven fresh local proofs](docs/GNARK.md#fresh-proofs-under-both-pinned-readers) passed, including six additional cross-version checks on the shared shapes. Three reader warnings remain. |
 | [Render preflight](deployments/settlement/README.md) | [Two separate deployments](docs/evidence/2026-12-20-settlement-host.json) reopened the same checkpoint and each recovered a separate seven-file encrypted test ledger. The managed disk still fails the dedicated volume check. |
 | [Storage qualification kit](ops/settlement/STORAGE_KIT.md) | Prepare blank disks, compare a synthetic record across boots and recover seven files from encrypted backup with the source detached. The recovered worker stays quarantined. Production storage remains unqualified. |
-| [Proof response verification](docs/HOSTED_PROOFS.md) | The offline checker verifies four synthetic responses against the pinned pool keys and public inputs. Local proofs cover the response format. Provider identity and delivery require separate evidence. |
-| [Hosted routes](docs/HOSTED_ROUTES.md) | **Helius v1 delivered all four synthetic proofs to both the [Rust client](docs/evidence/2026-12-20-rust-v1.json) and the [site SDK](docs/evidence/2026-12-20-helius.json).** Both checks rejected changed statements. V2 declined all four keys. |
+| [Proof response verification](docs/HOSTED_PROOFS.md) | Previous pool. The offline checker verifies four synthetic responses against the pinned pool keys and public inputs. Local proofs cover the response format. Provider identity and delivery require separate evidence. |
+| [Hosted routes](docs/SPP_V11.md#live-comparison) | [Two attested catalogs](docs/evidence/2026-12-23-spp-v11.json) matched 0/4 current keys on v1 and 1/4 on v2. The [four earlier v1 proofs](docs/HOSTED_ROUTES.md) used the previous keys. |
 | [Staging storage](ops/settlement/STORAGE_MONITOR.md) | Offline disk monitor with a single writer lock, watchdog, child exit drill and restore checks. The [V70 result checker](ops/settlement/V70_RESULT.md) requires all 25 transactions from the original operator environment. |
 | [Settlement review](docs/SETTLEMENT_REVIEW.md) | [Storage and restart checks](ops/settlement/README.md) cover rehearsal conditions. [Provider review](docs/PROVIDER_REVIEW.md) and governance activation remain open. |
 | [Launchpad checks](docs/VERIFY.md#launchpad-client-and-server-checks) | The client checks the requested market, quoted amounts, approved price limit and expiry before signing. The relay limits simultaneous proof jobs, input sizes, logical RPC work and local artwork storage. Independent review remains open. |
-| [Orders in LiteSVM](docs/SVM_REHEARSAL.md) | 27 transactions accepted and 14 expected rejections. Both order notes and a SOL withdrawal executed against the deployed program bytes in memory. |
-| [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
+| [Orders in LiteSVM](docs/SPP_V11.md#reproduce-the-checks) | On v1.1, 44 transactions succeeded and 21 expected rejections occurred. The previous profile passed its separate [41-transaction rehearsal](docs/SVM_REHEARSAL.md). |
+| [From wallet to engine](docs/SVM_REHEARSAL.md#check-the-same-orders-in-rust) | Previous pool. Rust verified all three client proofs and recovered both orders. Separate local scenarios proved fills against assumed reserves and full refunds after expiry. |
 | [Private launch](docs/AUDIT_SCOPE.md) | Blocked pending production proof and validator checks, service readiness, independent review and ring activation. |
 
 Independent project. No affiliation with or endorsement by Helius, Meteora or the Solana Foundation.

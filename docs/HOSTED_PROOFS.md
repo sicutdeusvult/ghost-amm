@@ -1,5 +1,9 @@
 # Verify four synthetic SPR proof responses
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 The [20 December hosted test](HOSTED_ROUTES.md) includes four replayable
 v1 responses and the encrypted v2 refusal results. The steps below describe
 the offline verifier used for those responses.

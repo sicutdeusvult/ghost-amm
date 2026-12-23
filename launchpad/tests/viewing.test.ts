@@ -10,10 +10,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Signature } from '@solana/kit';
 import bs58 from 'bs58';
 import { type IndexedShieldedTransaction, LocalShieldedKeys, SOL_MINT, ShieldedKeypair, SigningKey, syncWallet } from '@heliuslabs/spr';
-import { transactInstruction } from '@heliuslabs/spr/interface';
+import { AssetRegistry } from '@heliuslabs/spr/transaction';
+import { StateDiscriminator, transactInstruction } from '@heliuslabs/spr/interface';
 
 import { syntheticTransaction } from '../shared/src/ghost.js';
-import { historyRowsOf, newWalletState } from '../shared/src/privacy.js';
+import { historyRowsOf, newWalletState, privateReadIncomplete } from '../shared/src/privacy.js';
+import { privateSync } from '../web/src/private-sync.js';
 import { derivationSeedOf, viewerKeys } from '../shared/src/viewkeys.js';
 import { openPass, sealPass } from '../shared/src/viewpass.js';
 import { buildLeg, setup } from './helpers.js';
@@ -127,6 +129,62 @@ describe('a reader with a viewing pass', () => {
 
     // What the reader holds has no way to sign or to prove: the two things a transaction needs.
     for (const name of ['sign', 'prove', 'proveMerge', 'proveIndexed', 'toSolanaSigner', 'secretBytes']) expect(name in reader, name).toBe(false);
+  });
+
+  it('keeps verified notes, refuses a partial checkpoint and recovers omitted history on a full rescan', async () => {
+    const owner = ShieldedKeypair.generate();
+    const payer = ShieldedKeypair.generate();
+    const from = payer.toSolanaSigner().address;
+    const pay = { from: payer, to: owner, feePayer: from, noteAmount: 100n, sendAmount: 20n };
+    const known = await land({ ...pay, asset: SOL }, from, 100n);
+    const mint = 'So11111111111111111111111111111111111111112' as Address;
+    const hidden = await land({ ...pay, asset: mint, registry: new AssetRegistry([[7n, mint]]) }, from, 101n);
+    // The payment stays on chain. Its registry record becomes readable later.
+    const data = Buffer.alloc(48);
+    data[0] = StateDiscriminator.splAssetRegistry;
+    data.set(bs58.decode(mint), 8);
+    data.writeBigUInt64LE(7n, 40);
+    let registered = false;
+    const client = {
+      ...indexerOf([known, hidden], 150n).client,
+      commitment: 'confirmed',
+      solanaRpc: {
+        getProgramAccounts: (owner: string) => ({
+          send: async () => registered ? [{ account: { owner, data: [data.toString('base64'), 'base64'] } }] : [],
+        }),
+      },
+    };
+    const shielded = owner.shieldedAddress();
+    const saves: bigint[] = [];
+    const session = privateSync({
+      client, wallet: newWalletState(shielded), shielded, keys: LocalShieldedKeys.fromKeypair(owner),
+    } as never, async (wallet) => { saves.push(wallet.balance(SOL).amount); });
+    await session.sync();
+    expect(privateReadIncomplete(session.ctx)).toBe(true);
+    expect(session.ctx.wallet.balance(SOL).amount).toBe(20n);
+    expect(historyRowsOf(session.ctx.wallet)).toHaveLength(1);
+    expect(saves).toEqual([]);
+
+    registered = true;
+    const original = session.ctx.wallet;
+    await session.sync();
+    expect(privateReadIncomplete(session.ctx)).toBe(true);
+    expect(session.ctx.wallet).toBe(original);
+    expect(saves).toEqual([]);
+    const tags = client.getShieldedTransactionsByTags;
+    client.getShieldedTransactionsByTags = async () => { throw new Error('index unavailable'); };
+    await expect(session.rescan()).rejects.toThrow();
+    expect(session.ctx.wallet).toBe(original);
+    expect(privateReadIncomplete(session.ctx)).toBe(true);
+    expect(saves).toEqual([]);
+    client.getShieldedTransactionsByTags = tags;
+    await session.rescan();
+    expect(session.ctx.wallet).not.toBe(original);
+    expect(privateReadIncomplete(session.ctx)).toBe(false);
+    expect(session.ctx.wallet.balance(SOL).amount).toBe(20n);
+    expect(session.ctx.wallet.balance(mint).amount).toBe(20n);
+    expect(historyRowsOf(session.ctx.wallet)).toHaveLength(2);
+    expect(saves).toEqual([20n]);
   });
 
   it('reads nothing with the pass of another wallet', async () => {

@@ -1,5 +1,9 @@
 # GHOST ring activation and governance
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **20 December 2026 · Registered, awaiting activation.** The
 [finalized snapshots](evidence/2026-12-20-readiness.json) at slots
 483,758,906 and 483,758,911 matched the deployed Ghost and pool images

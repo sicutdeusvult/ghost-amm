@@ -27,6 +27,7 @@
 <section class="section-tight" id="move"><div class="section-head"><div><span class="eyebrow">Your tokens</span><h2>Send or burn</h2></div><p>Send it to another wallet without showing which token or how much. Or burn it: gone for good, and the supply drops for all to see. <a class="tx-link" href="/docs/private-transfers">How sending works</a> · <a class="tx-link" href="/docs/burning">How burning works</a></p></div>
 <form class="form-panel" id="mv-form" novalidate>
 <div class="tabs"><button type="button" class="on" data-mv="send">Send privately</button><button type="button" data-mv="burn">Burn</button></div>
+<p class="notice" role="status" data-incomplete-read hidden>Private history may be incomplete. Only verified notes are shown. <a class="tx-link" href="/wallet">Check history in Wallet</a></p>
 <div class="balance-strip"><div class="is-private"><span>Private, in Rings</span><b id="mv-private">—</b><small>only you can read this</small></div><div><span>Public, in your token account</span><b id="mv-public">—</b><small>visible to everyone</small></div></div>
 <div class="grid-2 move-grid"><div>
 <label class="field" id="mv-source-field" hidden><span>Burn from</span><select id="mv-source"><option value="private">Private balance</option><option value="public">Public balance</option></select><div class="hint" id="mv-source-hint"></div></label>
@@ -43,13 +44,14 @@
 <div id="mv-output" aria-live="polite"></div>
 </form></section>
 
-<section class="section-tight"><div class="section-head"><div><span class="eyebrow">Only you can read this</span><h2>Your private activity</h2></div><p>Decrypted in this browser with your viewing key. Nobody else, including this site's server, can produce this list.</p></div><div class="receipt-list" id="activity"><div class="empty-state">UNLOCK A WALLET TO SEE YOUR ACTIVITY</div></div></section>
+<section class="section-tight"><div class="section-head"><div><span class="eyebrow">Only you can read this</span><h2>Your private activity</h2></div><p>Decrypted in this browser with your viewing key. Nobody else, including this site's server, can produce this list.</p></div><p class="notice" role="status" data-incomplete-read hidden>Private history may be incomplete. Only verified notes are shown. <a class="tx-link" href="/wallet">Check history in Wallet</a></p><div class="receipt-list" id="activity"><div class="empty-state">UNLOCK A WALLET TO SEE YOUR ACTIVITY</div></div></section>
 
 <section class="section-tight"><div class="section-head"><div><span class="eyebrow">On chain</span><h2>Token facts</h2></div><p>Everything in this table is public and can be checked on an explorer.</p></div><dl class="kv" id="facts"></dl></section>
 </div>
 
 <aside class="trade-panel"><form id="trade-form" class="form-panel" novalidate>
 <div class="tabs"><button type="button" class="on" data-side="buy">Buy</button><button type="button" data-side="sell">Sell</button></div>
+<p class="notice" role="status" data-incomplete-read hidden>Private history may be incomplete. Only verified notes are shown. <a class="tx-link" href="/wallet">Check history in Wallet</a></p>
 <div class="balance-strip" id="balances"><div class="is-private"><span>Private balance</span><b id="b-private-quote">—</b><small id="b-private-token">—</small></div><div id="b-public-quote-cell" hidden><span id="b-public-quote-label">Public</span><b id="b-public-quote">—</b><small>in your token account</small></div><div><span>Public SOL</span><b id="b-public-sol">—</b><small>fees + temporary rent</small></div></div>
 <div class="counter-field" id="counter-field" hidden><span class="field-label" id="counter-label">Pay with</span><div class="counter-options" id="counter-options"></div></div>
 <span class="field-label">Route</span>

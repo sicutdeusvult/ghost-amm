@@ -1,12 +1,28 @@
 """Offline checks for pool snapshot identity and separation from historical test files."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_pool_release as release
+
+
+class PoolPins(unittest.TestCase):
+    def test_staged_pins_match_the_public_v11_manifest(self):
+        review = json.loads((release.ROOT / "tools/spp-v11.json").read_text())
+        self.assertEqual(review["previous_pool"], dict(slot=release.DEPLOYED,
+                                                      bytes=release.SIZE, sha256=release.SHA))
+        self.assertEqual(review["pool"], dict(slot=release.V11_DEPLOYED,
+                                             bytes=release.V11_SIZE, sha256=release.V11_SHA))
+        self.assertEqual(review["previous_keys"], release.KEYS)
+        self.assertEqual(review["keys"], release.V11_KEYS)
+        self.assertEqual(release.KEYS.keys(), release.V11_KEYS.keys())
+        self.assertTrue(set(release.KEYS.values()).isdisjoint(release.V11_KEYS.values()))
 
 
 class PoolComparison(unittest.TestCase):
@@ -65,6 +81,8 @@ class PoolComparison(unittest.TestCase):
         self.assertFalse(release.compare(release.HISTORICAL)["matchesTarget"])
 
     def test_setup_markers_must_be_unambiguous_and_complete(self):
+        with self.assertRaises(ValueError):
+            release.check_key_records(self.elf, release.V11)
         for variant in (self.elf + self.elf, self.elf[:-1],
                         self.elf.replace(b"false", b"true", 1),
                         self.elf.replace(b"proving_key_sha256", b"unknown", 1)):
@@ -73,6 +91,7 @@ class PoolComparison(unittest.TestCase):
 
     def test_refuses_untrusted_snapshot(self):
         for field, value in [("genesis", "other"), ("slot", 123), ("slot", True),
+                             ("slot", release.V11_DEPLOYED),
                              ("program_owner", "unknown"), ("data_executable", True),
                              ("program", b"\x01" + self.program[1:]),
                              ("program", self.program[:-1] + b"\0"),

@@ -5,7 +5,7 @@ import { GAS_RESERVE_LAMPORTS, INITIAL_SUPPLY_UNITS, TOKEN_DECIMALS, WSOL_MINT }
 import { type DeskDecline, declineCovers, floorAfterTolerance, isDeskDecline } from '../../../shared/src/desk-rules.js';
 import type { GhostQuote } from '../../../shared/src/ghost.js';
 import { type TradeQuote, creatorFeeSharePctOf, curveStats } from '../../../shared/src/meteora.js';
-import { SOL_MINT, privateBalance, privateHistory } from '../../../shared/src/privacy.js';
+import { SOL_MINT, privateBalance, privateHistory, privateReadIncomplete } from '../../../shared/src/privacy.js';
 import type { MarketEnv, Rewards } from '../../../shared/src/routes.js';
 import { feeSplit } from '../../../shared/src/tiers.js';
 import { minusBps, parseUnits, percentOf } from '../../../shared/src/units.js';
@@ -444,6 +444,8 @@ function renderFacts(): void {
 /* ---------------- Balances, activity, rewards ---------------- */
 
 async function refreshBalances(): Promise<void> {
+  const incomplete = session && synced && privateReadIncomplete(session.ctx);
+  for (const notice of document.querySelectorAll<HTMLElement>('[data-incomplete-read]')) notice.hidden = !incomplete;
   const unit = pair();
   const native = isSol(unit);
   byId('balances').classList.toggle('has-pair', !native);
@@ -462,8 +464,8 @@ async function refreshBalances(): Promise<void> {
   }
   privateQuote = privateBalance(session.ctx, quoteAsset());
   privateToken = privateBalance(session.ctx, mintAddress());
-  setText('b-private-quote', synced ? withUnit(privateQuote, unit, 4) : syncProblem ? 'Not read' : 'Syncing…');
-  setText('b-private-token', synced ? `${tokens(privateToken, 2)} $${symbol()}` : syncProblem ? 'See your activity below' : 'Reading encrypted notes');
+  setText('b-private-quote', incomplete && !privateQuote ? '—' : synced ? withUnit(privateQuote, unit, 4) : syncProblem ? 'Not read' : 'Syncing…');
+  setText('b-private-token', incomplete && !privateToken ? '—' : synced ? `${tokens(privateToken, 2)} $${symbol()}` : syncProblem ? 'See your activity below' : 'Reading encrypted notes');
   let lamports: bigint | null = null;
   try {
     lamports = await publicLamports(session.address);
@@ -526,6 +528,10 @@ function renderActivity(): void {
     .filter((entry) => entry.asset === mint)
     .slice(-12)
     .reverse();
+  if (rows.length === 0 && privateReadIncomplete(session.ctx)) {
+    list.innerHTML = '<div class="empty-state">NO VERIFIED ACTIVITY IN THIS PARTIAL READ</div>';
+    return;
+  }
   if (rows.length === 0) {
     list.innerHTML = `<div class="empty-state">NO PRIVATE ACTIVITY IN $${escapeHtml(symbol())} YET</div>`;
     return;

@@ -1,5 +1,9 @@
 # GHOST on isolated Agave ledgers
 
+**23 December 2026.** [The pool upgrade](SPP_V11.md) replaced all four
+Ghost keys. The current v2 catalog matched one. The ring remains inactive.
+The earlier results below apply to the historical releases.
+
 **19 December 2026 · The V70 worker completed a synthetic market.**
 The [operator summary](evidence/worker-77e5878.json) records 25 finalized transactions
 on a separate local ledger. Three setup attempts failed as expected. The

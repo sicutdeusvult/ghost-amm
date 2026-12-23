@@ -2,7 +2,8 @@
 
 | Read | to learn |
 |---|---|
-| [PROGRESS.md](PROGRESS.md) | December 18 product screenshots, milestone evidence and remaining work |
+| [SPP_V11.md](SPP_V11.md) | Current program image, upstream changes, rotated proof keys and hosted routing |
+| [PROGRESS.md](PROGRESS.md) | December 23 product screenshots, milestone evidence and remaining work |
 | [LOCAL_SETTLEMENT.md](LOCAL_SETTLEMENT.md) | run the client, host, recovery and shielded pool checks |
 | [HOST_TESTS.md](HOST_TESTS.md) | build the test service and exercise native transitions and refunds |
 | [SPR_RESTORE.md](SPR_RESTORE.md) | restore and verify the four proving keys, prover and pool executable |

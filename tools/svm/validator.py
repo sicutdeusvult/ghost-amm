@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the reference order instructions on three throwaway Agave ledgers.
+"""Replay reference orders on fresh Agave ledgers. SPP v1.1 adds a rotation control.
 
 No caller-provided RPC, wallet, genesis or instructions. The process must have
 only a loopback interface. The live program files are data inputs, checked
@@ -33,6 +33,7 @@ from rehearse import check
 
 HERE = Path(__file__).resolve().parent
 VALIDATOR = '2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5'
+# Seeded ECHO and the original V70 harness always use the pre-rotation pool.
 PROFILE = 'mainnet-482586541'
 # The original VM spends expire after ten minutes on a real validator.
 # This separate client run used a synthetic clock when constructing the proofs.
@@ -53,13 +54,13 @@ def check_isolation():
     check([n for _, n in socket.if_nameindex()] == ['lo'], 'Require an isolated loopback network')
 
 
-def load_fixture():
-    p = HERE / 'fixtures/agave'
-    vm.load(p / 'proofs.bin', 16_384, PROOF_SHA)
+def load_fixture(profile=PROFILE):
+    check(profile in (PROFILE, vm.ROTATED), 'Unknown Agave pool profile')
+    rotated = profile == vm.ROTATED
+    p = HERE / 'fixtures' / ('v11' if rotated else 'agave')
+    vm.load(p / 'proofs.bin', 16_384, vm.ROTATED_PROOF_SHA if rotated else PROOF_SHA)
     orders, roots = p / 'orders.json', p / 'roots.json'
-    check(sha256(vm.load(orders, 64_000, None) + vm.load(roots, 1_024, None)).hexdigest() == ORDER_SHA,
-          'Unrecognized validator order fixtures')
-    fixture = vm.inputs(orders, roots, True)
+    fixture = vm.inputs(orders, roots, False, vm.ROTATED_FIXTURE_SHA if rotated else ORDER_SHA)
     check(all(int.from_bytes(fixture[0][i].data[2:10], 'little') == DEADLINE for i in [1, 2, 4]),
           'Unexpected signed pool deadline')
     now = time.time()
@@ -336,7 +337,7 @@ def startup_diagnostics(work, status, *, launch_errno=None):
 
 def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, control_only=False,
              work_root=None):
-    check(mode in ('orders', 'atomic', 'creation', 'startup', 'worker', 'settle') and (opening is None or mode == 'creation'),
+    check(mode in ('orders', 'atomic', 'creation', 'rotation', 'startup', 'worker', 'settle') and (opening is None or mode == 'creation'),
           'Unexpected local scenario')
     if mode == 'settle':
         check_isolation()
@@ -387,6 +388,8 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
                     open_echo(run, opening, control_only=control_only)
             elif mode == 'atomic':
                 run.atomic(orders, roots)
+            elif mode == 'rotation':
+                run.rotation(orders, roots)
             else:
                 created = run.market()
                 run.sequence(orders, roots)
@@ -418,6 +421,7 @@ def scenario(binary, ghost, pool, images, fixture, mode, *, opening=None, contro
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pool-profile', choices=(PROFILE, vm.ROTATED), default=PROFILE)
     for key in ('validator', 'ghost', 'pool', 'report'):
         parser.add_argument('--' + key, type=Path, required=True)
     args = parser.parse_args()
@@ -425,21 +429,32 @@ def main():
     os.umask(0o077)
     binary, ghost, pool = (p.resolve(strict=True) for p in (args.validator, args.ghost, args.pool))
     vm.load(binary, 256_000_000, VALIDATOR)
-    images = [(vm.GHOST, vm.load(ghost, 94840, vm.GHOST_SHA)), (vm.POOL, vm.load(pool, *vm.POOL_PROFILES[PROFILE]))]
-    fixture = load_fixture()
+    profile = args.pool_profile
+    images = [(vm.GHOST, vm.load(ghost, 94840, vm.GHOST_SHA)), (vm.POOL, vm.load(pool, *vm.POOL_PROFILES[profile]))]
+    fixture = load_fixture(profile)
     runs = [scenario(binary, ghost, pool, images, fixture, mode) for mode in ('orders', 'atomic', 'creation')]
     check(len(set(run['genesis'] for run in runs)) == 3, 'Expected independent ledgers')
     rows = [r for run in runs for r in run['transactions']]
     accepted = sum(r['code'] is None for r in rows)
     check((accepted, len(rows) - accepted) == (39, 19), 'Incomplete scenario')
+    rotated = profile == vm.ROTATED
+    if rotated:
+        control = scenario(binary, ghost, pool, images, load_fixture(PROFILE), 'rotation')
+        check(control['finalized'] == 11 and [r['code'] for r in control['transactions']
+              if r['code'] is not None] == [7003, 7059, 7008, 7008], 'Incomplete rotation control')
+        check(control['genesis'] not in {r['genesis'] for r in runs}, 'Reused rotation ledger')
+        runs.append(control)
     report = dict(validator='4.3.2', validatorSha256=VALIDATOR, ghostSha256=vm.GHOST_SHA,
-                  poolSha256=vm.POOL_PROFILES[PROFILE][1], fixtureSha256=ORDER_SHA,
+                  poolSha256=vm.POOL_PROFILES[profile][1], fixtureSha256=vm.ROTATED_FIXTURE_SHA if rotated else ORDER_SHA,
                   creationSha256=CREATE_SHA, expiredFixtureSha256=vm.FIXTURE_SHA,
                   synthetic=True, opened=False, settled=False, releaseAuthorized=False, runs=runs)
+    if rotated:
+        report['rejectedFixtureSha256'] = ORDER_SHA
     with args.report.open('x') as out:
         json.dump(report, out, indent=2)
         out.write('\n')
-    print('PASS 58 finalized transactions, 39 accepted, 19 expected rejections. No opening or settlement.')
+    print('PASS', '69 finalized transactions, 46 accepted, 23 expected rejections.' if rotated else
+          '58 finalized transactions, 39 accepted, 19 expected rejections.', 'No opening or settlement.')
 
 
 if __name__ == '__main__':

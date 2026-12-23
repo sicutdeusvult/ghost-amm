@@ -30,15 +30,17 @@ sha256sum --quiet -c docs/review.sha256
 ```
 
 The verifier checks the V68A engine sources and all 90 historical V70 launchpad pins.
-It reads 81 files from the current launchpad. For the other nine it hashes the
+It reads 73 files from the current launchpad. For the other 17 it hashes the
 original source embedded in the unchanged [V70 script](../gates/launchpad/ghost-launchpad-v70-a-launchpads-shape.sh).
 The original instruction builder and opening flow are in `V70_FILE_03` and
 `V70_FILE_23`. Their instruction, service and flow tests are in `V70_FILE_18`,
 `V70_FILE_20` and `V70_FILE_28`. The original order page and the launch,
 earlier-version and curve fixtures are in `V70_FILE_10`, `V70_FILE_29`,
-`V70_FILE_38` and `V70_FILE_39`. Reading them does not execute the script.
+`V70_FILE_38` and `V70_FILE_39`. The SDK upgrade preserves the engine notes, tests and guide in
+`V70_FILE_11`, `V70_FILE_30`–`32` and `V70_FILE_34`, and the earlier web pages
+in `V70_ANEW_00`, `V70_ANEW_04` and `V70_ANEW_05`. Reading them does not execute the script.
 
-The verifier checks each of the nine replacement files in `launchpad/` against
+The verifier checks each of the 17 replacement files in `launchpad/` against
 its own entry in [the review manifest](review.sha256). The second command
 checks the entire manifest. Use an independently verified checkout and
 manifest digest. The historical validator result covers the original client

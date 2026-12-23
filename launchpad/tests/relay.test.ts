@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { backfillAssetRegistry } from '@heliuslabs/spr/wallet';
 
-import { SPP_PROGRAM_ID } from '../shared/src/constants.js';
+import { SPP_PROGRAM_ID, TEE_POLICY_HOST } from '../shared/src/constants.js';
 import { readEnv } from '../server/src/env.js';
 import { RateLimiter } from '../server/src/http.js';
 import { RINGS_REGISTRY_SCAN, checkCall, countScans, proxyRouter } from '../server/src/proxy.js';
@@ -182,6 +183,92 @@ describe('the relay, end to end', () => {
     const response = await fetch(`${base}/api/helius`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: response.status, body: (await response.json()) as { error?: { code: string; message: string }; result?: unknown } };
   };
+
+  it('preserves the v2 attestation nonce and wire headers', async () => {
+    const browser = globalThis.fetch;
+    const provider = vi.spyOn(globalThis, 'fetch');
+    try {
+      const path = '/attestation?nonce=' + '12'.repeat(32);
+      const envelope = { platform: 'aws-nitro', evidence: { document: 'beef' }, hpke_public_key: 'ac'.repeat(1216) };
+      provider.mockResolvedValueOnce(Response.json(envelope));
+      const response = await browser(base + '/api/helius/v1/spr' + path, { headers: { 'spr-tee': 'v2' } });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(envelope);
+      const [url, options] = provider.mock.lastCall!;
+      expect(String(url)).toContain('/v1/spr' + path);
+      expect(new Headers(options?.headers).get('spr-tee')).toBe('v2');
+      expect(options?.body).toBeUndefined();
+    } finally {
+      provider.mockRestore();
+    }
+  });
+
+  it.each(['transfer_ring_1_2', 'transfer_ring_2_4', 'transfer_ring_3_4', 'transfer_eddsa_ring_1_2'])(
+    'preserves v2 ciphertext for %s through local admission without exposing its permit', async key => {
+      const browser = globalThis.fetch;
+      const provider = vi.spyOn(globalThis, 'fetch');
+      try {
+        const route = '/prove/' + key;
+        const body = new Uint8Array(64).fill(0xff);
+        body[1] = 0;
+        const digest = createHash('sha256').update(body).digest('hex');
+        const permit = await browser(base + '/api/proof-ticket', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ route, digest }),
+        });
+        expect(permit.status).toBe(200);
+        const { ticket } = await permit.json() as { ticket: string };
+        const headers = { 'spr-tee': 'v2', 'content-type': 'application/octet-stream' };
+        provider.mockResolvedValueOnce(new Response(body, { headers }));
+        const response = await browser(base + '/api/helius/v1/spr' + route, {
+          method: 'POST', body,
+          headers: { ...headers, 'spr-tee-enc': 'ac'.repeat(1120), 'x-sync': 'true', 'x-proof-ticket': ticket },
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get('spr-tee')).toBe('v2');
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
+        expect(provider).toHaveBeenCalledOnce();
+        const [url, options] = provider.mock.lastCall!;
+        expect(String(url)).toContain('/v1/spr' + route);
+        const sent = new Headers(options?.headers);
+        expect(sent.get('spr-tee')).toBe('v2');
+        expect(sent.get('spr-tee-enc')).toBe('ac'.repeat(1120));
+        expect(sent.has('x-proof-ticket')).toBe(false);
+        expect(Buffer.from(options?.body as Buffer)).toEqual(Buffer.from(body));
+      } finally {
+        provider.mockRestore();
+      }
+    },
+  );
+
+  it('relays only the two signed mainnet policies and leaves policy selection to the SDK', async () => {
+    const browser = globalThis.fetch;
+    const endpoint = `${base}/api/tee-policy/tee-policy`;
+    const provider = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('unexpected', { status: 500 }));
+    try {
+      for (const file of ['devnet.json', 'v2/devnet.json', 'v3/mainnet.json', 'v2%2Fmainnet.json', 'V2/mainnet.json', 'v2/mainnet.json/']) {
+        expect((await browser(`${endpoint}/${file}`)).status, file).toBe(404);
+      }
+      expect(provider).not.toHaveBeenCalled();
+      for (const file of ['mainnet.json', 'v2/mainnet.json']) {
+        const part = { payload: '0102', signatures: [{ public_key: 'ab'.repeat(32), signature: 'cd'.repeat(64) }] };
+        const signed = JSON.stringify({ release: part, freshness: part });
+        provider.mockResolvedValueOnce(new Response(signed, { headers: { 'content-type': 'application/json' } }));
+        const answer = await browser(`${endpoint}/${file}?ignored=1`, { headers: { cookie: 'private=1' } });
+        expect(answer.status).toBe(200);
+        expect(await answer.text()).toBe(signed);
+        expect(answer.headers.get('cache-control')).toBe('no-store');
+        expect(provider).toHaveBeenLastCalledWith(`https://${TEE_POLICY_HOST}/tee-policy/${file}`, expect.objectContaining({ redirect: 'error' }));
+        expect(new Headers(provider.mock.lastCall?.[1]?.headers).has('cookie')).toBe(false);
+      }
+      for (const status of [403, 404, 503]) {
+        provider.mockResolvedValueOnce(new Response(null, { status }));
+        expect((await browser(`${endpoint}/v2/mainnet.json`)).status).toBe(status);
+      }
+      expect(provider).toHaveBeenCalledTimes(5);
+    } finally {
+      provider.mockRestore();
+    }
+  });
 
   it("forwards the wallet's registry scan to the RPC provider, unchanged", async () => {
     forwarded.length = 0;

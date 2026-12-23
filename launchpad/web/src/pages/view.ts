@@ -11,10 +11,10 @@
 
 import '../extras.css';
 
-import { type LocalShieldedKeys, type Wallet, syncWallet } from '@heliuslabs/spr';
+import { type LocalShieldedKeys, type Wallet } from '@heliuslabs/spr';
 
 import { TOKEN_DECIMALS } from '../../../shared/src/constants.js';
-import { SOL_MINT, historyRowsOf, newWalletState } from '../../../shared/src/privacy.js';
+import { PRIVATE_READ_WARNING, SOL_MINT, historyRowsOf, newWalletState, privateReadIncomplete, syncRings } from '../../../shared/src/privacy.js';
 import { STATEMENT_KINDS } from '../../../shared/src/statement.js';
 import { formatUnits, groupDigits } from '../../../shared/src/units.js';
 import { viewerKeys } from '../../../shared/src/viewkeys.js';
@@ -37,7 +37,7 @@ interface OpenView {
   readonly created: number;
   readonly keys: LocalShieldedKeys;
   /** This page's own copy of the wallet's notes, rebuilt from chain each time the pass is opened. */
-  readonly wallet: Wallet;
+  wallet: Wallet;
 }
 
 let view: OpenView | null = null;
@@ -51,8 +51,10 @@ function statusBox(id: string, kind: 'working' | 'ok' | 'error', title: string, 
 
 const statement = mountStatement(byId('view-statement'), {
   address: () => view?.address ?? null,
-  rows: () => (view && synced ? historyRowsOf(view.wallet) : null),
-  notReady: () => 'The wallet has not been read yet. Use Read again at the top of the page.',
+  rows: () => (view && synced && !privateReadIncomplete(view) ? historyRowsOf(view.wallet) : null),
+  notReady: () => view && privateReadIncomplete(view)
+    ? 'Rescan private history before exporting a statement. Some entries may be missing.'
+    : 'Read the wallet first. Use Rescan private history at the top of the page.',
 });
 
 function show(opened: boolean): void {
@@ -71,13 +73,14 @@ function render(facts: Map<string, TokenFact>): void {
   if (!current) return;
   const balances = current.wallet.balances().filter((balance) => balance.amount > 0n);
   const solBalance = balances.find((balance) => (balance.mint as string) === SOL)?.amount ?? 0n;
-  setText('view-sol', `${sol(solBalance, 4)} SOL`);
+  const incomplete = privateReadIncomplete(current);
+  setText('view-sol', incomplete && solBalance === 0n ? '—' : `${sol(solBalance, 4)} SOL`);
   setText('view-sub', `Private SOL · ${balances.reduce((sum, balance) => sum + balance.utxos.length, 0)} notes in all`);
 
   const holdings = byId('view-holdings');
   holdings.innerHTML =
     balances.length === 0
-      ? '<div class="empty-state">NOTHING HELD PRIVATELY</div>'
+      ? '<div class="empty-state">NO VERIFIED PRIVATE HOLDINGS</div>'
       : balances
           .map((balance) => {
             const mint = balance.mint as string;
@@ -90,7 +93,7 @@ function render(facts: Map<string, TokenFact>): void {
   const rows = historyRowsOf(current.wallet).slice(-40).reverse();
   byId('view-history').innerHTML =
     rows.length === 0
-      ? '<tr><td colspan="6">No private activity yet.</td></tr>'
+      ? '<tr><td colspan="6">No private entries in this read.</td></tr>'
       : rows
           .map((row) => {
             const fact = facts.get(row.asset) ?? { symbol: short(row.asset), decimals: TOKEN_DECIMALS, listed: false };
@@ -106,21 +109,28 @@ async function read(): Promise<void> {
   const current = view;
   if (!current || reading) return;
   reading = true;
+  synced = false;
+  statement.reset();
   byId<HTMLButtonElement>('view-refresh').disabled = true;
   statusBox('view-status', 'working', 'READING', 'Reading the wallet’s encrypted notes from chain and decrypting them here…');
   try {
     const client = await ringsClient();
-    await syncWallet({ client, wallet: current.wallet, keys: current.keys });
+    // A viewing pass never persists notes. Start from the first slot every
+    // time so a checkpoint cannot skip an unresolved output on a retry.
+    const wallet = newWalletState(current.keys.address());
+    await syncRings({ client, wallet, keys: current.keys });
     if (view !== current) return;
-    const mints = [...new Set([...current.wallet.balances().map((balance) => balance.mint as string), ...historyRowsOf(current.wallet).map((row) => row.asset)])];
+    const mints = [...new Set([...wallet.balances().map((balance) => balance.mint as string), ...historyRowsOf(wallet).map((row) => row.asset)])];
     const facts = await tokenFacts(mints);
     if (view !== current) return;
+    current.wallet = wallet;
     synced = true;
     render(facts);
-    byId('view-status').innerHTML = '';
+    if (privateReadIncomplete(current)) statusBox('view-status', 'error', 'PRIVATE HISTORY MAY BE INCOMPLETE', PRIVATE_READ_WARNING);
+    else byId('view-status').innerHTML = '';
   } catch (error) {
     if (view !== current) return;
-    statusBox('view-status', 'error', 'NOT READ', `${escapeHtml(friendlyError(error))}<br><br>Nothing is wrong with the wallet: only this page failed to read it. Use Read again.`);
+    statusBox('view-status', 'error', 'NOT READ', `${escapeHtml(friendlyError(error))}<br><br>The scan failed. Any earlier results may be stale. Use Rescan private history to retry.`);
   } finally {
     reading = false;
     byId<HTMLButtonElement>('view-refresh').disabled = false;

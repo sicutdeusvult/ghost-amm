@@ -97,6 +97,9 @@ def approval():
 
 
 def active(report, policy):
+    # This worker was built for the previous pool and key set. A healthy v1.1
+    # observation must not open it, even after governance activates the ring.
+    require(report.get('profile') == observer.pool.SNAPSHOT, 'unsupported_worker_profile')
     require(report['healthy'] is True and report['state'] == 'active'
             and report['activated'] is True and report['paused'] is False
             and report['authority_rail'] is False and report['error'] is None
