@@ -1,0 +1,40 @@
+name: Private Render rehearsal
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/render-lab.yml
+      - deployments/settlement/render_lab/**
+      - deployments/settlement/*.py
+      - deployments/settlement/requirements.txt
+      - tools/local-spp/**
+      - tools/replay_spp_v11.py
+      - tools/trim_gnark_asm.py
+      - ops/settlement/restore_drill.py
+      - ops/settlement/guard.py
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Verify the release manifest and build the pinned public prover
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          bash deployments/settlement/render_lab/build.sh prover
+      - name: Exercise all four roles with fresh proofs over encrypted loopback
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/venv/bin/activate"
+          base=deployments/settlement
+          lab="$base/render_lab"
+          for test in "$base/test_preflight.py" "$base/test_managed_restore.py" "$lab"/test_*.py; do
+            python3 -IB "$test"
+          done
+          python3 -IB "$lab/test_channel.py" --bundle "$PWD/.lab-bundle"

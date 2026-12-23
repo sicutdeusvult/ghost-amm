@@ -1,0 +1,106 @@
+# Four isolated synthetic services. No mainnet credentials or public endpoints.
+services:
+  - type: pserv
+    name: ghost-lab-prover
+    runtime: python
+    repo: https://github.com/sicutdeusvult/ghost-amm
+    branch: main
+    region: frankfurt
+    plan: 1c-2g
+    autoDeployTrigger: "off"
+    numInstances: 1
+    buildCommand: bash deployments/settlement/render_lab/build.sh prover
+    startCommand: python3 -IBu deployments/settlement/render_lab/service.py prover
+    envVars:
+      - key: LAB_PROVER_KEY
+        generateValue: true
+      - key: PORT
+        value: "10000"
+  - type: pserv
+    name: ghost-lab-signer
+    runtime: python
+    repo: https://github.com/sicutdeusvult/ghost-amm
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    numInstances: 1
+    buildCommand: bash deployments/settlement/render_lab/build.sh client
+    startCommand: python3 -IBu deployments/settlement/render_lab/service.py signer
+    disk:
+      name: ghost-lab-signer-disk
+      mountPath: /var/data/ghost-lab
+      sizeGB: 1
+    envVars:
+      - key: LAB_SIGNER_KEY
+        generateValue: true
+      - key: PORT
+        value: "10000"
+  - type: pserv
+    name: ghost-lab-vault
+    runtime: python
+    repo: https://github.com/sicutdeusvult/ghost-amm
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    numInstances: 1
+    buildCommand: bash deployments/settlement/render_lab/build.sh client
+    startCommand: python3 -IBu deployments/settlement/render_lab/service.py vault
+    disk:
+      name: ghost-lab-vault-disk
+      mountPath: /var/data/ghost-lab
+      sizeGB: 1
+    envVars:
+      - key: LAB_VAULT_KEY
+        generateValue: true
+      - key: PORT
+        value: "10000"
+  - type: worker
+    name: ghost-lab-worker
+    runtime: python
+    repo: https://github.com/sicutdeusvult/ghost-amm
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    numInstances: 1
+    buildCommand: bash deployments/settlement/render_lab/build.sh client
+    startCommand: python3 -IBu deployments/settlement/render_lab/service.py worker
+    disk:
+      name: ghost-lab-worker-disk
+      mountPath: /var/data/ghost-lab
+      sizeGB: 1
+    envVars:
+      - key: LAB_BACKUP_KEY
+        generateValue: true
+      - key: LAB_PROVER_KEY
+        fromService:
+          type: pserv
+          name: ghost-lab-prover
+          envVarKey: LAB_PROVER_KEY
+      - key: LAB_PROVER_HOST
+        fromService:
+          type: pserv
+          name: ghost-lab-prover
+          property: host
+      - key: LAB_SIGNER_KEY
+        fromService:
+          type: pserv
+          name: ghost-lab-signer
+          envVarKey: LAB_SIGNER_KEY
+      - key: LAB_SIGNER_HOST
+        fromService:
+          type: pserv
+          name: ghost-lab-signer
+          property: host
+      - key: LAB_VAULT_KEY
+        fromService:
+          type: pserv
+          name: ghost-lab-vault
+          envVarKey: LAB_VAULT_KEY
+      - key: LAB_VAULT_HOST
+        fromService:
+          type: pserv
+          name: ghost-lab-vault
+          property: host
