@@ -21,7 +21,7 @@ WORKER = 'ghost-settlement.service'
 INIT = 'ghost-fee-signer-init.service'
 
 
-def units():
+def units(*, local=False):
     manifest = (ROOT / 'docs/review.sha256').read_text('ascii').splitlines()
     files = {}
     for folder, name in (('custody', SIGNER), ('runtime', WORKER)):
@@ -45,6 +45,16 @@ def units():
     require([v.split('=')[0] for v in lines if v.startswith('Exec')] == ['ExecStart']
             and '[Install]' not in lines, 'unit_layout')
     files[INIT] = ('\n'.join(lines) + '\n').encode('ascii')
+    if local:
+        for name in s.LOCAL_UNITS:
+            path = s.LOCAL / 'units' / name
+            data = path.read_bytes()
+            require(f'{hashlib.sha256(data).hexdigest()}  {path.relative_to(ROOT)}' in manifest,
+                    'local_unit_digest')
+            files[name] = data
+        links = b'ghost-local-spp.service ghost-spp-proxy.socket'
+        require(files[WORKER].count(b'[Unit]\n') == 1, 'unit_layout')
+        files[WORKER] = files[WORKER].replace(b'[Unit]\n', b'[Unit]\nBindsTo=' + links + b'\nAfter=' + links + b'\n')
     return files
 
 
@@ -68,7 +78,11 @@ def prepare():
     # Only measure files here. The full SDK inventory runs as the worker.
     paths = s.artifacts._paths(s.RELEASE)
     require(s.artifacts._measure(s.RELEASE, paths) == plan['pins'], 'release_files')
-    files = units()
+    local = plan['schema'] == 2
+    if local:
+        require(pwd.getpwnam('ghost-prover').pw_uid not in (0, signer, worker), 'accounts')
+        s.local_install(plan['proving'])
+    files = units(local=local)
     files['fee-signer.env'] = (
         f"GHOST_WORKER_UID={worker}\nGHOST_FEE_PAYER={plan['fee_payer']}\n"
         f"GHOST_SIGNER_MINT={plan['mint']}\nGHOST_SIGNER_CAP={plan['signer_cap']}\n"

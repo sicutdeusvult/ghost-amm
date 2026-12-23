@@ -24,7 +24,7 @@ def section(text, first, last, new):
     return replace(text, text[start:text.index(last, start)], new)
 
 
-def stage(dest):
+def stage(dest, *, local_inputs=None):
     if dest.exists() or dest.is_symlink() or dest.is_relative_to(ROOT):
         raise ValueError('choose a new path outside the source checkout')
     worker_control.stage_sources(ROOT, dest)
@@ -34,8 +34,11 @@ def stage(dest):
     core = src / 'core.rs'
     core.write_text(replace(core.read_text(), 'const RING:[u8;32]=[84;32];',
                             f'const RING:[u8;32]=[{ring}];'))
-    for package in ('custody', 'prover'):
-        runpy.run_path(str(OPS / package / 'stage.py'))['stage'](src)
+    runpy.run_path(str(OPS / 'custody/stage.py'))['stage'](src)
+    if local_inputs is None:
+        runpy.run_path(str(OPS / 'prover/stage.py'))['stage'](src)
+    else:
+        runpy.run_path(str(OPS / 'local_spp/stage.py'))['stage'](src, *local_inputs, seeded=False)
     manifest = src.parent / 'Cargo.toml'
     manifest.write_text(replace(manifest.read_text(), '[package]', '[package]\nautotests = false'))
     for source in (HERE / 'runtime.rs', OPS / 'indexer/indexer.rs'):

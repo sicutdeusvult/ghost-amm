@@ -24,6 +24,8 @@ TEST_VK = {
 GHOST_SIZE = 94_792
 GHOST_SHA = 'f284dc89bce36df58e270999cdc2172396160f7eef2b0b63f52d9b1a034b4f04'
 RELEASE_SHA = 'a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee'
+ARCHIVED = 'mainnet-482586541'
+ROTATED = 'mainnet-484623741'
 
 
 def require(ok, message):
@@ -58,7 +60,8 @@ def once(source, old, new):
     return source.replace(old, new)
 
 
-def modules(runtime):
+def modules(runtime, *, profile=ARCHIVED):
+    require(profile in (ARCHIVED, ROTATED), 'Unknown seeded pool profile')
     svm = runtime / 'tools/svm'
     copies = {name: checked(svm / name, pin).decode('utf-8') for name, pin in MODULES.items()}
     # Remove standalone entry points. Only the isolated worker orchestrator
@@ -80,6 +83,10 @@ def modules(runtime):
           and instruction(doc['deposit']).accounts[2] == ro(ring), 'Foreign test PDAs')
     at = trial.vm.get_account""")
     validator = validator.split('\ndef main():', 1)[0]
+    if profile == ROTATED:
+        # Pin the local ledger's pool loader and its second image check to
+        # the same deployment. Never choose a profile from untrusted bytes.
+        validator = once(validator, f"PROFILE = '{ARCHIVED}'", 'PROFILE = vm.ROTATED')
     validator = once(validator, "        self.genesis = self.rpc('getGenesisHash')",
                      """        self.genesis = self.rpc('getGenesisHash')
         check(self.genesis != '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', 'Mainnet forbidden')""")
@@ -98,7 +105,7 @@ def modules(runtime):
     return {'rehearse.py': vm, 'launch.py': launch, 'validator.py': validator}
 
 
-def stage(runtime: Path, pins: dict):
+def stage(runtime: Path, pins: dict, *, profile=ARCHIVED):
     """Run after installing the test SBF and generating the Rust creation fixture."""
     require(runtime.is_absolute() and runtime == runtime.resolve(strict=True)
             and not runtime.is_relative_to(ROOT), 'Use a fresh private directory outside the checkout')
@@ -106,7 +113,7 @@ def stage(runtime: Path, pins: dict):
     checked(runtime / 'deployments/mainnet/constants.json', CONSTANTS)
     checked(runtime / 'tools/svm/fixtures/creation.json', CREATION)
     size, digest = test_image(runtime)
-    output = modules(runtime)
+    output = modules(runtime, profile=profile)
     for name, code in output.items():
         compile(code, name, 'exec')
     for name, code in output.items():

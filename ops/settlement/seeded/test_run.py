@@ -1,4 +1,5 @@
 """Public guards on the disposable run and its redacted receipt comparison."""
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -6,11 +7,14 @@ import runpy
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 api = runpy.run_path(str(HERE / 'run.py'))
-check = runpy.run_path(str(HERE / 'inside.py'))['evidence']
+inside = runpy.run_path(str(HERE / 'inside.py'))
+check = inside['evidence']
+profiles = api['echo']
 import v70_result as reference
 import worker_control
 
@@ -48,6 +52,52 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(len(result['receipts']), 25)
         for row in result['receipts']:
             self.assertEqual(set(row), {'label', 'code', 'units', 'lamports'})
+
+    def test_explicit_profile_and_distinct_worker_builds(self):
+        opts = api['options']
+        for step in ('compile', 'run'):
+            self.assertEqual(opts([step]).pool_profile, profiles.ARCHIVED)
+            self.assertEqual(opts([step, '--pool-profile', profiles.ROTATED]).pool_profile,
+                             profiles.ROTATED)
+        tmp = Path('/build')
+        root = api['worker_root']
+        self.assertNotEqual(root(tmp, profiles.ROTATED), root(tmp, profiles.ARCHIVED))
+        with self.assertRaises(SystemExit):
+            root(tmp, 'latest')
+
+    def test_current_prover_requires_verified_startup_without_legacy_fallback(self):
+        serve = Mock()
+        serve.active.return_value = nullcontext()
+        with patch.dict(sys.modules, serve=serve), patch.object(runpy, 'run_path') as legacy:
+            with inside['prover'](profiles.ROTATED) as warning:
+                self.assertIs(warning, False)
+            serve.active.assert_called_once_with(Path('/spr'))
+            serve.active.side_effect = ValueError('rejected file')
+            with self.assertRaisesRegex(ValueError, 'rejected file'):
+                with inside['prover'](profiles.ROTATED):
+                    self.fail('unexpected ledger launch')
+            legacy.assert_not_called()
+
+    def test_v11_accounting_preserves_the_original_profile(self):
+        current = profiles.ROTATED
+        out = check(ledger(), False, current)
+        self.assertEqual(out['pool_profile'], current)
+        self.assertEqual(out['pool_sha256'], profiles.POOLS[current])
+        self.assertEqual(out['summary'], dict(reference.EXPECTED, gnark_version_warning=False))
+        self.assertEqual(out['receipts'], check(ledger(), True)['receipts'])
+        self.assertEqual(out['hosted_proof_requests'], 0)
+        self.assertIs(out['release_authorized'], False)
+        self.assertIs(reference.EXPECTED['gnark_version_warning'], True)
+        with self.assertRaises(ValueError):
+            check(ledger(), True, current)
+        with self.assertRaises(SystemExit):
+            check(ledger(), 0, current)
+        with self.assertRaises(SystemExit):
+            check(ledger(), False, 'unrecognized')
+        broken = ledger()
+        broken['settlement']['restart_submissions'] = 1
+        with self.assertRaises(SystemExit):
+            check(broken, False, current)
 
     def test_receipt_mismatch(self):
         for i, key, value in [(0, 'label', 'invalid'), (1, 'code', 0), (10, 'code', True),

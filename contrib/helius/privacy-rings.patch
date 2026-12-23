@@ -1,0 +1,164 @@
+diff --git a/prover/prover-server/tests/fixtures/runtime_transfer_keys.json b/prover/prover-server/tests/fixtures/runtime_transfer_keys.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5a5d0600cdb0d44206c5d3720b3e53192c0c438
+--- /dev/null
++++ b/prover/prover-server/tests/fixtures/runtime_transfer_keys.json
+@@ -0,0 +1,20 @@
++{
++  "transfer_ring_1_2.key": {
++    "file": "transfer_ring_1_2.zopro",
++    "size": 6877107,
++    "sha256": "31b8f4f26586fe4fc46b5060c203a48c4b101d4fbffbed47499c6b2980b2d46d",
++    "key_sha256": "4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858"
++  },
++  "transfer_ring_2_4.key": {
++    "file": "transfer_ring_2_4.zopro",
++    "size": 12908914,
++    "sha256": "648729968a9f62a99ac56335de25a8f18e582fec8dd0a249ddf6f72c444af8be",
++    "key_sha256": "dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce"
++  },
++  "transfer_ring_3_4.key": {
++    "file": "transfer_ring_3_4.zopro",
++    "size": 19173066,
++    "sha256": "7464c542d9dec6b8b963afb037f4e32e01db830bb24c02094a757a9f2d4757af",
++    "key_sha256": "173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7"
++  }
++}
+diff --git a/prover/prover-server/tests/routes.rs b/prover/prover-server/tests/routes.rs
+index eba63fb71d9b98d16b032f2f8b02e57f3754ae88..ddff0533151eba652d6480216a081be9547de57b 100644
+--- a/prover/prover-server/tests/routes.rs
++++ b/prover/prover-server/tests/routes.rs
+@@ -560,3 +560,7 @@ async fn proving_keys_lists_both_artifacts_and_the_attester_in_plaintext_or_encr
+     let (status, body) = encrypted(&server, reqwest::Method::GET, "/proving-keys", b"").await;
+     assert_eq!((status, body), (200, expected));
+ }
++
++#[cfg(feature = "proofs")]
++#[path = "routes/runtime_transfers.rs"]
++mod runtime_transfers;
+diff --git a/prover/prover-server/tests/routes/runtime_transfers.rs b/prover/prover-server/tests/routes/runtime_transfers.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d3a70616c0717dc3d3cdb04dda03e2012dbf70a
+--- /dev/null
++++ b/prover/prover-server/tests/routes/runtime_transfers.rs
+@@ -0,0 +1,120 @@
++//! Test proposed runtime-authorized keys without advertising unpublished
++//! artifacts or changing the set of keys the production server embeds.
++
++use std::{collections::HashMap, env, fs, path::PathBuf};
++
++use reqwest::Method;
++use serde_json::Value;
++use sha2::{Digest, Sha256};
++use spr_client::prover::{verify_proof_statement, Proof};
++use spr_interface::verifying_keys as vk;
++use spr_prover_server::proving::keys::KeyLock;
++
++use super::{common, encrypted, start, ServerOptions};
++
++const GNARK: &str = include_str!("../../../server/prover/provingkeys/proving-keys.lock");
++const ZOPRO: &str = include_str!("../../../server/prover/provingkeys/zopro-keys.lock");
++const ADDED: &str = include_str!("../fixtures/runtime_transfer_keys.json");
++const NAMES: [&str; 4] = [
++    "transfer_ring_1_2",
++    "transfer_ring_2_4",
++    "transfer_ring_3_4",
++    "transfer_eddsa_ring_1_2",
++];
++
++fn candidate() -> Value {
++    let mut served: Value = serde_json::from_str(ZOPRO).expect("zopro lock");
++    let additions: Value = serde_json::from_str(ADDED).expect("candidate keys");
++    assert_eq!(additions.as_object().expect("keys").len(), 3);
++    for name in &NAMES[..3] {
++        let file = format!("{name}.key");
++        let entry = &additions[file.as_str()];
++        assert_eq!(entry["file"], format!("{name}.zopro"));
++        assert!(served["keys"].get(file.as_str()).is_none());
++        served["keys"][file.as_str()] = entry.clone();
++    }
++    served
++}
++
++#[test]
++fn the_three_candidate_keys_are_bound_to_the_source_lock() {
++    let mut new = candidate();
++    let lock = KeyLock::parse(&new.to_string(), GNARK).expect("candidate");
++    let live = KeyLock::embedded().expect("published keys");
++    assert_eq!(lock.entries().len(), live.entries().len() + 3);
++    assert_eq!(live.only(&NAMES).entries().len(), 1);
++    assert_eq!(lock.only(&NAMES).entries().len(), 4);
++    new["keys"]["transfer_ring_1_2.key"]["key_sha256"] = "00".repeat(32).into();
++    assert!(KeyLock::parse(&new.to_string(), GNARK).is_err());
++}
++
++/// Supply a private staging directory with four .zopro files and four
++/// synthetic <key>.json requests. Every HTTP connection stays on loopback.
++#[tokio::test]
++#[ignore = "requires locally packed keys and synthetic transfer requests"]
++async fn encrypted_runtime_transfers() {
++    let path = PathBuf::from(env::var_os("SPR_RING_STAGE").expect("set SPR_RING_STAGE"));
++    let proposed = candidate();
++    let mut files = HashMap::new();
++    for name in NAMES {
++        let file = format!("{name}.zopro");
++        let bytes = fs::read(path.join(&file)).expect("read key");
++        let pin = &proposed["keys"][format!("{name}.key")];
++        assert_eq!(pin["size"], bytes.len());
++        assert_eq!(pin["sha256"], hex::encode(Sha256::digest(&bytes)));
++        files.insert(file, bytes);
++    }
++    let cdn = common::serve_files(files).await;
++    let keys = KeyLock::parse(&proposed.to_string(), GNARK)
++        .expect("candidate")
++        .only(&NAMES)
++        .with_base_url(cdn.url.clone());
++    let server = start(ServerOptions {
++        keys,
++        ..ServerOptions::default()
++    })
++    .await;
++
++    let (status, absent) =
++        encrypted(&server, Method::POST, "/prove/transfer_ring_2_2", b"{}").await;
++    assert_eq!(status, 404);
++    assert_eq!(absent["code"], "proving_key_not_served");
++
++    for name in NAMES {
++        let route = format!("/prove/{name}");
++        let bytes = fs::read(path.join(format!("{name}.json"))).expect("read request");
++        let request: Value = serde_json::from_slice(&bytes).expect("request JSON");
++        let (status, reply) = encrypted(&server, Method::POST, &route, &bytes).await;
++        assert_eq!(status, 200, "{name} {:?}", reply.get("code"));
++        let pin = &proposed["keys"][format!("{name}.key")];
++        assert_eq!(reply["provingKeySha256"], pin["key_sha256"]);
++        let proof = Proof::from_gnark_json(&reply.to_string()).expect("parse proof");
++        assert!(proof.attestation.is_some());
++        assert_eq!(proof.commitment.is_some(), name == NAMES[3]);
++        let key = match name {
++            "transfer_ring_1_2" => &vk::transfer_ring_1_2::VERIFYINGKEY,
++            "transfer_ring_2_4" => &vk::transfer_ring_2_4::VERIFYINGKEY,
++            "transfer_ring_3_4" => &vk::transfer_ring_3_4::VERIFYINGKEY,
++            "transfer_eddsa_ring_1_2" => &vk::transfer_eddsa_ring_1_2::VERIFYINGKEY,
++            _ => unreachable!(),
++        };
++        let mut field = [0; 32];
++        let input = request["publicInputHash"].as_str().expect("public hash");
++        hex::decode_to_slice(input.strip_prefix("0x").expect("hex"), &mut field).expect("32 bytes");
++        verify_proof_statement(&proof, field, key).expect("current statement");
++        field[31] ^= 1;
++        assert!(verify_proof_statement(&proof, field, key).is_err());
++    }
++    let (status, report) = encrypted(&server, Method::GET, "/proving-keys", b"").await;
++    assert_eq!(status, 200);
++    let rows = report["keys"].as_array().expect("served keys");
++    assert_eq!(rows.len(), 4);
++    for name in NAMES {
++        let file = format!("{name}.key");
++        let row = rows.iter().find(|row| row["name"] == file).expect("route");
++        let pin = &proposed["keys"][file.as_str()];
++        assert_eq!(row["loaded"], true);
++        assert_eq!(row["artifacts"][0]["sha256"], pin["key_sha256"]);
++        assert_eq!(row["artifacts"][1]["sha256"], pin["sha256"]);
++    }
++}

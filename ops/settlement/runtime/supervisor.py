@@ -46,6 +46,41 @@ FIELDS = frozenset('schema genesis program mint market bps fee_payer service_ide
                    'report_sha256'.split())
 
 
+LOCAL = HERE.parents[2] / 'tools/local-spp'
+BUNDLE = Path('/opt/ghost-spp')
+LOCAL_SOCKET = Path('/run/ghost-spp.sock')
+LOCAL_UNITS = ('ghost-local-spp.service', 'ghost-spp-proxy.socket', 'ghost-spp-proxy.service')
+
+
+def local_profile():
+    """Only these public digests can be bound into the two-party signed v2 plan."""
+    files = [LOCAL / 'serve.py', *(LOCAL / 'units' / name for name in LOCAL_UNITS)]
+    return dict(backend='local-spp-v11', pool=observer.pool.V11, pool_sha256=observer.pool.V11_SHA,
+                prover_sha256='526975d30d18bd06bddb89712f857e3edbcf5edfceb54f92ea48cfabc1927ef8',
+                keys=dict(observer.pool.V11_KEYS),
+                services={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
+
+
+def local_install(proving):
+    """Check root-owned immutable files before connecting to the prover."""
+    for parent in BUNDLE.parents:
+        artifacts._entry(parent, ancestor=True)
+    for folder, names in [(BUNDLE, {'prover','keys'}), (BUNDLE / 'keys', set(proving['keys']))]:
+        require(artifacts._entry(folder) and {p.name for p in folder.iterdir()} == names, 'prover_layout')
+    files = {BUNDLE / 'prover':proving['prover_sha256']}
+    files.update({BUNDLE / 'keys' / k:v for k,v in proving['keys'].items()})
+    for path, digest in files.items():
+        require(not artifacts._entry(path) and path.stat().st_size <= 100_000_000
+                and artifacts.digest(path) == digest, 'prover_files')
+
+
+def local_socket():
+    artifacts._entry(LOCAL_SOCKET.parent, ancestor=True)
+    info = LOCAL_SOCKET.lstat()
+    require(stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid()
+            and stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == 1, 'prover_socket')
+
+
 def fixed(name):
     """Only public configuration, under separately provisioned root trust."""
     path = CONFIG / name
@@ -65,9 +100,14 @@ def verify(raw, report, keys, signatures):
 def parse_release(raw, report):
     """Validate the plan and evidence binding only. Never authorize from this result."""
     plan = json.loads(raw.decode('ascii'), object_pairs_hook=snapshot.unique, parse_constant=observer._invalid)
-    require(type(plan) is dict and plan.keys() == FIELDS and type(plan['schema']) is int
-            and plan['schema'] == 1 and plan['program'] == admission._PROGRAM
-            and plan['genesis'] == admission._MAINNET, 'wrong_release')
+    require(type(plan) is dict and type(plan.get('schema')) is int
+            and plan['schema'] in (1, 2), 'wrong_release')
+    local = plan['schema'] == 2
+    require(plan.keys() == (FIELDS | {'proving'} if local else FIELDS)
+            and plan['program'] == admission._PROGRAM and plan['genesis'] == admission._MAINNET,
+            'wrong_release')
+    if local:
+        require(plan['proving'] == local_profile(), 'wrong_local_prover')
     require(report and hashlib.sha256(report).hexdigest() == plan['report_sha256'], 'wrong_report')
     ids = [plan[k] for k in ('program', 'mint', 'market', 'fee_payer', 'service_identity')]
     require(all(map(admission._identity, ids)) and len(set(ids)) == len(ids), 'invalid_identity')
@@ -96,16 +136,18 @@ def approval():
     return raw, plan, policy
 
 
-def active(report, policy):
-    # This worker was built for the previous pool and key set. A healthy v1.1
-    # observation must not open it, even after governance activates the ring.
-    require(report.get('profile') == observer.pool.SNAPSHOT, 'unsupported_worker_profile')
+def active(report, policy, *, profile=observer.pool.SNAPSHOT):
+    # A v1 release can only refer to the archived pool. Selecting the new
+    # profile requires an independently signed schema-2 plan and local binary.
+    require(profile in (observer.pool.SNAPSHOT, observer.pool.V11)
+            and report.get('profile') == profile, 'unsupported_worker_profile')
     require(report['healthy'] is True and report['state'] == 'active'
             and report['activated'] is True and report['paused'] is False
             and report['authority_rail'] is False and report['error'] is None
             and set(report['providers']) == set(observer.HOSTS), 'mainnet_inactive')
     slots = [item['slot'] for item in report['providers'].values()]
-    require(all(u64(s) and policy.first_slot <= s < policy.end_slot for s in slots), 'pilot_window')
+    require(all(u64(s) and ((s >= observer.pool.V11_DEPLOYED) == (profile == observer.pool.V11))
+                and policy.first_slot <= s < policy.end_slot for s in slots), 'pilot_window')
     return min(slots), max(slots)
 
 
@@ -190,7 +232,11 @@ def monitor(raw, plan, policy, disk):
         require(os.path.samestat(os.fstat(disk), DISK.stat()), 'disk_changed')
         free(disk)
         if checked is None or start - checked[0] >= 5:
-            low, high = active(observer.observe(), policy)
+            if plan['schema'] == 2:
+                local_socket()
+                low, high = active(observer.observe(), policy, profile=plan['proving']['pool'])
+            else:
+                low, high = active(observer.observe(), policy)
             balances(plan, low, high)
             require(time.monotonic() - start < 10, 'slow_observation')
             checked = start, low, high
@@ -245,7 +291,7 @@ def scratch():
 def worker(plan, files, signer_uid, fd):
     args = [files['worker'], CREDS / 'master', files['platform'], files['xark'], files['market'],
             WORK / 'store', str(plan['least_fee']), RPC, 'now', '250', '127.0.0.1:9710',
-            '2000', '32', '6', 'helius-v1', files['refund'], 'names']
+            '2000', '32', '6', 'local-spp-v11' if plan['schema'] == 2 else 'helius-v1', files['refund'], 'names']
     env = dict(PATH='/usr/bin:/bin', GHOST_CONTROL_FD=str(fd), GHOST_MINT=plan['mint'],
                GHOST_MARKET=plan['market'], GHOST_BPS=str(plan['bps']), GHOST_SIGNER_SOCKET=SIGNER,
                GHOST_SIGNER_UID=str(signer_uid), GHOST_SERVICE_IDENTITY=plan['service_identity'],
@@ -262,11 +308,16 @@ def run(launch):
     require(signer_uid not in (0, os.geteuid()), 'signer_uid')
     raw, plan, policy = approval()
     files = artifacts.validate(RELEASE, plan['pins'])
+    local = plan['schema'] == 2
+    if local:
+        require(pwd.getpwnam('ghost-prover').pw_uid not in (0, os.geteuid(), signer_uid), 'prover_uid')
+        local_install(plan['proving'])
     scratch()
     with volumes(plan, launch) as (disk, initialize):
         check = monitor(raw, plan, policy, disk)
         check()
-        subprocess.run([files['worker'], '--check-helius'], check=True, timeout=90,
+        mode = '--check-local-spp-v11' if local else '--check-helius'
+        subprocess.run([files['worker'], mode], check=True, timeout=90,
                        env={'PATH':'/usr/bin:/bin'}, stdin=subprocess.DEVNULL)
         check()
         if not launch:
@@ -293,10 +344,13 @@ def run(launch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('action', choices=['observe', 'check', 'start'])
+    parser.add_argument('action', choices=['observe', 'local-profile', 'check', 'start'])
     action = parser.parse_args().action
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if action == 'local-profile':
+        print(json.dumps(local_profile(), sort_keys=True))
+        return 0
     if action == 'observe':
         report = observer.observe()
         print(json.dumps(report, sort_keys=True))

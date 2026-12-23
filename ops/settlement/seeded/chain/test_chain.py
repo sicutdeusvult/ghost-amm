@@ -37,6 +37,19 @@ class Chain(unittest.TestCase):
         self.assertIn(s['CONSTANTS'], copies['launch.py'])
         self.assertIn('Mainnet forbidden', copies['validator.py'])
 
+    def test_pool_selection_preserves_the_image_guards(self):
+        legacy = s['modules'](self.runtime)
+        current = s['modules'](self.runtime, profile=s['ROTATED'])
+        old = f"PROFILE = '{s['ARCHIVED']}'"
+        self.assertIn(old, legacy['validator.py'])
+        self.assertIn('PROFILE = vm.ROTATED', current['validator.py'])
+        self.assertIn('vm.load(pool, *vm.POOL_PROFILES[PROFILE])', current['validator.py'])
+        self.assertIn('ROTATED = "' + s['ROTATED'] + '"', current['rehearse.py'])
+        self.assertEqual(current, {**legacy, 'validator.py':
+                                   legacy['validator.py'].replace(old, 'PROFILE = vm.ROTATED')})
+        with self.assertRaisesRegex(ValueError, 'profile'):
+            s['modules'](self.runtime, profile='latest')
+
     def test_immutable_templates(self):
         path = self.svm / 'launch.py'
         (self.svm / 'alias').hardlink_to(path)

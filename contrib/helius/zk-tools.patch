@@ -1,0 +1,114 @@
+diff --git a/zopro/crates/zopro-spr/tests/transfer_ring.rs b/zopro/crates/zopro-spr/tests/transfer_ring.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..29440b9999d020709eb0c8658cfe66bb656259a4
+--- /dev/null
++++ b/zopro/crates/zopro-spr/tests/transfer_ring.rs
+@@ -0,0 +1,48 @@
++//! Release preparation for the runtime-authorized transfer-ring circuits.
++//! Input dumps and requests must be synthetic. Run TestZoproDump again
++//! afterwards to verify each proof with the independent gnark reader.
++
++use std::{env, fs, io::Write, path::PathBuf};
++
++use zopro_spr::{Circuit, Prover, proof_json, zopro_core::dump::Dump, zopro_prover::witness};
++
++#[test]
++#[ignore = "requires three gnark dumps and their synthetic transfer-ring requests"]
++fn pack_runtime_transfers() {
++    let dumps = PathBuf::from(env::var_os("ZOPRO_DUMP").expect("set ZOPRO_DUMP"));
++    let requests = PathBuf::from(env::var_os("ZOPRO_REQUESTS").expect("set ZOPRO_REQUESTS"));
++    for (inputs, outputs) in [(1, 2), (2, 4), (3, 4)] {
++        let shape = format!("ring-{inputs}x{outputs}");
++        let name = format!("transfer_ring_{inputs}_{outputs}");
++        let dir = dumps.join(&shape);
++        let request = fs::read_to_string(requests.join(format!("{shape}.json"))).expect("request");
++        let bytes = Dump::read(&dir).expect("dump").pack(&name).expect("pack");
++        let mut prover = Prover::load(&bytes).expect("load");
++        assert_eq!(prover.name(), name);
++        assert_eq!(prover.shape(), (inputs, outputs));
++        assert_eq!(prover.circuit(), Circuit::TransferRing);
++        let values = prover
++            .witness(&request)
++            .expect("parse the transfer-ring request");
++        assert_eq!(
++            witness::encode(&values),
++            fs::read(dir.join("witness")).expect("gnark witness")
++        );
++        let result = prover.prove(&request).expect("prove");
++        assert_eq!(result.proof_json["provingKeySha256"], prover.key_sha256());
++        assert!(result.proof_json.get("proofCommitment").is_none());
++        let proof = proof_json::from_json(&result.proof_json).expect("proof");
++        assert!(prover.verify(&proof, &values[..1]));
++        let mut wrong = serde_json::from_str::<serde_json::Value>(&request).expect("parse");
++        wrong["circuitType"] = "transfer-confidential".into();
++        assert!(prover.witness(&wrong.to_string()).is_err());
++        let write = |path, data: &[u8]| {
++            fs::File::create_new(path)
++                .expect("fresh path")
++                .write_all(data)
++                .expect("write")
++        };
++        write(dir.join("proof"), &proof.to_raw());
++        write(dir.join(format!("{name}.zopro")), &bytes);
++    }
++}
+diff --git a/zopro/tools/spr/dump_test.go b/zopro/tools/spr/dump_test.go
+index 66203f7d2cd1189629e3c1ccdba0d49f3db8d1a0..71e9ce7c473a4a87cd5a65694160313cb11a50f8 100644
+--- a/zopro/tools/spr/dump_test.go
++++ b/zopro/tools/spr/dump_test.go
+@@ -27,12 +27,12 @@ import (
+ )
+
+ // Zolana's gnark keys for zopro: ZOPRO_DUMP=dir ZOPRO_KEYS=<gnark keys>
+-// ZOPRO_SHAPES=2x2,merge-24x1,confidential-eddsa-2x8,eddsa-ring-2x2 writes
++// ZOPRO_SHAPES=2x2,merge-24x1,confidential-eddsa-2x8,eddsa-ring-2x2,ring-1x2 writes
+ // each key's dump (zoprognark.Dump) to dir/<shape>, with the key's Zolana
+ // metadata: its shape and the sha256 of the key file, which proofs report.
+ // With ZOPRO_REQUESTS, a directory of requests (transfer-<shape>.json,
+ // merge-<inputs>x1.json, confidential-eddsa-<shape>.json,
+-// eddsa-ring-<shape>.json), it also writes the request's witness (also by
++// eddsa-ring-<shape>.json, ring-<shape>.json), it also writes the request's witness (also by
+ // input name, witness.json) and public inputs and times gnark's own proof at
+ // the GOMAXPROCS the test runs with; a raw proof zopro wrote to
+ // dir/<shape>/proof is verified by gnark instead.
+@@ -71,6 +71,20 @@ func TestZoproDump(t *testing.T) {
+ 					p := new(transfer.ConfidentialEddsaTransferParameters)
+ 					return p, json.Unmarshal(data, p)
+ 				}
++			case strings.HasPrefix(shape, "ring-"):
++				bare := strings.TrimPrefix(shape, "ring-")
++				keyName = "transfer_ring_" + strings.ReplaceAll(bare, "x", "_") + ".key"
++				requestName = shape + ".json"
++				parseRequest = func(data []byte) (parameters, error) {
++					p := new(transfer.TransferParameters)
++					if err := json.Unmarshal(data, p); err != nil {
++						return nil, err
++					}
++					if p.Variant != transfer.RingVariant {
++						return nil, fmt.Errorf("expected a transfer-ring request for %s", shape)
++					}
++					return p, nil
++				}
+ 			case strings.HasPrefix(shape, "eddsa-ring-"):
+ 				bare := strings.TrimPrefix(shape, "eddsa-ring-")
+ 				keyName = "transfer_eddsa_ring_" + strings.ReplaceAll(bare, "x", "_") + ".key"
+@@ -89,6 +103,9 @@ func TestZoproDump(t *testing.T) {
+ 			}
+ 			key, err := os.ReadFile(filepath.Join(keys, keyName))
+ 			if err != nil {
++				if strings.HasPrefix(shape, "ring-") {
++					t.Fatal(err)
++				}
+ 				t.Skip(err)
+ 			}
+ 			// Without a request only the key's parts are written, enough
+@@ -104,6 +121,9 @@ func TestZoproDump(t *testing.T) {
+ 			if _, err := ps.UnsafeReadFrom(bytes.NewReader(key)); err != nil {
+ 				t.Fatal(err)
+ 			}
++			if strings.HasPrefix(shape, "ring-") && shape != fmt.Sprintf("ring-%dx%d", ps.NInputs, ps.NOutputs) {
++				t.Fatalf("the key does not have the requested shape %s", shape)
++			}
+ 			// What the key manager records on a load: proofs report it.
+ 			ps.ProvingKeySha256 = sha256.Sum256(key)
+ 			var w witness.Witness

@@ -3,3 +3,6 @@
 *.png binary
 *.bin binary
 *.so binary
+
+# Unified diff context lines before Go indentation include a leading space.
+contrib/helius/*.patch whitespace=-space-before-tab

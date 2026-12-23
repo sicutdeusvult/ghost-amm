@@ -106,6 +106,20 @@ class PrepareUnits(unittest.TestCase):
             p.prepare()
         self.assertEqual(os.listdir(self.out), ['STOP'])
 
+    def test_local_prover_units_separate_network_and_uid(self):
+        files = p.units(local=True)
+        for name in p.s.LOCAL_UNITS:
+            self.assertEqual(hashlib.sha256(files[name]).hexdigest(), p.s.local_profile()['services'][name])
+        for directive in (b'BindsTo=', b'After='):
+            self.assertIn(directive + b'ghost-local-spp.service ghost-spp-proxy.socket', files[p.WORKER])
+        for name in ('ghost-local-spp.service', 'ghost-spp-proxy.service'):
+            self.assertIn(b'PrivateNetwork=yes', files[name])
+            self.assertIn(b'User=ghost-prover', files[name])
+        self.assertIn(b'JoinsNamespaceOf=ghost-local-spp.service', files['ghost-spp-proxy.service'])
+        self.assertIn(b'SocketMode=0600', files['ghost-spp-proxy.socket'])
+        self.assertIn(b'ListenStream=/run/ghost-spp.sock', files['ghost-spp-proxy.socket'])
+        self.assertNotIn(b'ghost-local-spp.service', p.units()[p.WORKER])
+
     def test_unreviewed_template(self):
         with patch.object(Path, 'read_bytes', return_value=b'unreviewed'), self.assertRaises(p.s.guard.Hold):
             p.prepare()
