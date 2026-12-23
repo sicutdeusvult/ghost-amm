@@ -12,8 +12,9 @@ import bootstrap
 import check_mainnet as chain
 
 
-def quote(pool_bytes, ghost_bytes):
+def quote(pool_bytes, ghost_bytes, selected=bootstrap.DEFAULT_QUEUE):
     """Quote both queue choices separately. Each assumes --max-len equals ELF bytes."""
+    chain.require(type(selected) is int and selected in bootstrap.BATCHES, "Unexpected queue size.")
     sizes = {"pool": pool_bytes, "ghost": ghost_bytes}
     for size in sizes.values():
         chain.require(type(size) is int and 0 < size <= 10 * 1024**2 - 45, "Invalid program length.")
@@ -49,6 +50,7 @@ def quote(pool_bytes, ghost_bytes):
         )
     return dict(
         genesis=genesis, program_bytes=sizes, persistent_lamports=accounts,
+        selected_queue=selected, selected_persistent_sol=profiles[str(selected)]["persistent_subtotal_sol"],
         temporary_buffer_lamports=buffers, profiles=profiles,
         assumptions=[
             "Each program uses loader-v3 with --max-len exactly equal to its compiled size.",
@@ -63,9 +65,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("pool", "ghost"):
         parser.add_argument("--" + name + "-bytes", type=int, required=True)
+    parser.add_argument("--batch", type=int, choices=bootstrap.BATCHES, default=bootstrap.DEFAULT_QUEUE)
     args = parser.parse_args()
     try:
-        result = quote(args.pool_bytes, args.ghost_bytes)
+        result = quote(args.pool_bytes, args.ghost_bytes, args.batch)
     except ValueError as exc:
         parser.exit(1, f"Quote stopped. {exc}\n")
     print(json.dumps(result, indent=2))

@@ -36,6 +36,10 @@ wait "$pid" || status=1
 if ((status)); then exit 1; fi
 mkdir -m 700 "$work/receipts"
 for batch in 1000 499900; do
+    # Exercise the actual defaults for the chosen profile. Keep the larger
+    # queue as an explicit comparison on separate disposable ledgers.
+    flags=()
+    if [[ $batch != 1000 ]]; then flags=(--batch "$batch"); fi
     run=$(mktemp -d "$work/ledger.XXXXXXXX")
     /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/work TMPDIR=/work \
         /usr/bin/bwrap --unshare-all --new-session --die-with-parent \
@@ -47,11 +51,11 @@ for batch in 1000 499900; do
         --bind "$run" /work --chdir /work \
         -- /venv/bin/python3 -IBu /src/deployments/independent/bootstrap.py \
            --validator /validator --pool-id "$pool" --ghost-id "$ghost" --pool-so /pool.so \
-           --ghost-so /ring.so --report /work/receipts.json --batch "$batch" </dev/null
+           --ghost-so /ring.so --report /work/receipts.json "${flags[@]}" </dev/null
     [[ -f $run/receipts.json && ! -L $run/receipts.json ]]
     mv -- "$run/receipts.json" "$work/receipts/queue-$batch.json"
     rm -rf -- "$run"
     node "$here/roots.mjs" "$work/receipts/queue-$batch.json"
-    python3 -IB "$here/mainnet.py" "$manifest" plan "$work" --batch "$batch" >"$work/review-$batch.json"
+    python3 -IB "$here/mainnet.py" "$manifest" plan "$work" "${flags[@]}" >"$work/review-$batch.json"
 done
 sha256sum "$work"/receipts/queue-*.json

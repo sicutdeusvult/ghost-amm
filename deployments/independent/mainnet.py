@@ -55,7 +55,8 @@ def proposal(a, forester, sponsor, batch):
         genesis=chain.GENESIS, release="BLOCKED", transactions_sent=0,
         upgrade_authority=str(OWNER), governance={k: str(v) for k, v in vars(roles).items()},
         addresses={key: str(v) for key, v in vars(a).items() if isinstance(v, Pubkey)},
-        queue=batch, proof_batch=batch // 100, unsigned_initialization=steps,
+        queue=batch, proof_batch=batch // 100, default_queue=b.DEFAULT_QUEUE,
+        unsigned_initialization=steps,
         expected_after_initialization=dict(config_hex=roles.config_bytes(1).hex(),
             ring_hex=(b"\x04" + bytes(32) + bytes(a.ghost) + bytes([0, 0, 0, a.bump])).hex()),
         separate_review_only=describe("activate_ring_without_authority_transact", activate))
@@ -107,7 +108,8 @@ def plan(manifest, output, batch, live):
     require(receipt["pool"] == str(pool) and receipt["ghost"] == str(ghost)
             and receipt["pool_sha256"] == report["pool"]["sha256"]
             and receipt["ghost_sha256"] == report["ghost"]["sha256"]
-            and receipt["batch"] == batch and receipt["synthetic"] is True
+            and receipt["batch"] == batch and receipt["proof_batch"] == report["proof_batch"]
+            and receipt["synthetic"] is True
             and receipt["release"] == "BLOCKED" and receipt["activation_rotated"] is True
             and receipt["authority_transact"] is False and receipt["finalized"] == 25
             and receipt["rejections"] == 9 and receipt["leaves"] == 2,
@@ -124,20 +126,25 @@ def plan(manifest, output, batch, live):
     if live:
         report["checked_at_finalized_slot"] = preflight(a)
         import rent
-        report["rent_estimate"] = rent.quote(len(pool_image), len(ghost_image))
+        report["rent_estimate"] = rent.quote(len(pool_image), len(ghost_image), batch)
     return report
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("public", type=Path)
     sub = cli.add_subparsers(dest="action", required=True)
     sub.add_parser("inputs")
-    planner = sub.add_parser("plan")
+    planner = sub.add_parser("plan", allow_abbrev=False)
     planner.add_argument("build_dir", type=Path)
-    planner.add_argument("--batch", type=int, required=True, choices=b.BATCHES)
+    planner.add_argument("--batch", type=int, default=b.DEFAULT_QUEUE, choices=b.BATCHES,
+                         help="Input queue size (default %(default)s, proof batches of 10)")
     planner.add_argument("--read-mainnet", action="store_true", help="Check account availability and quote rent")
-    args = cli.parse_args()
+    return cli.parse_args(argv)
+
+
+if __name__ == "__main__":
+    args = parse_args()
     if args.action == "inputs":
         pool, ghost, _, _, attester = identities(args.public)
         print(pool, ghost, attester)
