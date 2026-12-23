@@ -90,6 +90,33 @@ They exclude indexing, network delivery, on-chain execution and account closure.
 Each trade can spend multiple notes, so the resulting rate measures nullifiers per second.
 Validate the full service against actual peak demand before opening funded markets.
 
+### Four-worker capacity test
+
+The [parallel workflow](../../.github/workflows/parallel-forester.yml) runs on a manual
+dispatch or a change to the test. It uses the same 2,100 synthetic entries, native
+verifier and expected final root as the serial test. It never uses an operator key.
+
+Each worker reconstructs the same ordered witnesses, proves every fourth position
+and checks its own results. A separate collector checks all positions, then verifies
+and applies every proof in order, compares each root with the reference tree and
+checks queue rollover. Results appear in the `parallel-forester-evidence` artifact.
+
+The [synthetic buy and sell fills](../../tools/svm/settle.py#L296) consume three
+spent-note identifiers each. The 100-fill/minute target for this stage therefore
+requires 300 entries per minute, or all 210 batches within 420 seconds. The clock
+starts before distributing the compiled executable. It includes worker scheduling,
+key downloads, proving, artifact transfer and ordered verification. Compilation is
+excluded. The workflow fails on invalid proofs or missing results. Its
+`average_met` field reports the timing outcome separately from functional success.
+
+This is a bulk capacity test. The collector waits for all four workers, so its
+internal first-buffer time starts after collection. A production forester would need
+to submit verified batches as they become ready. This run measures neither steady
+per-minute delivery nor finalized trading. The [settlement service](../../engine/host/src/service.rs)
+also generates market and transfer proofs and currently handles one delivery at a
+time. Test the complete trading path under load before making a trading rate claim.
+The benchmark does not change the Render services or the 1,000-entry mainnet plan.
+
 ## Prepare public identities
 
 On the operator's trusted, backed-up Linux machine with Solana CLI and OpenSSL,
