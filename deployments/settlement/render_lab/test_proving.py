@@ -82,6 +82,18 @@ class Inventory(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def test_inherited_group_bit_is_confined_to_new_scratch(self):
+        with tempfile.TemporaryDirectory() as parent:
+            directory = Path(parent).resolve()
+            directory.chmod(0o2700)
+            with proving.private_temp(directory) as scratch:
+                self.assertEqual(scratch.stat().st_mode & 0o7777, 0o700)
+                child = scratch / 'bundle'
+                child.mkdir(mode=0o700)
+                self.assertEqual(child.stat().st_mode & 0o7777, 0o700)
+            self.assertEqual(directory.stat().st_mode & 0o7777, 0o2700)
+            self.assertFalse(scratch.exists())
+
     def test_root_cannot_launch(self):
         with patch.object(os, 'geteuid', return_value=0), patch.object(proving, 'inspect') as check, \
                 self.assertRaises(ValueError), proving.backend(Path('/unused')):
