@@ -25,8 +25,11 @@ uses disposable signers. There is no public network route in the validator names
 | Separate authority spending rail | Disabled throughout |
 
 The receipt files are the original CI artifacts from revision `89c2f37`. Their signatures belong
-to ephemeral ledgers. Subsequent runs also recompute each root with the launchpad SDK and check
-the unsigned plan against the rehearsed images. The deposit ciphertext is synthetic. These runs
+to ephemeral ledgers. The current workflow also recomputes each root with the launchpad SDK
+and checks the unsigned plan against the rehearsed images. For each queue it opens a second
+ledger and exercises ten transactions with a disposable copy of the proposed signer arrangement.
+The deployment wallet holds the administration roles, a separate payer registers the ring,
+and only the former can activate it. The deposit ciphertext is synthetic. These runs
 do not establish note recovery, spendability, withdrawal, market settlement, or live performance.
 The earlier V70 replay and self-hosted prover tests use different addresses.
 

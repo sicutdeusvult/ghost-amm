@@ -49,14 +49,8 @@ def describe(name, ix):
 def proposal(a, forester, sponsor, batch):
     # The historical deployment wallet retains governance. Registration is a
     # separate permissionless CPI so the ring never sees an admin signature.
-    roles = b.Roles(OWNER, OWNER, forester, OWNER, OWNER)
-    init = b.initialize(a, OWNER, OWNER, roles)
-    tree = b.create_tree(a, OWNER, OWNER, batch)
-    registration = b.register(a, sponsor)
-    require(all(m.pubkey != OWNER for m in registration.accounts), "Authority exposed to ring.")
-    steps = [describe("initialize", init)]
-    steps.extend(describe(f"tree_0_step_{i+1}", tree) for i in range(b.TREE_STEPS))
-    steps += [describe("asset_counter", b.counter(a, OWNER)), describe("register_inactive", registration)]
+    roles, instructions, activate = b.wallet_instructions(a, OWNER, forester, sponsor, batch)
+    steps = [describe(label, ix) for label, ix in instructions]
     return dict(
         genesis=chain.GENESIS, release="BLOCKED", transactions_sent=0,
         upgrade_authority=str(OWNER), governance={k: str(v) for k, v in vars(roles).items()},
@@ -64,19 +58,22 @@ def proposal(a, forester, sponsor, batch):
         queue=batch, proof_batch=batch // 100, unsigned_initialization=steps,
         expected_after_initialization=dict(config_hex=roles.config_bytes(1).hex(),
             ring_hex=(b"\x04" + bytes(32) + bytes(a.ghost) + bytes([0, 0, 0, a.bump])).hex()),
-        separate_review_only=describe("activate_ring_without_authority_transact",
-                                       b.activation(a, OWNER, True)))
+        separate_review_only=describe("activate_ring_without_authority_transact", activate))
 
 
 def preflight(a):
     require(chain.rpc("getGenesisHash", []) == chain.GENESIS, "Unexpected cluster.")
     fresh = [str(v) for v in vars(a).values() if isinstance(v, Pubkey)]
     fresh += [str(b.pda(b.LOADER, bytes(a.ghost)))]
-    result = chain.rpc("getMultipleAccounts", [
-        [chain.PROGRAM, chain.DATA, chain.RING, *fresh],
-        {"commitment": "finalized", "encoding": "base64"}])
-    chain.validate(result["value"][:3], str(OWNER))
-    require(result["value"][3:] == [None] * len(fresh), "New deployment account already exists.")
+    # Some public endpoints cap each read at ten keys. Keep each group together
+    # and disallow a second read from an older bank.
+    config = {"commitment": "finalized", "encoding": "base64"}
+    original = chain.rpc("getMultipleAccounts", [[chain.PROGRAM, chain.DATA, chain.RING], config])
+    chain.validate(original["value"], str(OWNER))
+    slot = original["context"]["slot"]
+    result = chain.rpc("getMultipleAccounts", [fresh, dict(config, minContextSlot=slot)])
+    require(result["context"]["slot"] >= slot, "RPC returned stale deployment data.")
+    require(result["value"] == [None] * len(fresh), "New deployment account already exists.")
     return result["context"]["slot"]
 
 
@@ -115,6 +112,13 @@ def plan(manifest, output, batch, live):
             and receipt["authority_transact"] is False and receipt["finalized"] == 25
             and receipt["rejections"] == 9 and receipt["leaves"] == 2,
             "Independent rehearsal evidence mismatch.")
+    control = receipt["wallet_control"]
+    require(control["synthetic"] is True and control["release"] == "BLOCKED"
+            and control["genesis"] != receipt["genesis"] and control["finalized"] == 10
+            and control["owner"] != str(OWNER)
+            and all(control[k] == receipt[k] for k in ("pool_sha256", "ghost_sha256", "batch",
+                                                       "pool", "ghost", "authority_transact")),
+            "Deployment wallet rehearsal mismatch.")
     report.update(attester=attester, upstream=pool_source.UPSTREAM, constants=constants,
                   synthetic_genesis=receipt["genesis"])
     if live:

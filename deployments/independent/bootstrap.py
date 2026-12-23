@@ -293,11 +293,48 @@ def exercise(node, a, payer, upgrade, batch):
                 sol_lamports=SOL_DEPOSIT, spl_units=SPL_DEPOSIT, rejections=len(rejects))
 
 
-def scenario(validator_path, a, pool_path, ghost_path, batch):
+def wallet_instructions(a, owner, forester, sponsor, batch):
+    """Shared by the unsigned proposal and a second ledger using a disposable owner."""
+    check(len({owner, forester, sponsor}) == 3, "Separate operational accounts required")
+    roles = Roles(owner, owner, forester, owner, owner)
+    tree = create_tree(a, owner, owner, batch)
+    steps = [("initialize", initialize(a, owner, owner, roles))]
+    steps += [(f"tree_0_step_{i+1}", tree) for i in range(TREE_STEPS)]
+    steps += [("asset_counter", counter(a, owner)), ("register_inactive", register(a, sponsor))]
+    check(all(m.pubkey != owner for m in steps[-1][1].accounts), "Authority exposed to ring")
+    return roles, steps, activation(a, owner, True)
+
+
+def exercise_wallet(node, a, payer, batch):
+    """Repeat the proposed account aliases and signer boundaries with synthetic keys."""
+    owner, sponsor = payer.pubkey(), Keypair()
+    roles, steps, activate = wallet_instructions(a, owner, Keypair().pubkey(), sponsor.pubkey(), batch)
+    node.send("Fund disposable registration payer", payer,
+              transfer(TransferParams(from_pubkey=owner, to_pubkey=sponsor.pubkey(),
+                                      lamports=50_000_000)))
+    for label, ix in steps:
+        node.send(label, sponsor if ix.program_id == a.ghost else payer, ix)
+    inactive = b"\x04" + bytes(32) + bytes(a.ghost) + bytes([0, 0, 0, a.bump])
+    check(owned(node, a.config, a.pool) == roles.config_bytes(1)
+          and owned(node, a.ring, a.pool) == inactive
+          and node.get_balance(a.tree) == tree_capital(node.minimum_balance_for_rent_exemption, batch)
+          and owned(node, a.counter, a.pool) == le(6) + le(2), "Wallet initialization mismatch")
+    node.send("Reject activation by registration payer", sponsor, activation(a, sponsor.pubkey(), True),
+              reject=7003)
+    check(owned(node, a.ring, a.pool) == inactive, "Registration payer gained control")
+    node.send("Separate activation by deployment wallet", payer, activate)
+    check(owned(node, a.ring, a.pool) == inactive[:67] + bytes([1, a.bump]), "Wallet activation mismatch")
+    return dict(**node.finalize(), batch=batch, owner=str(owner), pool=str(a.pool), ghost=str(a.ghost),
+                release="BLOCKED", synthetic=True, authority_transact=False)
+
+
+def scenario(validator_path, a, pool_path, ghost_path, batch, wallet=False):
     validator.check_isolation()
     binary, pool, ghost = (path.resolve(strict=True) for path in (validator_path, pool_path, ghost_path))
     load(binary, 256_000_000, validator.VALIDATOR)
     payer, upgrade, ghost_upgrade = Keypair(), Keypair(), Keypair()
+    if wallet:
+        upgrade = ghost_upgrade = payer
     programs = [(a.pool, load(pool, 2_000_000, None), upgrade.pubkey()),
                 (a.ghost, load(ghost, 2_000_000, None), ghost_upgrade.pubkey())]
     with tempfile.TemporaryDirectory(prefix="ghost-independent-") as name:
@@ -317,7 +354,8 @@ def scenario(validator_path, a, pool_path, ghost_path, batch):
             proc = subprocess.Popen(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             node = Ledger(proc, ledger, programs, a)
-            result = exercise(node, a, payer, upgrade, batch)
+            result = (exercise_wallet(node, a, payer, batch) if wallet
+                      else exercise(node, a, payer, upgrade, batch))
             result["pool_sha256"], result["ghost_sha256"] = [sha256(row[1]).hexdigest() for row in programs]
             return result
         except Exception:
@@ -343,13 +381,20 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
-    result = scenario(args.validator, Addresses(args.pool_id, args.ghost_id),
-                      args.pool_so, args.ghost_so, args.batch)
+    run = (args.validator, Addresses(args.pool_id, args.ghost_id), args.pool_so, args.ghost_so, args.batch)
+    result = scenario(*run)
+    control = scenario(*run, wallet=True)
+    check(control["genesis"] != result["genesis"] and control["finalized"] == 10
+          and all(control[k] == result[k] for k in ("pool_sha256", "ghost_sha256")),
+          "Wallet control ledger mismatch")
+    result["wallet_control"] = control
+    print("Deployment wallet layout verified on a separate ledger with 10 finalized transactions.")
     if args.report:
         with args.report.open("x") as out:
             json.dump(result, out, indent=2)
             out.write("\n")
-    print("GHOST_INDEPENDENT", json.dumps({k: v for k, v in result.items() if k != "transactions"}))
+    print("GHOST_INDEPENDENT", json.dumps({k: v for k, v in result.items()
+                                          if k not in ("transactions", "wallet_control")}))
 
 
 if __name__ == "__main__":

@@ -69,9 +69,13 @@ class MainnetTests(unittest.TestCase):
             if method == "getGenesisHash":
                 return m.chain.GENESIS
             self.assertEqual(method, "getMultipleAccounts")
-            self.assertIn(str(self.a.ring), args[0])
             self.assertEqual(args[1]["commitment"], "finalized")
-            return {"value": [None] * (len(args[0])-1) + [{}]}
+            self.assertLessEqual(len(args[0]), 10)
+            if args[0] == [m.chain.PROGRAM, m.chain.DATA, m.chain.RING]:
+                return {"context": {"slot": 100}, "value": [None] * 3}
+            self.assertIn(str(self.a.ring), args[0])
+            self.assertEqual(args[1]["minContextSlot"], 100)
+            return {"context": {"slot": 101}, "value": [None] * (len(args[0])-1) + [{}]}
         with patch.object(m.chain, "rpc", side_effect=rpc), patch.object(m.chain, "validate") as verify:
             with self.assertRaisesRegex(ValueError, "already exists"):
                 m.preflight(self.a)
