@@ -86,6 +86,29 @@ python3 -IB tools/check_spp_v11.py --upstream "$SPR" --pool "$out/pool.so"
 python3 -IB tools/observe_routes.py
 ```
 
+The [isolated Agave run](AGAVE_REHEARSAL.md) used the same deployed
+images. All 69 transactions finalized across four ledgers. Both the atomic
+and standalone paths rejected the pre-rotation proof with error 7008.
+
+## Check the current Rust SDK
+
+The [published spr-interface 0.11.0](https://crates.io/crates/spr-interface/0.11.0)
+was built from [0c181cf](https://github.com/helius-labs/privacy-rings/tree/0c181cfdd7e68d794145617f692d5a5c2a874e9c)
+on 16 December. That archive has SHA-256
+`b60d7ec6c0f81d6b48a2cb39d9acee4bf259934f37d85d39a805598c2ccb443c`
+and contains all four previous hashes. A version bump alone would keep
+this mismatch. Test the pinned 22 December source separately.
+
+```bash
+RUSTUP_TOOLCHAIN=1.98.1 bash tools/rust-v11/check.sh "$SPR"
+```
+
+The [Rust replay](../tools/rust-v11/ghost_spp_v11.rs) uses the upstream
+workspace lock. It checks each current response against its exact public
+input, requires rejection of the altered input and rejects the previous proof
+under the replacement key. Cargo may download dependencies during the build.
+The test uses only public fixture files and runs without a prover.
+
 ## Remaining release work
 
 The [Helius Custom Rings documentation](https://www.helius.dev/docs/privacy/integration/custom-ring)

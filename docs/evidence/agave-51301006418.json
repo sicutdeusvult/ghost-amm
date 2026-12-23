@@ -1,0 +1,665 @@
+{
+  "validator": "4.3.2",
+  "validatorSha256": "2fd7df7d451004a21cfc617aa29715f3f3e38362717dbc11570640f86caabba5",
+  "ghostSha256": "a4f1387c6364806454d7d2c6eb2044e10693f0e4c4beafa50c830481f162beee",
+  "poolSha256": "a66756a1d13af2707d76ad017fec67b9ef2e3ee0f31be3d2485e8acaff2a7f3b",
+  "fixtureSha256": "69a85f4db129846f23efd273ea9c56a4ab8287ba98feba2f854066149c9cf4e7",
+  "creationSha256": "35cf806e96982b06f5467ae85a62483111432b0a78fd646806bbe6396f32f900",
+  "expiredFixtureSha256": "94cbe5a96452b414d87327db332d7c09539a7318896ba75bece6ab346090925b",
+  "synthetic": true,
+  "opened": false,
+  "settled": false,
+  "releaseAuthorized": false,
+  "runs": [
+    {
+      "mode": "orders",
+      "genesis": "8mYRMyGqzFhcAAyTuwqwGMHU7wK9s4sdpFEe1BvLq2Kx",
+      "finalized": 36,
+      "transactions": [
+        {
+          "slot": 65,
+          "signature": "55z6eMH1KtNqRaaffyNgbfQnZAvx7au2AKQHU72MhiXbygcuTRESU6vAtSSoAkCn58ZcLzndPRTKpD3XZR9UJXsh",
+          "label": "Register via CPI",
+          "digest": "8adc6236f7cf6e5b5c6b5c6309826deb1ab8a3b86a0d6cd8be86451ede737b20",
+          "code": null,
+          "lamports": 5000,
+          "units": 14710
+        },
+        {
+          "slot": 66,
+          "signature": "5aQRhid5Zp2FTYkCpdSjAj5tCznQfbJDzFaFDH8xQmKGmQdzTvyfkZDTNrsPH5yogXZKF5bsq1JYfwVGTC1HMPze",
+          "label": "Non-governance activation",
+          "digest": "57766305959a23c7e4e8aeb4dddd8441a7f1e6c06daa636c3f77e2cde6a0dc94",
+          "code": 7003,
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "signature": "CkBnJXNYbVZtoFwQzhL5Ffcdio96YxShcmLjd2jUpyNi4apNcFVPT6DZQA6eRJRcTx8CXb2PuRrvn7KncXA6Pog",
+          "label": "Tree step 1",
+          "digest": "811f2651ce263c7d008e1a775184c7ccb05c3cfe03cc3b53b6e7f124e2d69cbf",
+          "code": null,
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "signature": "2Ah7RoZcHVAdUfC4MQtbTyG2rBSfpk4K1aDmhnZz1s3yZqK24NCZznZMK2ocNAnLyrxscQiRAYb9adda89HLpW4y",
+          "label": "Tree step 2",
+          "digest": "5193784d22cbed858001910d6b9fdb641958511840228a0b56142baed17d958b",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "signature": "3acuJKySka2FKFrt2mHD9x1toWZZarCQfXSyFJs9YsFUPv6hv4BuMWah7U8GvGsTAXZSemjcQYAFY3M7qt8w3Unx",
+          "label": "Tree step 3",
+          "digest": "902ad0e1d0e38e0ac10884888f72d4cf96433006df3fa45e3f01d3b69ed33f15",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "signature": "372fFoFsXtZ3BKWRcpkZ9RjLi7mAF4vmXo3wQDbneueRnbYjAMcv7mq8F9Z6uhwZD2qavVWGbmmyDvbRbiaYB23P",
+          "label": "Tree step 4",
+          "digest": "eb9fccba35db27fbf0fd0f523febd6d6910f99431d0f40bfab27af8288b49fde",
+          "code": null,
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "signature": "2XXc8p3T81FgT3dkjKsmchysYcVMQT6Z5bRgkHg5kRhECgB8pznfEoYRbnetDErg2Jgy8ja5h61BpnzETgrQSNZR",
+          "label": "Issue synthetic SPL supply",
+          "digest": "2fd11832ea9a85771e9c1e0cf923680bc794772ba86aeca3f92b02ea131f9c30",
+          "code": null,
+          "lamports": 15000,
+          "units": 855
+        },
+        {
+          "slot": 72,
+          "signature": "4VHw5MdZDWYpUscfBFqCsTbBsx1x29tiY3fYqJFLuZyQYQc5sY5YNUJsTRa3KRGxUCTaqAR7Fb2yyxZuT2i3D5MD",
+          "label": "Unsupported tier",
+          "digest": "1194519fef3f0d92ad9c2c68fb3c5990953263294e83ea420f473b29e3dc69ea",
+          "code": 7410,
+          "lamports": 5000,
+          "units": 1233
+        },
+        {
+          "slot": 73,
+          "signature": "dmiqjR1B7sjkwEpRa7KTFYCLd8G6PR9F7gn5irEBc11Ws5HP4J3mHboPMHV9Ko9XZrmhQ8fr8YUGEr7C25mGeeY",
+          "label": "Create unopened market",
+          "digest": "148e42b3f564a26a4050f75215c3462823b17279f6ff6ea56765878c8c4a2d8b",
+          "code": null,
+          "lamports": 5000,
+          "units": 20215
+        },
+        {
+          "slot": 74,
+          "signature": "2GRZX2Ra9PH7vrqZKxvXujHh8ji7Vs5tfTqxbrCc77zpnAruF8ce9YGR3cPPawuPNeqtc2KnZTmdFZZ5zshh8hSn",
+          "label": "Duplicate market",
+          "digest": "37caf4df86b719db3b3fb91636fc35f8a055ae5f50400aaccf8b035fadea678c",
+          "code": 7414,
+          "lamports": 5000,
+          "units": 6196
+        },
+        {
+          "slot": 75,
+          "signature": "R1nuYQFD67gQfmaohqh9vvDqMBxbcW4aEffxo3VXDmqhZHUm1VNth5JnpXAsbNk116gEW9BtRwQf4N9Y72PtxiA",
+          "label": "Create asset counter",
+          "digest": "2dfcbfba74b3f25712f21420bec3e420b24cee6942783f44a834a835f8c9433c",
+          "code": null,
+          "lamports": 5000,
+          "units": 1930
+        },
+        {
+          "slot": 76,
+          "signature": "2rjVxzeR6zanRpRybP42pBSxWL9TKRCn19xfXEJYDK3iy17SBFeWC4ABApR284V7q5uAHw45unFJWf54B3J5uTgA",
+          "label": "Register SPL asset",
+          "digest": "8ec3a0c2ce71708d46c3730cdb1489a014b280b4387504c73276f12471012eae",
+          "code": null,
+          "lamports": 5000,
+          "units": 5423
+        },
+        {
+          "slot": 77,
+          "signature": "H88mehjyBhbfxEPW4cUhRGLaddYZ129iqRhSSMj25YH7Asqx9uhAnGLmGC5F8zhJ4T7Mc846ASe7YxRugoHVUL8",
+          "label": "Deposit before activation",
+          "digest": "4f3beb032584bf0a746584dd658321131a79008fa83a4e1f2b00628365fe54a8",
+          "code": 7059,
+          "lamports": 5200,
+          "units": 8626
+        },
+        {
+          "slot": 78,
+          "signature": "5yR2tqtRzCDhKHXb3YEVWPAYYTKdbBGwgZ4egCCJdLdm5We8V743ernpzsjJJSdLzWoXxpXbPMYEKb6Z5i9N51DT",
+          "label": "Local governance activation",
+          "digest": "33faa28337776f0dcbf447a9a56cb63aff92db86bd90d78a258ddf1318cc3c9c",
+          "code": null,
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 80,
+          "signature": "26jPQ9S6R8NFrSKP5RVfji7d1TPzbDCCSMN5G4GBiLxDSE531v5sDSx5ZrihCKP1jHArQuEeJuacmDUSSHvYQ3W2",
+          "label": "SOL deposit",
+          "digest": "287c564d302c3f992fd94f9ae8aacb761fdfb6eb23c860e2669351cfe8b34584",
+          "code": null,
+          "lamports": 5200,
+          "units": 47121
+        },
+        {
+          "slot": 81,
+          "signature": "3y9NSyhFid1QY8AHz7U8jyw8yBJYfjANauNq8whENCkaR2KNCi58DhtaTFRT3b4vRs8fjXw5UKFetZSAsXGh2rev",
+          "label": "Expired pool transaction",
+          "digest": "3e3cefef38fe71f815eb31dc399ee9041da3e24727583f4fd22840253ec8bbc7",
+          "code": 7005,
+          "lamports": 5280,
+          "units": 10780
+        },
+        {
+          "slot": 83,
+          "signature": "3z8pVQ2gzXzetzbKLkj7GZvMJfAQTqf7bNydXtuYQjcqb1ijHse1zkWuMhAwGYcS3VdSAJKf3bKpXoc1NmfkvUqg",
+          "label": "Buy order note damaged proof",
+          "digest": "bf013d8989e541be507dc46856abaf04341bb36e3b58f4244d563ef0285fe304",
+          "code": 7008,
+          "lamports": 5280,
+          "units": 157670
+        },
+        {
+          "slot": 84,
+          "signature": "5jRDvMSABmh1uxqp4f52e8etVq3omCKPPBmRPm2wRQKMVrNoxm6AEQLnZJRTxHB1GRwNMdGH5YDLyunk8LbLRBg",
+          "label": "Buy order note",
+          "digest": "7ece09708b8973bbd879d8f818e7156f2d9f8eb15064d4ff32e1d0c00934b01d",
+          "code": null,
+          "lamports": 5280,
+          "units": 207528
+        },
+        {
+          "slot": 85,
+          "signature": "4Jui6mZzPZvveq6R3i8aHz5vhkGMNnabNo7MCacbnUUtNXj1i3BR7kbvdVD4RfLKCxvmqrbFfSV3RgJMCL49WM1E",
+          "label": "Local governance deactivation",
+          "digest": "e1bbf8109ed8c703ab58788f4715493a16018499e12a6fb60aaa5fc10fc944bb",
+          "code": null,
+          "lamports": 5000,
+          "units": 238
+        },
+        {
+          "slot": 86,
+          "signature": "4KcPSf5xqAPoQC3NsYbhc87jKDyt2Tfv5C1m2T1m1BS3XbQMJS9FPPp7pxLZRxjFUvqSV6YJpibJzhz59LEGWk8D",
+          "label": "Withdraw while frozen",
+          "digest": "856571632b1a5d319e7c15297e925dfb8051d63bec62b4b97852868a28bdecdb",
+          "code": 7059,
+          "lamports": 5320,
+          "units": 11699
+        },
+        {
+          "slot": 87,
+          "signature": "2uGsSQsa4ppL6a4ggcBRgReTd6L8XpJDiL6TLzGFBTXMWEnFHvjKmXnZRWuZ95kyG7pXzZ9HHErDx8gQBWxkWgp7",
+          "label": "Local governance activation",
+          "digest": "e0f7acb0c044aa2d1427d1b218c6cc3891edd58e4a0fe11b45d52f7825fa2d37",
+          "code": null,
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 88,
+          "signature": "5qFtgbnAx5usBZRckj3WDCMuLR49k4ehBV5JGGrU5tJCLmxkC9BHu2dVooBsPA7dxDNvaPkTFr1pi6HLAvtvMEEo",
+          "label": "Buy order note replay",
+          "digest": "3d7cfaf2281d2f428704fe82c545177ea36e6551a58062ef12f532b051bfcf94",
+          "code": 7043,
+          "lamports": 5280,
+          "units": 16380
+        },
+        {
+          "slot": 90,
+          "signature": "2EgLC2TVS97mmbRo6LCT7DnA8sJTVfVYmBHH43B9u1kVnRDRNd5Wcp36Ao2vJqwoiTJbssBxxr5oziPahm1EbmpQ",
+          "label": "SOL exit damaged proof",
+          "digest": "9c856665d98deb28cf1c1dac89ab5660e17a5947115c25460394dbc1a2eca417",
+          "code": 7008,
+          "lamports": 5320,
+          "units": 158319
+        },
+        {
+          "slot": 91,
+          "signature": "2rRUnLwCXAhUiAMJvtq6ypBLf7rcW2snfH7TwdLbQ3g2ckgRpsWSuiQL6vyH2v8bT4UcvEuPvxzJNfw7SVRWuiu5",
+          "label": "SOL exit",
+          "digest": "e4515cb72cca6fe9e25ad363f23947f8225329efcfc423edc73ace6e4a3a88dd",
+          "code": null,
+          "lamports": 5320,
+          "units": 209444
+        },
+        {
+          "slot": 92,
+          "signature": "534AHCD65ya2RZ1RKpYuFF6MSFqoSKn9G8K4ni6Lcy9R1HyAKvYwGvmwRmTwpZMMGwBuDYv2i3JufRxGmoQajfrP",
+          "label": "SOL exit replay",
+          "digest": "c0e834e21df993ac00c675dda6474b4a18fa5f2b544ef64fe69e7ad83b4f1ac8",
+          "code": 7043,
+          "lamports": 5320,
+          "units": 16668
+        },
+        {
+          "slot": 94,
+          "signature": "4zvVJcDxZbQMaTkL6ZgKiM3gcd2Y5T69wUuTJDFgNWftFJTNgnoxVjmMG5yNXEuPke35CMgnmDrU8E5ki5whvzE4",
+          "label": "SPL deposit",
+          "digest": "65674c3f7a3d454a4794f069734785b59be606044a2f5ee9ca1c5eac229307d2",
+          "code": null,
+          "lamports": 5200,
+          "units": 49693
+        },
+        {
+          "slot": 96,
+          "signature": "5PsSJXgFqRcMcrrwQLJ8A1e7n75jMdraGAL9YVsJXSfWpbJvXVDhkCgYsJvAyDeMsxk8F1YB8KdGCLQeYNTizoEi",
+          "label": "Sell order note damaged proof",
+          "digest": "561730b6fc5c679a13d08ff4ee4a60565d6433f27553daf30c6fdedbf86c5514",
+          "code": 7008,
+          "lamports": 5280,
+          "units": 156942
+        },
+        {
+          "slot": 97,
+          "signature": "4zf7G2hJfMBouyX993wmaFBmS2MKT2Ev2uyL8KfpwyTCqLqs7rP8iCV6hZM4K3FtZATzu9Y9TsKB4z9MZDps4z5h",
+          "label": "Sell order note",
+          "digest": "08972115cdb3e742d41e0f2a7b1d464bd392a06632c5b1acf45718956b0a73e9",
+          "code": null,
+          "lamports": 5280,
+          "units": 206800
+        },
+        {
+          "slot": 98,
+          "signature": "5URfUvTWa8uCfR1Y12E5aSbuxx19PsTxcM7F7pxb7YYU844TBjJY3xWRJcodvz8mBbwMGbVXSQuhWvJT2oW9ffKB",
+          "label": "Sell order note replay",
+          "digest": "fe5a779a1db8963b0957f0bf443c6e8f7e11da750ce45296f52f2b1bd7a64548",
+          "code": 7043,
+          "lamports": 5280,
+          "units": 17268
+        },
+        {
+          "slot": 99,
+          "signature": "WshAQm333FqgEjVgESZtaxqu2GbsosokrKrcrJkiqziakAVHEwGDeJo5QWutAySuqw799CPxmyn5S7JuVU2ifsA",
+          "label": "Begin stage",
+          "digest": "cf2ce896fb3146e3d3d5e82f436a953e11bde9d1caf04a8cbeeade248b48d089",
+          "code": null,
+          "lamports": 5000,
+          "units": 14442
+        },
+        {
+          "slot": 100,
+          "signature": "qsueQeXxwxchyTCzByTQundQwszAYcmgXY1HX1Mo6dEyfS68fv9SuHgnF1MpbMurLnniYSe3frLK5dYAyX1ojHG",
+          "label": "Wrong offset",
+          "digest": "c70039236093fdb376ebf6466ddc96e2f100bbf7c76b873d0e5439e39c8055d0",
+          "code": 7423,
+          "lamports": 5000,
+          "units": 2443
+        },
+        {
+          "slot": 112,
+          "signature": "5m2UjVPY7hRfa1tggezigwxo3XiHmVVsRDx6PJuwpiSukyNm6fwDfiDz1L6DmcUd2WpzBnAY53raBTeqit6qvJcD",
+          "label": "Expired write",
+          "digest": "4fc03e2acedf8d2c4b382dc78e3b961326293c84f86abe0d81400b280e3a5faf",
+          "code": 7423,
+          "lamports": 5000,
+          "units": 2438
+        },
+        {
+          "slot": 113,
+          "signature": "2yMAMYhHYFR5rLxrSwW2hHRuiDBEoCfRv25aw7e5MEpUXB2fZ31eXbWbNwuDoumKdup7H1EqHgjqb31y7izjV9Y9",
+          "label": "Cancel stage",
+          "digest": "f2a097d452fad6422ed03a992b668099702cfc348c5a78f9241d16fe3bfbe478",
+          "code": null,
+          "lamports": 5000,
+          "units": 2821
+        },
+        {
+          "slot": 114,
+          "signature": "3zjKsoek91QnaXnAXXSqW5HmdoA84bc5DB3x44rKtKgW98b2KFAwrHUi2hkModbDB9SAbxPcQNLdg5et5jFC7Pqh",
+          "label": "Begin stage",
+          "digest": "bac39ad5378fc39ff7e88bbb4e5b9189872ed8c2f3c921ecc1a558956a22d5d1",
+          "code": null,
+          "lamports": 5000,
+          "units": 14442
+        },
+        {
+          "slot": 115,
+          "signature": "4tGxkX55gcf9nNPqzCbFSiJEzw7aRG2dY141SYMPSvqMmv4229DpLvZNwBuNd2bBSCpSz48NMvXsVFJmu9732Ssi",
+          "label": "Append to new stage",
+          "digest": "dcfd141cc4f959b4faaf6f3e6acb8adba810809ee59bd5bfc1c280503f7ee7ff",
+          "code": null,
+          "lamports": 5000,
+          "units": 2482
+        },
+        {
+          "slot": 116,
+          "signature": "5h3YWjm3aYgQqEYXGiEgkezzFk4cMKKaVzu4JGrBDVCChaLWHZb4V8HBkxrVZCw8aHK1JKmZQGxhGShXBW9DaGjz",
+          "label": "Cancel stage",
+          "digest": "2acf9860c3bd8a040ce5a112b9c00810dc59b72d7850bfda6c38b1bb86c6389d",
+          "code": null,
+          "lamports": 5000,
+          "units": 2821
+        }
+      ]
+    },
+    {
+      "mode": "atomic",
+      "genesis": "6rN4SFyqacGQX6xZrbAPLeT7qiwNGXHhPPAVN7sdU5BA",
+      "finalized": 9,
+      "transactions": [
+        {
+          "slot": 65,
+          "signature": "2tfQdqcRC4D42hX64uRnGxd66P3mCM8yzhfjo9ZJ74rfPE8FWvQbFNHcjRQHJfr57EPxRqsXAHuC4tFiUk8YkiqT",
+          "label": "Register via CPI",
+          "digest": "b4b1b3d0281cfe04007a3d4b6f469ae4d4464c8ab675ff18a0cd5949fc83563d",
+          "code": null,
+          "lamports": 5000,
+          "units": 14710
+        },
+        {
+          "slot": 66,
+          "signature": "5DG8H9MxKj1CzZmwUtRS4BfaZwzJep5e8rN4XNcrZ9mf5B49gWXVAMTdwDNHaqRGsUh8mk5NG54qWDwA65fyW79T",
+          "label": "Non-governance activation",
+          "digest": "e56b0eb112d49b83838150567605c6178c187c61223c1facb1e26736549d6172",
+          "code": 7003,
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "signature": "sJELg3uzEaZzW7WcLKceHj8yaLd6YUBtPE47geckKsR2KVuFLxvSaXDyBKHzqZ8XoiA24vTTm3VGwtWjmprNCyF",
+          "label": "Tree step 1",
+          "digest": "f658ec808379a1c5cbe93055a7a69ba2a173abef2b48ccd6ca5571c5042b221c",
+          "code": null,
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "signature": "3mrZ9hpLUQVajh8waQwSySUMdU4214rKoDut9dnK9rWAzoU8BiU1rm7FGVNS9o1NwxQom3ojQqKDBpMuhrYddvcZ",
+          "label": "Tree step 2",
+          "digest": "57429cfdf5387cc469b09b6882e117fb2135d74bf4c84320ddcbc794d71ea4ab",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "signature": "3RVW5sYTs5gyzwqTSnEq8FhLhbd6rUhXg5FuUhUPstdbRsoezr25M87q5NBncxRcKfExxjdn1BSfDR2QnsVsevvn",
+          "label": "Tree step 3",
+          "digest": "c03cbc6b7b53de1c203b257f500d4101d091da320543539b84d5fcbd7a13403e",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "signature": "y2XLRPG2eW5eTUqavCQ92gREBtWrXszNBA7BV6GkGM4LoZ5icPi13SmC3xAs3SyY6rfaFav9o4pwFsiW89jwBKv",
+          "label": "Tree step 4",
+          "digest": "1ea565500b7e35798543f980e2e8103fed60e01714eb5bc156ba7e2e2210ef1c",
+          "code": null,
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "signature": "3HSdfwz8jeuNUpktyR9GkGSJP36fMT5k3FCP3dWQ2jrwXvgZsXHVMpKnfT6eXEWBg8CZMtPbWUzTFj4uoiEMYKqo",
+          "label": "Local governance activation",
+          "digest": "cd02235bdcfc24a33e6984fdbf2d2dbc4c0da3f99bcc365652f4beae1f526228",
+          "code": null,
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 72,
+          "signature": "4BUpDAro22y2u5g66BrrfSyCwktseu4ocJA8M6KxD1JbaRWrVUQ75eVgnPWmujYAm7SWjJ6uvnDq2XWp4NeJLrYp",
+          "label": "Atomic rollback on duplicate spend",
+          "digest": "01b6a586fbcb73a9fa28b31008c7b4b42132b66ceee47137fa633f6055fb8806",
+          "code": 7043,
+          "lamports": 6400,
+          "units": 271021
+        },
+        {
+          "slot": 73,
+          "signature": "4FeyfRdHptYRp6U8ukVwDcYNBbLhnaZVo28v3epaWLmFggqfnADfhmdxSurCLT3Yzosr69andxjVMd1848jxjRmw",
+          "label": "Atomic deposit and order",
+          "digest": "b9759fcc0fb9d89fd776f98059747a7465e1e09519067c950c03b3d80c689cbf",
+          "code": null,
+          "lamports": 6400,
+          "units": 254641
+        }
+      ]
+    },
+    {
+      "mode": "creation",
+      "genesis": "4PftR71tHj99P1jFiRUero3hiNKrdoZJe2st1RPwkzSD",
+      "finalized": 13,
+      "transactions": [
+        {
+          "slot": 65,
+          "signature": "399aecqvTTg5PKzkK6cYAnxzc4PaVeMfTfk6EEXtJVpVu8pyqiQRYJxZKPnGS67pxN9Ut3pJNgAn9Tk7wKFqFQV6",
+          "label": "Register via CPI",
+          "digest": "1a43323a327967f6e0b1574ba1c26c2d31d071d8af9718c3230e89042f6d7e15",
+          "code": null,
+          "lamports": 5000,
+          "units": 14710
+        },
+        {
+          "slot": 66,
+          "signature": "BMPkNLiHKiE2szUpRPchni4hMShQbSJ2EJA29Ty1MB4YCNdmfsXLcCNAk9dQAQ7VJ9cr4tF45SbU7jej3m9PuDL",
+          "label": "Non-governance activation",
+          "digest": "89fd8d10c43a11a19ddf5bb75fbe097163777f1eea77719fbab9c935a96276b0",
+          "code": 7003,
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "signature": "5Rt8DrdqW65yZuLnETarfJVi7dpfu7fHGK179ipYwtDmh4TPsncCpAMT38m3oL1PeSdushtCVjaYK44S7g9sWQ75",
+          "label": "Tree step 1",
+          "digest": "f2d829f8ebc83238e3f474ab915efa4fb116b7070cfd42f8cfd6a97c8881b766",
+          "code": null,
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "signature": "hDeaU9MSbeY5iqE215k7Ls3xwCEcuhfQGKMWqPvpLFPuKreK5CvuQuyg8wp66bjeoYyPksV3d9hTK5sk41Fiogt",
+          "label": "Tree step 2",
+          "digest": "4672ec78e6b1b2021f216d51227d57ba8cceb96a8768f3d6a9006912ed12c779",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "signature": "66GgH2B9n2KHA3s9ktsCAtxNrdMxg4yAGJpc6Hsau1NSPTTBecMnV83u7eaib2oZ91AasgrGViY1TUYSAzNq6TWe",
+          "label": "Tree step 3",
+          "digest": "2808245b7131b151182d10c7f64a5a7e353d12308f1e32c1fa8816f03bb6ec50",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "signature": "2qgNAvrzwEDkBspAp8VVMC1srWHSNmH9fYKuAvycrLZJ2xjk7K1N9PhNasnjsGSrEGPK3MGVnC238tJRUY51VTB3",
+          "label": "Tree step 4",
+          "digest": "7ea7e13b10ec2868af7a9e489c9c4f792dc454039f26096fcad826412a47d65e",
+          "code": null,
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "signature": "4rL7hM5TZrxcKVfnbLV5ps2jjWkss24285LcXBb9mvrexxB6RC82LjP9dmsviyjBcbYsmwypsy8C4JwaiNF4K7HD",
+          "label": "Issue ECHO to creator",
+          "digest": "81dd62b812230dcc303aa06019038255acad7aeda6baa8a4ee7bfdc912b6a4cb",
+          "code": null,
+          "lamports": 5000,
+          "units": 13886
+        },
+        {
+          "slot": 72,
+          "signature": "5YD6badA6Kx5fbbpJXeRkfLKG1ZQBjmZhJwfeHHz4V1qv65Yvyr1KKxuZhzfa5QntuQ9sWrayHVQVrX9wUUHhHXW",
+          "label": "Create ECHO asset counter",
+          "digest": "63d422b2721ca4e94f7db0b44bc322185fbf1cf162e1aef13f682dc36baa1c5e",
+          "code": null,
+          "lamports": 5000,
+          "units": 1930
+        },
+        {
+          "slot": 73,
+          "signature": "37nh6pAnmYLff6f15yb8sY6mWs1HzUguqtBobbsqspVyUCSvTinPgvjAuTHDMzwoJrfdMXmkfamLU8gexpSqZZah",
+          "label": "Register ECHO",
+          "digest": "fbff439a13f7b585e13b8d594c087e0ea0201b192f8a79bc587e96b273b1647d",
+          "code": null,
+          "lamports": 5000,
+          "units": 5423
+        },
+        {
+          "slot": 74,
+          "signature": "4gVhSZVpwVUrK9knZwVEYmemm87pfd5sCnNaC7f5F87RjW8s3cBB2ewMZ9CwCd55BgjLHnBNHwTQTTcepmRKX4BB",
+          "label": "Local governance activation",
+          "digest": "846a85648c5cd042f7e061ae902def40ad05fe0d4c6589b060e49f4d9165aa33",
+          "code": null,
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 75,
+          "signature": "5K53wbjdPfZUPe7fRB8HrZJuiY9g1xY3RsA2514acyeaAJjCvbB1RbkbUgQ78dZVuKu9DFMCg3d3eSij1jLGNW77",
+          "label": "Roll back repeated ECHO funding",
+          "digest": "1bf8b404af2bd35fc14ba0a1ab07f9bb287f36fe8e06052fe6cd9f21c5d1b82f",
+          "code": 1,
+          "lamports": 6400,
+          "units": 127726
+        },
+        {
+          "slot": 76,
+          "signature": "3BvE5sFBfj148jF3UADPJ3ysvmUGuVCyqch3WE7YMwfyrbYYa749UM37hXxmCnEcwQS8fqBM1croS4UnMRDJcHDA",
+          "label": "Create and fund ECHO",
+          "digest": "d24be5b4630768fa3f126aea32147e8b12cb341b13ea796af2f4622bd905fe96",
+          "code": null,
+          "lamports": 5260,
+          "units": 74458
+        },
+        {
+          "slot": 77,
+          "signature": "4XBYzSqaEYo9B37EeRxYnBqmtx4EVGLqusSKaLKrwoG544uCFCcX8TGminTLgF8qnTidgXQERNeJWjGLFiZjrGLF",
+          "label": "Repeated creation deposit from empty account",
+          "digest": "2fc6edec2226442efec553ff672e956867540f84802b062b0a195850c11faf98",
+          "code": 1,
+          "lamports": 5200,
+          "units": 53278
+        }
+      ]
+    },
+    {
+      "mode": "rotation",
+      "genesis": "4rA5XFFbT6gybukdZmX64VDByc831hLA9zZpFPs6n6hG",
+      "finalized": 11,
+      "transactions": [
+        {
+          "slot": 65,
+          "signature": "3HVb9pLwTF9qRWxQJUeHPU8aUej1eSBsV8UKAcjb3cXHUt36ivEBzXuQU5TmtJkLye7bZrPHhijjyYfeZNcMrqho",
+          "label": "Register via CPI",
+          "digest": "2968a8e33167f000b5e716473254fae835f9c55fc83f630d738d400eee1246d8",
+          "code": null,
+          "lamports": 5000,
+          "units": 14710
+        },
+        {
+          "slot": 66,
+          "signature": "2Dz1dNyrL9jHP7dsoCsWNX68Pz3ELeTEQJ7UQ5K4FBtH1NVp2Gmzq6HHAUJ4bfUYFbxuJgwgggELk3nG2D1G4DLY",
+          "label": "Non-governance activation",
+          "digest": "442fccdbde5509da98ab8d74c828827b5dfb5962b6d4795e8234f4d77f39e788",
+          "code": 7003,
+          "lamports": 5000,
+          "units": 209
+        },
+        {
+          "slot": 67,
+          "signature": "2AsH1iSK9o3sSp7aF9JofCx1gML2SJxnFoG2b2E3z5zGwPKiaLzmJYJRiYrK5dg5sDgr3Zj2NJdHZJjk27YzKEie",
+          "label": "Tree step 1",
+          "digest": "8ca6561ace9c08b1e705672bbf15d30be12c3c79967923059f27b01358446d3f",
+          "code": null,
+          "lamports": 10000,
+          "units": 2258
+        },
+        {
+          "slot": 68,
+          "signature": "4epCHfXbxxzxf3koqLbGFxZDGz9cCU3UpWwVx13DBQBr1Up88W3aMLVeveJAJ1xAfVwFu75gjUwzxEDbshVsskec",
+          "label": "Tree step 2",
+          "digest": "1dd7b5355222e1dd7182630a706e4930912978283168f7051c333abf3838327e",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 69,
+          "signature": "4p4Nq2tcQmZ73ZA9FvhxTswX3k2VsRZQ5oVRcJcTX7uNDZQW71G7Bx5CjJMpDwaDKXESzRmPmnURsvAnycWpvU67",
+          "label": "Tree step 3",
+          "digest": "3ee7cddd47a518479a0ef6bc8e71a6bc9b00607ef88b8353afba28a355e80e1b",
+          "code": null,
+          "lamports": 10000,
+          "units": 1186
+        },
+        {
+          "slot": 70,
+          "signature": "stkEngx3dHVe5TvvhCUMiGepwsm57ydadEfqTR6N3ES5BYvG9GJQ6pooE57Gu1KeJEbVe8vGc9MCNsroBbD1Zqp",
+          "label": "Tree step 4",
+          "digest": "5387c16216edf8f8a3445a9d4a72e59083957f28291f1476a0204bef60ba174c",
+          "code": null,
+          "lamports": 10000,
+          "units": 1458
+        },
+        {
+          "slot": 71,
+          "signature": "5MAdvUuTMM5XihdpUcv4MqYMKFKAijcvX8bJdmvFxvCMQzQHYSpFqpmqdrZ6cbduVZM7P65mqvbaewQfAcru4LyU",
+          "label": "Deposit before activation",
+          "digest": "4cd5c380125b7b9187293484a08b44d61f782e358cc293ffc2e43b9349de9d86",
+          "code": 7059,
+          "lamports": 5200,
+          "units": 8626
+        },
+        {
+          "slot": 72,
+          "signature": "4ZZwwnoc13Hqz6uw8HASUX4j4SnCF9MwosX2P2tPQrdGBVMmCjs1r2GZzKDgHTpQvHgnrBjBA1korxPnAuRrtuKP",
+          "label": "Local governance activation",
+          "digest": "b35633ef3a2a533eab78adc02b8eae126ed00cfa81b6729ddceabbf4e0efc337",
+          "code": null,
+          "lamports": 5000,
+          "units": 237
+        },
+        {
+          "slot": 73,
+          "signature": "2Ee6TnxDVXA4pnnnpZ5dfNGmcRmcveYXTb4H5GSV4e3zaBQ5aQX4rNPg7Qis67ms2gGuYmcvxJzTRUwdXgGYxmUB",
+          "label": "Old proof atomic rollback",
+          "digest": "d27381f5352caaf7c3d57dd5dac65fd7ee27702fb88244cd1a974615864775b5",
+          "code": 7008,
+          "lamports": 6400,
+          "units": 204427
+        },
+        {
+          "slot": 74,
+          "signature": "3vUbwMwPb5nhN29TcJRKcC2snZ9WLkkRwECb9xPFMhzZ9iNAtQZbsAkJUdeqPNwVhWKvCL6vrHdspkDhLKbFMhKJ",
+          "label": "Original SOL deposit",
+          "digest": "95d0019fcba065e10d6ecb3f490e13c735333ce39eaa80b5cb109c08c4289dc7",
+          "code": null,
+          "lamports": 5200,
+          "units": 47121
+        },
+        {
+          "slot": 75,
+          "signature": "4wy1nDVgXc6gErrHA2pzM4vQ3JFaemqfrLzdNvuCyUPvv18Wf7Q8ZmazVpokWQd9PMm4DHd9LVSLeYwBrgZARNoU",
+          "label": "Old proof rejected after rotation",
+          "digest": "a273c3ebc62b2422c61b51f5097fffe82310f3fa0a48ed02c9f52837bcbd0681",
+          "code": 7008,
+          "lamports": 5280,
+          "units": 157314
+        }
+      ]
+    }
+  ],
+  "rejectedFixtureSha256": "bdab6aa5bb6c403068b4557a9cd0c2223c498d3720089fe35ca72dc7de6ce412"
+}

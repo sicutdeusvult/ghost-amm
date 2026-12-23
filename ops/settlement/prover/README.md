@@ -1,5 +1,10 @@
 # Hosted SPR proofs in the staged worker
 
+**23 December 2026.** This v1 candidate checks the previous pool's keys.
+A successful probe here can match zero current keys. The supervisor blocks
+this candidate on v1.1. See the [current Rust SDK replay](../../../docs/SPP_V11.md#check-the-current-rust-sdk)
+for the rotated keys. The commands below document the historical candidate.
+
 The mainnet candidate uses the locked Rust SPR 0.10.0 client. Its TEE protocol is v1. The production binary accepts no prover address, API key, alternate CA or proxy setting. It makes outbound HTTPS requests to the PrivacyCash relay and does not listen for requests. The historical validator build still uses its original local prover.
 
 Each call checks the mainnet program and binds the SDK inputs to the locally built public input hash. The three signed ring shapes are 1→2, 2→4 and 3→4. The anonymous ring shape is 1→2. The worker currently uses the signed rail for fills and refunds. The SPR pool transaction expires 180 seconds after construction. The settlement slot window is enforced independently.

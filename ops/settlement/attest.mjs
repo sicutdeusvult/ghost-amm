@@ -1,14 +1,11 @@
 /**
  * Mainnet SPR attestation and catalog observation. Never signs or sends transactions.
- * From a trusted privacycash checkout pinned to either supported SDK:
- *   npm ci --ignore-scripts --no-audit --no-fund
- *   node --input-type=module < /path/to/attest.mjs
- * Tested 19 December 2026 on Node 24.24.0, @solana/kit 8.6.0 with these
- * sicutdeusvult/privacycash dependency locks and public relay observations
- *   1067c1eae6270e419979313e5f210e97a197d9c0  0.9.0-alpha  v1  136 catalog keys, 4 matches
- *   1285256fb7611022ad4c069e3a6aafb725193669  0.10.0-alpha v2  41 catalog keys, 0 matches
- * Both verified Nitro. The v1 SDK runtime set excluded all four custom shapes.
- * The v2 SDK reported runtime_missing. Recheck before any integration decision.
+ * Use the upgraded launchpad checkout and pinned post-rotation SDK build.
+ *   cd launchpad
+ *   npm ci --no-audit --no-fund
+ *   node --input-type=module < ../ops/settlement/attest.mjs
+ * This observer compares either wire to the SPP v1.1 key set. For simultaneous
+ * finalized RPC validation and session checks use tools/observe_routes.py.
  * Requires Node 24. Exit 0 means the read completed, 2 means the SDK declined
  * the runtime key set, 1 means verification or a required request failed.
  * Runtime sets cover default confidential signer and merge shapes only.
@@ -20,12 +17,12 @@ const service = 'https://privacycash.fun';
 const spr = service + '/api/helius/v1/spr';
 const cdn = 'https://d3gbdb0egjwcw9.cloudfront.net';
 const expected = {
-  'transfer_eddsa_ring_1_2.key': 'be870f661af275e750811807628d07117a6ff353d6dd69695e16940bbea4f016',
-  'transfer_ring_1_2.key': '22437f8f22194cb10bf8938a4c66c634d75f6d2abf4c8ed0b1f4c4e3ba9a09fe',
-  'transfer_ring_2_4.key': '4695b1c2e454fd05c6a50f1deb35bb93df2951caa948a8ce187379d149892b21',
-  'transfer_ring_3_4.key': 'f24e44410cb5d321676da222f7c29d3d2f018f89ad8f94fc0ae4a678930574dd',
+  'transfer_eddsa_ring_1_2.key': ['7c1279993d4dbf7001fb53d772aaedd5e3298cc921c07172007d7a1aa1b073fe', 90_975_788],
+  'transfer_ring_1_2.key': ['4b8aef1041505021e293579fdb44b68a3d045b86a1136632b0b80e87ab33c858', 9_278_456],
+  'transfer_ring_2_4.key': ['dcf605014f0f692c266fb0fc6d8c00e6ed314fdf44aa08ef3b0260aaa7c860ce', 17_437_749],
+  'transfer_ring_3_4.key': ['173e11da31931b66f3819e7dd5620de68560655faf88de9439e272ddaa4566e7', 25_460_471],
 };
-const report = { attested: false, requests: [], serving_verified: false, release: 'BLOCKED' };
+const report = { profile: 'mainnet-484623741', attested: false, requests: [], serving_verified: false, release: 'BLOCKED' };
 const send = globalThis.fetch.bind(globalThis);
 function requireCheck(ok) {
   if (!ok) throw new Error('check failed');
@@ -88,19 +85,22 @@ try {
   report.pcr0 = Buffer.from(image.imageId).toString('hex');
   phase = 'catalog';
   const { keys } = await client.checkProverProvingKeys();
+  requireCheck(new Set(keys.map(k => k.name)).size === keys.length);
   report.catalog_size = keys.length;
   report.catalog_matches = {};
-  for (const [name, hash] of Object.entries(expected)) {
+  for (const [name, [hash, size]] of Object.entries(expected)) {
+    requireCheck(!keys.some(k => k.name === name.slice(0, -4)));
     const rows = keys.filter(k => k.name === name);
     const entries = rows.flatMap(k => k.artifacts.filter(a => a.format === 'gnark'));
-    report.catalog_matches[name] = rows.length === 1 && entries.length === 1 && entries[0].sha256 === hash;
+    report.catalog_matches[name] = rows.length === 1 && entries.length === 1
+      && entries[0].sha256 === hash && entries[0].size === size;
   }
   phase = 'runtime';
   const runtime = await client.fetchProvingKeySet();
   requireCheck(runtime.key('transfer_confidential_2_2.key').keySha256);
   report.runtime = 'default_key_loaded';
   report.runtime_custom_matches = 0;
-  for (const [name, hash] of Object.entries(expected)) {
+  for (const [name, [hash]] of Object.entries(expected)) {
     try {
       if (runtime.key(name).keySha256 === hash) report.runtime_custom_matches++;
     } catch (e) {

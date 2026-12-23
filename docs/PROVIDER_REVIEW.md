@@ -44,14 +44,14 @@ An omitted custom runtime entry alone does not determine routing. The
 Request the supported v2 route and deployment from Helius. Never substitute
 the plaintext catalog for an authenticated runtime set.
 
-Use [the GET-only observer](../ops/settlement/attest.mjs) from a trusted copy
-of each linked PrivacyCash checkout with its locked dependencies installed.
-Set `OBSERVER` to the absolute script path. This check limits requests to the
-signed policy, attestation and encrypted catalog. It omits response bodies.
+For a current single-client check, run the [GET-only observer](../ops/settlement/attest.mjs)
+from the launchpad. It compares both key size and digest with v1.1. The
+older results above used the previous pool and cannot establish compatibility.
 
 ```bash
-npm ci --ignore-scripts --no-audit --no-fund
-node --input-type=module < "$OBSERVER"
+cd launchpad
+npm ci --no-audit --no-fund
+node --input-type=module < ../ops/settlement/attest.mjs
 ```
 
 Exit 0 means the observation completed, 2 means the SDK declined a runtime

@@ -1,0 +1,35 @@
+name: SPP v1.1 Rust proof replay
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/spp-v11.yml
+      - tools/rust-v11/**
+      - tools/spp-v11.json
+      - docs/evidence/2026-12-20-helius-v1/**
+      - docs/evidence/2026-12-23-spp-v11-local/**
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: helius-labs/privacy-rings
+          ref: f328bb498463527664f7bc6455f6d4f69dbdbf56
+          path: upstream
+          persist-credentials: false
+      - name: Verify rotated responses and reject previous proofs with spr-client
+        run: |
+          sha256sum --quiet -c docs/review.sha256
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          bash tools/rust-v11/check.sh upstream
