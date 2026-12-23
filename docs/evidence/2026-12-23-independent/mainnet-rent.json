@@ -1,0 +1,44 @@
+{
+  "genesis": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "program_bytes": {
+    "pool": 592288,
+    "ghost": 94840
+  },
+  "persistent_lamports": {
+    "protocol_config": 757050,
+    "asset_counter": 370800,
+    "ring": 507275,
+    "pool_program": 422300,
+    "pool_program_data": 1525587075,
+    "ghost_program": 422300,
+    "ghost_program_data": 244658475
+  },
+  "temporary_buffer_lamports": {
+    "pool": 1525566475,
+    "ghost": 244637875
+  },
+  "profiles": {
+    "1000": {
+      "proof_batch": 10,
+      "tree_account_rent_lamports": 103535600,
+      "tree_working_capital_lamports": 1073775000,
+      "tree_lamports": 1177310600,
+      "persistent_subtotal_lamports": 2950035875,
+      "persistent_subtotal_sol": "2.950035875"
+    },
+    "499900": {
+      "proof_batch": 4999,
+      "tree_account_rent_lamports": 103535600,
+      "tree_working_capital_lamports": 536780122500,
+      "tree_lamports": 536883658100,
+      "persistent_subtotal_lamports": 538656383375,
+      "persistent_subtotal_sol": "538.656383375"
+    }
+  },
+  "assumptions": [
+    "Each program uses loader-v3 with --max-len exactly equal to its compiled size.",
+    "Choose one tree profile. Its subtotal includes rent and required nullifier working capital.",
+    "Buffer rents are separate. Uploads can require additional temporary funds.",
+    "Subtotals exclude signer balances, transaction fees, liquidity, per-mint accounts and operations."
+  ]
+}
